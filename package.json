@@ -69,6 +69,8 @@
     "test:types": "./buddy test:types",
     "bud": "./buddy",
     "probe:integrations": "./buddy integrations:probe",
+    "lang:check": "./buddy lang:check --strict",
+    "lang:publish": "./buddy lang:publish --namespace game",
     "assets:import": "bun scripts/import-assets.ts",
     "voices:generate": "bun scripts/generate-voices.ts",
     "voices:studio": "/Users/chris/Code/Libraries/zig-tts/zig-out/bin/tts studio --port 8765",

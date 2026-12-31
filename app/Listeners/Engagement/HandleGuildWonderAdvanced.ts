@@ -4,7 +4,6 @@ import { useDatabase } from '@stacksjs/notifications'
 import { ensureEngagementBroadcastHub } from '../../Engagement/BroadcastHub'
 import { dispatchUserPush } from '../../Engagement/PushDispatcher'
 import { engagementTemplates } from '../../Engagement/Templates'
-import { normalizeLocale } from '../../Mail/WinBackMail'
 
 export default defineListener({
   listensTo: 'guild:wonder-advanced',
@@ -14,7 +13,7 @@ export default defineListener({
     for (const userId of payload.memberUserIds) {
       try {
         const locRows = await db.unsafe('SELECT "locale" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1', [userId]).execute() as unknown as { locale?: string }[]
-        const locale = normalizeLocale(locRows[0]?.locale)
+        const locale = locRows[0]?.locale
         const rendered = engagementTemplates.render('guild_wonder_stage', {
           guildTag: payload.guildTag,
           wonderName: payload.wonderName,

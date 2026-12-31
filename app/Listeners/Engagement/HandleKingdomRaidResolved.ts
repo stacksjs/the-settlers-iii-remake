@@ -1,5 +1,6 @@
 import { db } from '@stacksjs/database'
 import { defineListener } from '@stacksjs/events'
+import { translatorFor } from '@stacksjs/i18n'
 import { useDatabase } from '@stacksjs/notifications'
 import { ensureEngagementBroadcastHub } from '../../Engagement/BroadcastHub'
 import { dispatchUserPush } from '../../Engagement/PushDispatcher'
@@ -20,13 +21,13 @@ export default defineListener({
     try {
       ensureEngagementBroadcastHub()
       const atkLocRows = await db.unsafe('SELECT "locale" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1', [payload.attackerUserId]).execute() as unknown as { locale?: string }[]
-      const atkLocale = atkLocRows[0]?.locale === 'de' ? 'de' : 'en'
+      const attacker = await translatorFor(atkLocRows[0]?.locale)
       const atkRendered = engagementTemplates.render('kingdom_raid_report', {
         attackerName: payload.attackerName,
         defenderName: payload.defenderName,
-        outcome: payload.winner === 'attacker' ? (atkLocale === 'de' ? 'Sieg' : 'Victory') : (atkLocale === 'de' ? 'Abgewehrt' : 'Repelled'),
+        outcome: attacker.t(payload.winner === 'attacker' ? 'notices.raid.attack_won' : 'notices.raid.attack_lost'),
         summary: payload.summary,
-      }, atkLocale)
+      }, attacker.locale)
       await useDatabase().send({
         userId: payload.attackerUserId,
         type: 'kingdom.raid_report',
@@ -36,13 +37,13 @@ export default defineListener({
 
       if (payload.defenderUserId > 0) {
         const defLocRows = await db.unsafe('SELECT "locale" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1', [payload.defenderUserId]).execute() as unknown as { locale?: string }[]
-        const defLocale = defLocRows[0]?.locale === 'de' ? 'de' : 'en'
+        const defender = await translatorFor(defLocRows[0]?.locale)
         const defRendered = engagementTemplates.render('kingdom_raid_report', {
           attackerName: payload.attackerName,
           defenderName: payload.defenderName,
-          outcome: payload.winner === 'defender' ? (defLocale === 'de' ? 'Verteidigt' : 'Walls Held') : (defLocale === 'de' ? '12h Friedensschild aktiv' : '12h Peace Shield'),
+          outcome: defender.t(payload.winner === 'defender' ? 'notices.raid.defense_won' : 'notices.raid.defense_lost'),
           summary: payload.summary,
-        }, defLocale)
+        }, defender.locale)
         await useDatabase().send({
           userId: payload.defenderUserId,
           type: 'kingdom.raid_report',

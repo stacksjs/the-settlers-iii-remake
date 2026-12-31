@@ -360,12 +360,8 @@ try {
       if (existsSync(file)) cpSync(file, join(targetCampaignMaps, `${slot}.map.gz`))
     }
   }
-  const sourceData = join(root, 'public/data')
-  if (existsSync(sourceData)) {
-    const targetData = join(outDir, 'data')
-    mkdirSync(targetData, { recursive: true })
-    cpSync(sourceData, targetData, { recursive: true })
-  }
+  // The languages a player can switch to offline. English is part of the page.
+  cpSync(join(root, 'public/locales'), join(outDir, 'locales'), { recursive: true })
   const sourceClassicMaps = join(root, 'public/maps/classic')
   if (existsSync(sourceClassicMaps)) {
     const targetClassicMaps = join(outDir, 'maps/classic')

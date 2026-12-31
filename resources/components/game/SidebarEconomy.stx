@@ -193,7 +193,7 @@
 <div :if="menu().main === 'settlers' && menu().sub === 'statistics'">
   <h2>{{ label('tab.statistics', 'Settler statistics') }}</h2>
   <div :if="view().score" class="score-sidebar-card">
-    <div class="flex items-center justify-between"><span>Settlement score</span><strong class="tabular-nums">{{ (view().score?.total ?? 0).toLocaleString() }}</strong></div>
+    <div class="flex items-center justify-between"><span>Settlement score</span><strong class="tabular-nums">{{ (view().score?.total ?? 0).toLocaleString(locale()) }}</strong></div>
     <small class="block mt-1">Settlers {{ view().score?.settlers }} · Buildings {{ view().score?.buildings }} · Economy {{ view().score?.economy }} · Land {{ view().score?.territory }}</small>
     <div class="flex flex-wrap gap-1.5 mt-2">
       <button type="button" class="text-button" :disabled="!view().ready || submittingScore()" @click="recordHallOfFame()">{{ submittingScore() ? 'Recording...' : 'Post to Hall of Fame' }}</button>
@@ -216,7 +216,7 @@
   <div :if="view().timeline.length" class="economy-graph-card">
     <div class="flex items-center justify-between gap-1 mb-1">
       <strong class="text-xs">Live trend</strong>
-      <span class="tabular-nums text-xs">{{ graphLatest().toLocaleString() }}</span>
+      <span class="tabular-nums text-xs">{{ graphLatest().toLocaleString(locale()) }}</span>
     </div>
     <div class="flex flex-wrap gap-1 mb-1.5" role="group" aria-label="Economy graph metric">
       <button type="button" class="text-button graph-tab" :aria-pressed="graphMetric() === 'score'" @click="graphMetric.set('score')">Score</button>

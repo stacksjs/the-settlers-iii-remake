@@ -28,7 +28,7 @@ export interface BrowserShardSpec {
 }
 
 /**
- * Authoritative 9-shard browser acceptance manifest covering all 62 browser checks.
+ * Authoritative 9-shard browser acceptance manifest covering all 63 browser checks.
  * Shards 1-8 run balanced server-backed Chrome checks in parallel across GitHub Actions
  * runners (splitting warfare and naval into separate shards so wall-clock stays ~6m);
  * Shard 9 runs the 10 stateless canvas/fixture checks 3-way concurrently.
@@ -65,6 +65,7 @@ export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
       { id: 'demo-conquest', script: 'tests/browser/demo-conquest.ts', needsBaseUrl: true, globArg: 'storage/framework/runtime/settlements/training-*/03-Assault.settlers.json', simScale: 6 },
       { id: 'demo-replay', script: 'tests/browser/demo-replay.ts', needsBaseUrl: true, globArg: 'storage/framework/runtime/settlements/training-*/04-Victory.replay.json', simScale: 1 },
       { id: 'audio', script: 'tests/browser/audio.ts', needsBaseUrl: true, simScale: 1 },
+      { id: 'languages', script: 'tests/browser/languages.ts', needsBaseUrl: true, simScale: 1 },
       { id: 'home', script: 'tests/browser/home.ts', needsBaseUrl: true, simScale: 1 },
       { id: 'resize', script: 'tests/browser/resize.ts', needsBaseUrl: true, simScale: 1 },
     ],
@@ -181,7 +182,7 @@ export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
   },
 ]
 
-export const CI_BROWSER_EXPECTED_COUNT = 62
+export const CI_BROWSER_EXPECTED_COUNT = 63
 
 export function listAllBrowserTests(): BrowserTestSpec[] {
   return BROWSER_SHARDS.flatMap(shard => [...shard.tests])

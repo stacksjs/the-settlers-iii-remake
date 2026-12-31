@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { CAMPAIGN_ARCS } from '../resources/game/campaign-story'
 import { HERALD_PERSONAS, HERALD_STEPS, heraldOutcomeLine } from '../resources/game/herald-tutorial'
 import { t, type SupportedLocale } from '../resources/game/i18n'
+import { registerGameLocales } from './lib/game-locales'
 
 interface BatchEntry {
   id: string
@@ -40,6 +41,7 @@ const ALERT_KEYS = ['preview', 'victory', 'defeat', 'objective', 'under-attack',
 const LOCALES: readonly SupportedLocale[] = ['en', 'de', 'fr']
 
 function buildEntries(): BatchEntry[] {
+  registerGameLocales()
   const entries: BatchEntry[] = []
 
   // 1. Localized tactical settlement alerts (`en` / `de` / `fr`)

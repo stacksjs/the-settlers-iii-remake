@@ -1,10 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { computeEconomyRates, computeFightingPower, diagnoseSupplyChains } from '@stacksjs/ts-game-engine/analysis/analytics'
 import { newSession } from '../../resources/game/controller'
 import { garrisons } from '@stacksjs/ts-game-engine/command/garrisons'
-import { ensureLocaleLoaded, GAME_MESSAGES, t } from '../../resources/game/i18n'
 import { alphaLut, drawLivingWorldEffects, drawMagicEyeOverlay, rgbaAt, type ScreenProjector } from '@stacksjs/ts-game-engine/rendering/renderer-overlays'
 import { tradeNetwork } from '../../resources/game/trade-planner'
 
@@ -143,20 +142,9 @@ describe('HUD analytics optimization, zero-churn renderer LUTs, 1998 world visua
     s.dispose()
   })
 
-  test('non-English locale packs exist on disk, hydrate synchronously in Bun, and SW v35 caches /data/', async () => {
-    for (const locale of ['de', 'fr', 'pl'] as const) {
-      const file = resolve(ROOT, `public/data/i18n-${locale}.json`)
-      expect(existsSync(file)).toBe(true)
-      const parsed = JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>
-      expect(Object.keys(parsed).length).toBeGreaterThan(50)
-      expect(await ensureLocaleLoaded(locale)).toBe(true)
-      expect(Object.keys(GAME_MESSAGES[locale]).length).toBe(Object.keys(parsed).length)
-    }
-    expect(t('building.sawmill', 'de')).toBe('Sägewerk')
-    expect(t('building.sawmill', 'fr')).toBe('Scierie')
-
+  test('the service worker keeps the published language files', () => {
     const sw = readFileSync(resolve(ROOT, 'public/sw.js'), 'utf8')
-    expect(sw).toMatch(/const CACHE_NAME = 'settlers-iii-remake-v3[5-9]'/)
-    expect(sw).toContain("pathname.startsWith('/data/')")
+    expect(sw).toMatch(/const CACHE_NAME = 'settlers-iii-remake-v(3[5-9]|[4-9]\d)'/)
+    expect(sw).toContain("pathname.startsWith('/locales/')")
   })
 })

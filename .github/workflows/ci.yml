@@ -25,6 +25,8 @@ jobs:
           packages: bun.com@1.4.4 git-scm.org@2.56.0 sqlite.org@3.54.1
       - run: bun install --frozen-lockfile
       - run: ./buddy lint
+      - run: bun run lang:check
+      - run: bun run lang:publish --check
       - run: bun run typecheck
       # The original archive is verified per run and is not republished in a
       # shared Actions cache while redistribution evidence is unverified.

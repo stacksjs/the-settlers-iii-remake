@@ -1,5 +1,6 @@
 import { db } from '@stacksjs/database'
 import { defineListener } from '@stacksjs/events'
+import { translatorFor } from '@stacksjs/i18n'
 import { useDatabase } from '@stacksjs/notifications'
 import { ensureEngagementBroadcastHub } from '../../Engagement/BroadcastHub'
 
@@ -12,16 +13,14 @@ export default defineListener({
     try {
       ensureEngagementBroadcastHub()
       const locRows = await db.unsafe('SELECT "locale" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1', [payload.userId]).execute() as unknown as { locale?: string }[]
-      const isDe = locRows[0]?.locale === 'de'
+      const { t, formatNumber } = await translatorFor(locRows[0]?.locale)
       if (payload.earnedShield) {
         await useDatabase().send({
           userId: payload.userId,
           type: 'streak.shield_earned',
           data: {
-            title: isDe ? `Serien-Schild geschmiedet (${payload.streak}-Tage-Serie)!` : `Streak Shield forged (${payload.streak}-day streak)!`,
-            body: isDe
-              ? `Deine ${payload.streak} aufeinanderfolgenden Tages-Siege haben einen neuen Serien-Schild geschmiedet (max. 2).`
-              : `Your ${payload.streak} consecutive Daily Trial victories forged a new Streak Shield (max 2 banked).`,
+            title: t('notices.streak_shield.title', { streak: payload.streak }),
+            body: t('notices.streak_shield.body', { streak: payload.streak }),
             url: '/daily',
             streak: payload.streak,
           },
@@ -33,10 +32,13 @@ export default defineListener({
           userId: payload.userId,
           type: 'streak.milestone',
           data: {
-            title: isDe ? `${payload.streak}-Tage Tages-Trial-Flamme!` : `${payload.streak}-Day Daily Trial Flame!`,
-            body: isDe
-              ? `Du hast Tages-Trial ${payload.dateKey} (${payload.score.toLocaleString('de-DE')} Pkt., ${payload.medal.toUpperCase()}) gewonnen!`
-              : `You won Daily Trial ${payload.dateKey} (${payload.score.toLocaleString('en-US')} pts, ${payload.medal.toUpperCase()} medal) for a ${payload.streak}-day streak!`,
+            title: t('notices.streak_milestone.title', { streak: payload.streak }),
+            body: t('notices.streak_milestone.body', {
+              date: payload.dateKey,
+              score: formatNumber(payload.score),
+              medal: payload.medal.toUpperCase(),
+              streak: payload.streak,
+            }),
             url: '/daily',
             streak: payload.streak,
           },

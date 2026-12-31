@@ -3,7 +3,7 @@
   <strong>{{ label('outcome.' + view().outcome) }}</strong>
   <p>{{ label(view().resultLabel === 'hud.goals' || view().resultLabel === 'hud.fallen' ? 'hud.forts.' + view().outcome : view().resultLabel) }}</p>
   <div :if="view().score" class="score-breakdown-card">
-    <div class="score-total-row"><span>Settlement Score</span><strong>{{ (view().score?.total ?? 0).toLocaleString() }}</strong></div>
+    <div class="score-total-row"><span>Settlement Score</span><strong>{{ (view().score?.total ?? 0).toLocaleString(locale()) }}</strong></div>
     <dl class="score-grid">
       <div><dt>Settlers</dt><dd>{{ view().score?.settlers }}</dd></div>
       <div><dt>Buildings</dt><dd>{{ view().score?.buildings }}</dd></div>
@@ -46,7 +46,7 @@
       <button :if="view().timeline.length >= 2" type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'timeline'" :aria-pressed="outcomeTab() === 'timeline'" @click="outcomeTab.set('timeline')">Timeline</button>
     </div>
     <div :if="outcomeTab() === 'overview'">
-      <div class="score-total-row"><span>Settlement Score</span><strong>{{ (view().score?.total ?? 0).toLocaleString() }}</strong></div>
+      <div class="score-total-row"><span>Settlement Score</span><strong>{{ (view().score?.total ?? 0).toLocaleString(locale()) }}</strong></div>
       <dl class="score-grid">
         <div><dt>Settlers</dt><dd>{{ view().score?.settlers }}</dd></div>
         <div><dt>Buildings</dt><dd>{{ view().score?.buildings }}</dd></div>

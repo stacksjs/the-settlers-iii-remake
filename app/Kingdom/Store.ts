@@ -2789,8 +2789,7 @@ export async function resolveWorldMarch(marchId: number, now: Date = new Date())
           const atkName = atkMeta.name
           postCommitTasks.push(async () => {
             const locRows = await db.unsafe('SELECT "locale" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1', [defUid]).execute() as unknown as { locale?: string }[]
-            const locale = locRows[0]?.locale === 'de' ? 'de' : 'en'
-            const rendered = engagementTemplates.render('kingdom_scout_spotted', { attackerName: atkName, kingdomName: defKName }, locale)
+            const rendered = engagementTemplates.render('kingdom_scout_spotted', { attackerName: atkName, kingdomName: defKName }, locRows[0]?.locale)
             ensureEngagementBroadcastHub()
             await useDatabase().send({
               userId: defUid,
@@ -3305,8 +3304,7 @@ export async function reconcileDueWorldMarches(now: Date = new Date()): Promise<
       const eng = await ensurePlayerEngagement(k.user_id)
       if (isInPlayerQuietHours(now, eng.quiet_hours_start, eng.quiet_hours_end, eng.timezone)) continue
       const goodsList = rec.sim.storageFullGoods.slice(0, 3).join(', ')
-      const locale = eng.locale === 'de' ? 'de' : 'en'
-      const rendered = engagementTemplates.render('kingdom_storage_full', { kingdomName: k.name, goods: goodsList }, locale)
+      const rendered = engagementTemplates.render('kingdom_storage_full', { kingdomName: k.name, goods: goodsList }, eng.locale)
       ensureEngagementBroadcastHub()
       await useDatabase().send({
         userId: k.user_id,

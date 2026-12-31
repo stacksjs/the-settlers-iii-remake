@@ -1,0 +1,14 @@
+streak_shield:
+  title: "Serien-Schild geschmiedet ({streak}-Tage-Serie)!"
+  body: "Deine {streak} aufeinanderfolgenden Tages-Siege haben einen neuen Serien-Schild geschmiedet (max. 2)."
+streak_milestone:
+  title: "{streak}-Tage Tages-Trial-Flamme!"
+  body: "Du hast Tages-Trial {date} ({score} Pkt., {medal}) gewonnen, deine {streak}-Tage-Serie!"
+guild_war:
+  title: "[{guild}] belegte Platz #{rank} ({tier}-Liga)!"
+  body: "Deine Gilde sammelte {points} Kriegspunkte. Eine {tier}-Kiste wartet in deiner Hauptstadt!"
+raid:
+  attack_won: "Sieg"
+  attack_lost: "Abgewehrt"
+  defense_won: "Verteidigt"
+  defense_lost: "12h Friedensschild aktiv"

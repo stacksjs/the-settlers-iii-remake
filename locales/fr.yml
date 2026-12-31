@@ -29,9 +29,3 @@ empire:
   pve_siege: Tester vos Murs (Siège PvE)
   audio_mute: Couper l’audio de l’Empire
   audio_unmute: Activer l’audio de l’Empire
-email:
-  unsubscribe: Se désabonner
-  preferences: Préférences e-mail
-  streak_rescue_eyebrow: Dépêche du Héraut Royal
-  weekly_chronicle_eyebrow: Chronique Royale Hebdomadaire
-  win_back_eyebrow: Votre Empire Éternel vous attend

@@ -1,7 +1,6 @@
-import { config } from '@stacksjs/config'
 import { mail, templateByName } from '@stacksjs/email'
-import { listUnsubscribeHeaders, notificationFrameStrings, notificationUnsubscribeLinks } from '@stacksjs/notifications'
-import { normalizeLocale, type SupportedLocale } from './WinBackMail'
+import { listUnsubscribeHeaders } from '@stacksjs/notifications'
+import { heraldMailFrame } from '../Engagement/MailFrame'
 
 export interface WeeklyChronicleMailParams {
   userId: number
@@ -14,35 +13,13 @@ export interface WeeklyChronicleMailParams {
   contracts: number
   spotlightTitle: string
   decreeTitle: string
-  locale?: SupportedLocale | string
+  /** The language stored with the player. Any other than the game's is written in English. */
+  locale?: string
 }
 
 export async function sendWeeklyChronicleEmail(params: WeeklyChronicleMailParams) {
-  const baseUrl = String(config.app?.url || 'https://settlers-remake.app').replace(/\/+$/, '')
-  const locale = normalizeLocale(params.locale)
-  const frame = notificationFrameStrings(locale === 'de' ? 'de' : 'en')
-  const unsub = notificationUnsubscribeLinks(params.userId, {
-    channel: 'email',
-    category: 'weekly_chronicle',
-    baseUrl,
-    pagePath: '/unsubscribe',
-    endpointPath: '/api/engagement/unsubscribe',
-    preferencesPath: '/profile#alerts',
-    notice: locale === 'de'
-      ? 'Du erhältst diese Nachricht, weil die wöchentliche Chronik per E-Mail aktiviert ist.'
-      : locale === 'pl'
-        ? 'Otrzymujesz tę wiadomość, ponieważ cotygodniowa Kronika e-mail jest włączona.'
-        : locale === 'fr'
-          ? 'Vous recevez ce message car la Chronique hebdomadaire par e-mail est activée.'
-          : 'You received this because Weekly Chronicle emails are enabled.',
-  })
-  const subject = locale === 'de'
-    ? `Wöchentliche Siedler-III-Chronik · ${params.streak}-Tage-Serie`
-    : locale === 'pl'
-      ? `Tygodniowa Kronika Settlers III · seria ${params.streak} dni`
-      : locale === 'fr'
-        ? `Votre Chronique hebdomadaire Settlers III · série ${params.streak}j`
-        : `Your Weekly Settlers III Chronicle · ${params.streak}d streak`
+  const { t, formatNumber, baseUrl, unsub, variables } = await heraldMailFrame(params.userId, 'weekly_chronicle', params.locale)
+  const subject = t('email.weekly_chronicle.subject', { streak: params.streak })
 
   let html = ''
   let text = ''
@@ -50,22 +27,21 @@ export async function sendWeeklyChronicleEmail(params: WeeklyChronicleMailParams
     const rendered = await templateByName('weekly-chronicle', {
       subject,
       variables: {
-        lang: locale,
-        appName: config.app?.name || 'The Settlers III Remake',
-        playerName: params.playerName,
-        streak: params.streak,
-        renown: params.renown,
-        seasonName: params.seasonName,
-        contracts: params.contracts,
-        spotlightTitle: params.spotlightTitle,
+        ...variables,
+        eyebrow: t('email.weekly_chronicle.eyebrow', { season: params.seasonName }),
+        heading: t('email.weekly_chronicle.heading', { player: params.playerName }),
+        streakLabel: t('email.weekly_chronicle.streak'),
+        streak: formatNumber(params.streak),
+        contractsLabel: t('email.weekly_chronicle.contracts'),
+        contracts: formatNumber(params.contracts),
+        renownLabel: t('email.weekly_chronicle.renown'),
+        renown: formatNumber(params.renown),
+        decreeLabel: t('email.weekly_chronicle.decree'),
         decreeTitle: params.decreeTitle,
+        spotlightLabel: t('email.weekly_chronicle.spotlight'),
+        spotlightTitle: params.spotlightTitle,
         actionUrl: `${baseUrl}/daily`,
-        actionLabel: locale === 'de' ? 'Chronik öffnen' : 'Open Royal Chronicle',
-        unsubscribeUrl: unsub.url,
-        preferencesUrl: unsub.preferencesUrl || `${baseUrl}/profile#alerts`,
-        unsubscribeNotice: unsub.notice || frame.unsubscribeNotice,
-        unsubscribeLabel: frame.unsubscribe,
-        preferencesLabel: frame.preferences,
+        actionLabel: t('email.weekly_chronicle.action'),
       },
     })
     html = rendered.html

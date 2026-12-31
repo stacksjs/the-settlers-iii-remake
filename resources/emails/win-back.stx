@@ -1,70 +1,14 @@
 <script server>
-const rawLang = String(props.lang || 'en').slice(0, 2).toLowerCase()
-const lang = rawLang === 'de' || rawLang === 'pl' || rawLang === 'fr' ? rawLang : 'en'
-const appName = props.appName || 'The Settlers III Remake'
-const playerName = props.playerName || 'Governor'
-const stage = props.stage === 'win_back_day10' ? 'day10' : 'day3'
-const edictTitle = props.edictTitle || 'Classic Frontier'
-const actionUrl = props.actionUrl || 'https://settlers-remake.app/kingdom'
-const bannerUrl = props.bannerUrl || 'https://settlers-remake.app/images/og/settlers-home.jpg'
-const unsubscribeUrl = props.unsubscribeUrl || ''
-const preferencesUrl = props.preferencesUrl || 'https://settlers-remake.app/profile#alerts'
+// Every string arrives in the reader's language, from locales/<locale>/email.yml.
 const year = new Date().getFullYear()
-
-const copy = {
-  en: {
-    eyebrow: 'Your Eternal Empire Awaits',
-    heading: stage === 'day3' ? `Fresh timber & gold await, ${playerName}` : `A new Celestial Era opened, ${playerName}`,
-    body: stage === 'day3'
-      ? `Your Royal Herald reports full sawmills, a Return Supply Chest ready to claim, and today's ${edictTitle} Daily Trial waiting for your command.`
-      : `New Frontier Oases, Weekly Decrees, and top community replays await whenever you are ready to march back onto the World Atlas.`,
-    actionLabel: props.actionLabel || (stage === 'day3' ? 'Return to Capital' : 'Explore the Frontier'),
-    notice: props.unsubscribeNotice || 'You received this respectful check-in because Return-to-Empire emails are enabled (max 2 per absence).',
-    unsub: props.unsubscribeLabel || 'Unsubscribe',
-    prefs: props.preferencesLabel || 'Email preferences',
-  },
-  de: {
-    eyebrow: 'Dein Ewiges Reich erwartet dich',
-    heading: stage === 'day3' ? `Frisches Holz & Gold warten, ${playerName}` : `Ein neues Kapitel der Himmels-Ära, ${playerName}`,
-    body: stage === 'day3'
-      ? `Dein Königlicher Herold meldet volle Sägewerke, eine Willkommens-Truhe und den heutigen ${edictTitle}-Trial.`
-      : `Neue Grenz-Oasen, Wochen-Erlasse und Community-Karten warten auf deine Rückkehr.`,
-    actionLabel: props.actionLabel || (stage === 'day3' ? 'Zur Hauptstadt' : 'Grenze erkunden'),
-    notice: props.unsubscribeNotice || 'Du erhältst diese Nachricht, weil Rückkehr-E-Mails aktiviert sind (max. 2 pro Abwesenheit).',
-    unsub: props.unsubscribeLabel || 'Abbestellen',
-    prefs: props.preferencesLabel || 'E-Mail-Einstellungen',
-  },
-  pl: {
-    eyebrow: 'Twoje Wieczne Imperium czeka',
-    heading: stage === 'day3' ? `Świeże drewno i złoto czekają, ${playerName}` : `Nowy rozdział Ery Niebiańskiej, ${playerName}`,
-    body: stage === 'day3'
-      ? `Królewski Herold melduje pełne tartaki, Skrzynię Powrotu oraz dzisiejsze wyzwanie ${edictTitle}.`
-      : `Nowe oazy graniczne, dekrety tygodniowe i najlepsze powtórki społeczności czekają na Twój powrót.`,
-    actionLabel: props.actionLabel || (stage === 'day3' ? 'Wróć do Stolicy' : 'Odkryj Granicę'),
-    notice: props.unsubscribeNotice || 'Otrzymujesz tę wiadomość, ponieważ przypomnienia powrotu są włączone (maks. 2 na nieobecność).',
-    unsub: props.unsubscribeLabel || 'Wypisz się',
-    prefs: props.preferencesLabel || 'Ustawienia e-mail',
-  },
-  fr: {
-    eyebrow: 'Votre Empire Éternel vous attend',
-    heading: stage === 'day3' ? `Bois et or frais vous attendent, ${playerName}` : `Un nouveau chapitre de l’Ère Céleste, ${playerName}`,
-    body: stage === 'day3'
-      ? `Votre Héraut Royal signale des scieries pleines, un Coffre de Retour prêt à ouvrir et le défi quotidien ${edictTitle}.`
-      : `De nouvelles oasis frontalières, des décrets hebdomadaires et des cartes communautaires vous attendent.`,
-    actionLabel: props.actionLabel || (stage === 'day3' ? 'Retourner à la Capitale' : 'Explorer la Frontière'),
-    notice: props.unsubscribeNotice || 'Vous recevez cet e-mail car les rappels de retour sont activés (max. 2 par absence).',
-    unsub: props.unsubscribeLabel || 'Se désabonner',
-    prefs: props.preferencesLabel || 'Préférences e-mail',
-  },
-}[lang]
 </script>
 
 <!DOCTYPE html>
-<html lang="{{ lang }}">
+<html lang="{{ props.lang }}">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ appName }} · {{ copy.eyebrow }}</title>
+    <title>{{ props.appName }} · {{ props.eyebrow }}</title>
   </head>
   <body style="margin:0;padding:0;background-color:#120d09;color:#f7ebd2;font-family:Georgia,'Palatino Linotype',serif;line-height:1.6;">
     <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">
@@ -76,29 +20,29 @@ const copy = {
             </tr>
             <tr>
               <td style="padding:0;">
-                <img src="{{ bannerUrl }}" alt="{{ appName }}" style="display:block;width:100%;max-height:200px;object-fit:cover;border-bottom:1px solid #3a2a19;">
+                <img src="{{ props.bannerUrl }}" alt="{{ props.appName }}" style="display:block;width:100%;max-height:200px;object-fit:cover;border-bottom:1px solid #3a2a19;">
               </td>
             </tr>
             <tr>
               <td style="padding:28px 32px;">
-                <p style="margin:0 0 8px;font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:#f2c768;">{{ copy.eyebrow }}</p>
-                <h1 style="margin:0 0 14px;font-size:24px;color:#fff4dc;">{{ copy.heading }}</h1>
-                <p style="margin:0 0 18px;font-family:-apple-system,Segoe UI,sans-serif;font-size:15px;color:#e7d5b5;">{{ copy.body }}</p>
+                <p style="margin:0 0 8px;font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:#f2c768;">{{ props.eyebrow }}</p>
+                <h1 style="margin:0 0 14px;font-size:24px;color:#fff4dc;">{{ props.heading }}</h1>
+                <p style="margin:0 0 18px;font-family:-apple-system,Segoe UI,sans-serif;font-size:15px;color:#e7d5b5;">{{ props.body }}</p>
                 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0 12px;">
                   <tr>
                     <td style="background-color:#d98a1c;border-radius:8px;">
-                      <a href="{{ actionUrl }}" style="display:inline-block;padding:12px 24px;color:#140d07;font-family:-apple-system,Segoe UI,sans-serif;font-size:14px;font-weight:700;text-decoration:none;">{{ copy.actionLabel }}</a>
+                      <a href="{{ props.actionUrl }}" style="display:inline-block;padding:12px 24px;color:#140d07;font-family:-apple-system,Segoe UI,sans-serif;font-size:14px;font-weight:700;text-decoration:none;">{{ props.actionLabel }}</a>
                     </td>
                   </tr>
                 </table>
                 <p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #3a2a19;font-family:-apple-system,Segoe UI,sans-serif;font-size:12px;color:#a89578;">
-                  {{ copy.notice }}<br>
-                  @if (unsubscribeUrl)
-                    <a href="{{ unsubscribeUrl }}" style="color:#f2c768;">{{ copy.unsub }}</a> ·
+                  {{ props.notice }}<br>
+                  @if (props.unsubscribeUrl)
+                    <a href="{{ props.unsubscribeUrl }}" style="color:#f2c768;">{{ props.unsubscribeLabel }}</a> ·
                   @endif
-                  <a href="{{ preferencesUrl }}" style="color:#f2c768;">{{ copy.prefs }}</a>
+                  <a href="{{ props.preferencesUrl }}" style="color:#f2c768;">{{ props.preferencesLabel }}</a>
                 </p>
-                <p style="margin:10px 0 0;font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;color:#7a6952;">&copy; {{ year }} {{ appName }}</p>
+                <p style="margin:10px 0 0;font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;color:#7a6952;">&copy; {{ year }} {{ props.appName }}</p>
               </td>
             </tr>
           </table>

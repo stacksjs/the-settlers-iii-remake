@@ -1,6 +1,6 @@
-import { config } from '@stacksjs/config'
 import { mail, templateByName } from '@stacksjs/email'
-import { listUnsubscribeHeaders, notificationFrameStrings, notificationUnsubscribeLinks } from '@stacksjs/notifications'
+import { listUnsubscribeHeaders } from '@stacksjs/notifications'
+import { heraldMailFrame } from '../Engagement/MailFrame'
 
 export interface StreakRescueMailParams {
   userId: number
@@ -12,28 +12,13 @@ export interface StreakRescueMailParams {
   seed: number
   matchup: string
   dateKey: string
-  locale?: 'en' | 'de' | 'pl' | 'fr' | string
+  /** The language stored with the player. Any other than the game's is written in English. */
+  locale?: string
 }
 
 export async function sendStreakRescueEmail(params: StreakRescueMailParams) {
-  const baseUrl = String(config.app?.url || 'https://settlers-remake.app').replace(/\/+$/, '')
-  const rawLoc = String(params.locale || 'en').slice(0, 2).toLowerCase()
-  const locale: 'en' | 'de' | 'pl' | 'fr' = rawLoc === 'de' || rawLoc === 'pl' || rawLoc === 'fr' ? rawLoc : 'en'
-  const frame = notificationFrameStrings(locale === 'de' ? 'de' : 'en')
-  const unsub = notificationUnsubscribeLinks(params.userId, {
-    channel: 'email',
-    category: 'streak_rescue',
-    baseUrl,
-    pagePath: '/unsubscribe',
-    endpointPath: '/api/engagement/unsubscribe',
-    preferencesPath: '/profile#alerts',
-    notice: locale === 'de'
-      ? 'Du erhältst diese Nachricht, weil Serien-Erinnerungen per E-Mail aktiviert sind.'
-      : 'You received this because Streak Rescue emails are enabled.',
-  })
-  const subject = locale === 'de'
-    ? `Deine ${params.streak}-Tage-Serie endet in ${params.hoursLeft} Std.`
-    : `Your ${params.streak}-day Settlers III streak resets in ${params.hoursLeft}h`
+  const { t, baseUrl, unsub, variables } = await heraldMailFrame(params.userId, 'streak_rescue', params.locale)
+  const subject = t('email.streak_rescue.subject', { streak: params.streak, hours: params.hoursLeft })
 
   let html = ''
   let text = ''
@@ -41,21 +26,14 @@ export async function sendStreakRescueEmail(params: StreakRescueMailParams) {
     const rendered = await templateByName('streak-rescue', {
       subject,
       variables: {
-        lang: locale,
-        appName: config.app?.name || 'The Settlers III Remake',
-        playerName: params.playerName,
-        streak: params.streak,
-        hoursLeft: params.hoursLeft,
+        ...variables,
+        eyebrow: t('email.streak_rescue.eyebrow', { hours: params.hoursLeft }),
+        heading: t('email.streak_rescue.heading', { streak: params.streak, player: params.playerName }),
+        lead: t('email.streak_rescue.lead'),
         edictTitle: params.edictTitle,
-        seed: params.seed,
-        matchup: params.matchup,
+        body: t('email.streak_rescue.body', { matchup: params.matchup, seed: params.seed }),
         actionUrl: `${baseUrl}/play?daily=1`,
-        actionLabel: locale === 'de' ? 'Serie verteidigen' : 'Defend Your Streak',
-        unsubscribeUrl: unsub.url,
-        preferencesUrl: unsub.preferencesUrl || `${baseUrl}/profile#alerts`,
-        unsubscribeNotice: unsub.notice || frame.unsubscribeNotice,
-        unsubscribeLabel: frame.unsubscribe,
-        preferencesLabel: frame.preferences,
+        actionLabel: t('email.streak_rescue.action'),
       },
     })
     html = rendered.html

@@ -1,18 +1,30 @@
 import { BUILDING_MENU, LABELS } from '../../resources/game/menus'
 import { describe, expect, test } from 'bun:test'
-import { GAME_MESSAGES, DEFAULT_ACCESSIBILITY, normalizeAccessibility, readAccessibility, saveAccessibility, t, validateLocaleParity } from '../../resources/game/i18n'
+import { resolve } from 'node:path'
+import { auditTranslations, publishCatalogs } from '@stacksjs/i18n'
+import { DEFAULT_ACCESSIBILITY, GAME_LOCALES, hasGameLocale, normalizeAccessibility, readAccessibility, saveAccessibility, t } from '../../resources/game/i18n'
+
+const ROOT = resolve(import.meta.dir, '../..')
 
 describe('localization, terminology parity, accessibility, and touch controls (S3-088)', () => {
-  test('maintains 100% key parity across English, German, and French with placeholder interpolation and fallback', () => {
-    const parity = validateLocaleParity()
-    expect(parity.valid).toBe(true)
-    expect(parity.missing).toEqual([])
-    const variables = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort()
-    for (const [key, text] of Object.entries(GAME_MESSAGES.en)) {
-      for (const locale of ['de', 'fr'] as const)
-        expect(variables(GAME_MESSAGES[locale][key]!)).toEqual(variables(text))
-    }
+  test('every language has every string, with the same placeholders', () => {
+    const report = auditTranslations(resolve(ROOT, 'locales'))
+    expect(report.locales).toEqual([...GAME_LOCALES].sort())
+    expect(report.hasIssues ? report.entries : {}).toEqual({})
+  })
 
+  test('the files browsers fetch match locales/', async () => {
+    const files = await publishCatalogs({ directory: resolve(ROOT, 'locales'), outDir: resolve(ROOT, 'public/locales'), namespace: 'game', check: true })
+    expect(files.map(file => file.locale).sort()).toEqual([...GAME_LOCALES].sort())
+    expect(files.filter(file => file.changed)).toEqual([])
+  })
+
+  test('knows which languages are here, so English stand-ins are never kept', () => {
+    expect(hasGameLocale('en')).toBe(true)
+    expect(hasGameLocale('es' as never)).toBe(false)
+  })
+
+  test('translates, fills placeholders and falls back', () => {
     expect(t('building.catapult-hall', 'en')).toBe('Catapult Hall')
     expect(t('building.catapult-hall', 'de')).toBe('Katapultwerkstatt')
     expect(t('building.catapult-hall', 'fr')).toBe('Atelier de Catapultes')
@@ -25,8 +37,8 @@ describe('localization, terminology parity, accessibility, and touch controls (S
     expect(t('nonexistent.key', 'de')).toBe('nonexistent.key')
   })
 
-  test('covers all control center menus and construction choices in both alternative languages', () => {
-    for (const locale of ['de', 'fr'] as const) {
+  test('covers all control center menus and construction choices in every other language', () => {
+    for (const locale of ['de', 'fr', 'pl'] as const) {
       for (const menu of Object.keys(LABELS)) expect(t(`tab.${menu}`, locale)).not.toBe(`tab.${menu}`)
       for (const id of Object.keys(BUILDING_MENU)) expect(t(`building.${id}`, locale)).not.toBe(`building.${id}`)
     }
@@ -63,6 +75,7 @@ describe('localization, terminology parity, accessibility, and touch controls (S
       touchTargetPx: 12, // below WCAG/HIG 44px minimum -> clamped up to 44
     })
     expect(clamped.locale).toBe('de')
+    expect(normalizeAccessibility({ locale: 'pl-PL' as never }).locale).toBe('pl')
     expect(clamped.textScale).toBe(1.5)
     expect(clamped.reduceMotion).toBe(true)
     expect(clamped.highContrast).toBe(true)

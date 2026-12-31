@@ -1,81 +1,14 @@
 <script server>
-const rawLang = String(props.lang || 'en').slice(0, 2).toLowerCase()
-const lang = rawLang === 'de' || rawLang === 'pl' || rawLang === 'fr' ? rawLang : 'en'
-const appName = props.appName || 'The Settlers III Remake'
-const playerName = props.playerName || 'Governor'
-const streak = Number(props.streak || 0)
-const renown = Number(props.renown || 0)
-const seasonName = props.seasonName || 'Era I · The Golden Tide'
-const contracts = Number(props.contracts || 0)
-const spotlightTitle = props.spotlightTitle || 'Community Frontier'
-const decreeTitle = props.decreeTitle || 'Decree of the Four Winds'
-const actionUrl = props.actionUrl || 'https://settlers-remake.app/daily'
-const unsubscribeUrl = props.unsubscribeUrl || ''
-const preferencesUrl = props.preferencesUrl || 'https://settlers-remake.app/profile#alerts'
+// Every string arrives in the reader's language, from locales/<locale>/email.yml.
 const year = new Date().getFullYear()
-
-const copy = {
-  en: {
-    eyebrow: `Weekly Royal Chronicle · ${seasonName}`,
-    heading: `Your Empire Ledger, ${playerName}`,
-    streakLabel: 'Daily Streak',
-    contractsLabel: 'Contracts Claimed',
-    renownLabel: 'Season Renown',
-    decreeLabel: 'Next Weekly Decree:',
-    spotlightLabel: 'Workshop Spotlight:',
-    actionLabel: props.actionLabel || 'Open Royal Chronicle',
-    notice: props.unsubscribeNotice || 'You received this because Weekly Chronicle emails are enabled.',
-    unsub: props.unsubscribeLabel || 'Unsubscribe',
-    prefs: props.preferencesLabel || 'Email preferences',
-  },
-  de: {
-    eyebrow: `Wöchentliche Königliche Chronik · ${seasonName}`,
-    heading: `Dein Reichs-Bericht, ${playerName}`,
-    streakLabel: 'Tages-Serie',
-    contractsLabel: 'Aufträge erfüllt',
-    renownLabel: 'Saison-Ruhm',
-    decreeLabel: 'Nächster Wochen-Erlass:',
-    spotlightLabel: 'Workshop-Spotlight:',
-    actionLabel: props.actionLabel || 'Chronik öffnen',
-    notice: props.unsubscribeNotice || 'Du erhältst diese Nachricht, weil die wöchentliche Chronik aktiviert ist.',
-    unsub: props.unsubscribeLabel || 'Abbestellen',
-    prefs: props.preferencesLabel || 'E-Mail-Einstellungen',
-  },
-  pl: {
-    eyebrow: `Tygodniowa Kronika Królewska · ${seasonName}`,
-    heading: `Księga Twojego Imperium, ${playerName}`,
-    streakLabel: 'Seria dzienna',
-    contractsLabel: 'Ukończone kontrakty',
-    renownLabel: 'Chwała sezonu',
-    decreeLabel: 'Nowy Dekret Tygodnia:',
-    spotlightLabel: 'Mapa Warsztatu:',
-    actionLabel: props.actionLabel || 'Otwórz Kronikę',
-    notice: props.unsubscribeNotice || 'Otrzymujesz tę wiadomość, ponieważ tygodniowa kronika jest włączona.',
-    unsub: props.unsubscribeLabel || 'Wypisz się',
-    prefs: props.preferencesLabel || 'Ustawienia e-mail',
-  },
-  fr: {
-    eyebrow: `Chronique Royale Hebdomadaire · ${seasonName}`,
-    heading: `Le Registre de votre Empire, ${playerName}`,
-    streakLabel: 'Série quotidienne',
-    contractsLabel: 'Contrats validés',
-    renownLabel: 'Renommée de saison',
-    decreeLabel: 'Prochain Décret Hebdomadaire :',
-    spotlightLabel: 'Carte de l’Atelier :',
-    actionLabel: props.actionLabel || 'Ouvrir la Chronique',
-    notice: props.unsubscribeNotice || 'Vous recevez cet e-mail car la Chronique hebdomadaire est activée.',
-    unsub: props.unsubscribeLabel || 'Se désabonner',
-    prefs: props.preferencesLabel || 'Préférences e-mail',
-  },
-}[lang]
 </script>
 
 <!DOCTYPE html>
-<html lang="{{ lang }}">
+<html lang="{{ props.lang }}">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ appName }} · {{ copy.eyebrow }}</title>
+    <title>{{ props.appName }} · {{ props.eyebrow }}</title>
   </head>
   <body style="margin:0;padding:0;background-color:#120d09;color:#f7ebd2;font-family:Georgia,'Palatino Linotype',serif;line-height:1.6;">
     <table
@@ -93,30 +26,30 @@ const copy = {
             </tr>
             <tr>
               <td style="padding:30px 32px;">
-                <p style="margin:0 0 6px;font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:#f2c768;">{{ copy.eyebrow }}</p>
-                <h1 style="margin:0 0 14px;font-size:24px;color:#fff4dc;">{{ copy.heading }}</h1>
+                <p style="margin:0 0 6px;font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:#f2c768;">{{ props.eyebrow }}</p>
+                <h1 style="margin:0 0 14px;font-size:24px;color:#fff4dc;">{{ props.heading }}</h1>
                 <table
                   role="presentation" cellpadding="0" cellspacing="0"
                   style="width:100%;border-collapse:collapse;margin:16px 0 20px;background-color:#140e09;border:1px solid #3a2a19;border-radius:10px;"
                 >
                   <tr>
                     <td style="padding:14px;text-align:center;border-right:1px solid #3a2a19;">
-                      <div style="font-size:22px;font-weight:700;color:#f2c768;">{{ streak }}d</div>
-                      <div style="font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;color:#b8a58b;">{{ copy.streakLabel }}</div>
+                      <div style="font-size:22px;font-weight:700;color:#f2c768;">{{ props.streak }}d</div>
+                      <div style="font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;color:#b8a58b;">{{ props.streakLabel }}</div>
                     </td>
                     <td style="padding:14px;text-align:center;border-right:1px solid #3a2a19;">
-                      <div style="font-size:22px;font-weight:700;color:#f2c768;">{{ contracts }}</div>
-                      <div style="font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;color:#b8a58b;">{{ copy.contractsLabel }}</div>
+                      <div style="font-size:22px;font-weight:700;color:#f2c768;">{{ props.contracts }}</div>
+                      <div style="font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;color:#b8a58b;">{{ props.contractsLabel }}</div>
                     </td>
                     <td style="padding:14px;text-align:center;">
-                      <div style="font-size:22px;font-weight:700;color:#f2c768;">{{ renown }}</div>
-                      <div style="font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;color:#b8a58b;">{{ copy.renownLabel }}</div>
+                      <div style="font-size:22px;font-weight:700;color:#f2c768;">{{ props.renown }}</div>
+                      <div style="font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;color:#b8a58b;">{{ props.renownLabel }}</div>
                     </td>
                   </tr>
                 </table>
                 <p style="margin:0 0 12px;font-family:-apple-system,Segoe UI,sans-serif;font-size:14px;color:#e7d5b5;">
-                  <strong>{{ copy.decreeLabel }}</strong> {{ decreeTitle }}<br>
-                  <strong>{{ copy.spotlightLabel }}</strong> {{ spotlightTitle }}
+                  <strong>{{ props.decreeLabel }}</strong> {{ props.decreeTitle }}<br>
+                  <strong>{{ props.spotlightLabel }}</strong> {{ props.spotlightTitle }}
                 </p>
                 <table
                   role="presentation" cellpadding="0" cellspacing="0"
@@ -124,18 +57,18 @@ const copy = {
                 >
                   <tr>
                     <td style="background-color:#d98a1c;border-radius:8px;">
-                      <a href="{{ actionUrl }}" style="display:inline-block;padding:12px 24px;color:#140d07;font-family:-apple-system,Segoe UI,sans-serif;font-size:14px;font-weight:700;text-decoration:none;">{{ copy.actionLabel }}</a>
+                      <a href="{{ props.actionUrl }}" style="display:inline-block;padding:12px 24px;color:#140d07;font-family:-apple-system,Segoe UI,sans-serif;font-size:14px;font-weight:700;text-decoration:none;">{{ props.actionLabel }}</a>
                     </td>
                   </tr>
                 </table>
                 <p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #3a2a19;font-family:-apple-system,Segoe UI,sans-serif;font-size:12px;color:#a89578;">
-                  {{ copy.notice }}<br>
-                  @if (unsubscribeUrl)
-                    <a href="{{ unsubscribeUrl }}" style="color:#f2c768;">{{ copy.unsub }}</a> ·
+                  {{ props.notice }}<br>
+                  @if (props.unsubscribeUrl)
+                    <a href="{{ props.unsubscribeUrl }}" style="color:#f2c768;">{{ props.unsubscribeLabel }}</a> ·
                   @endif
-                  <a href="{{ preferencesUrl }}" style="color:#f2c768;">{{ copy.prefs }}</a>
+                  <a href="{{ props.preferencesUrl }}" style="color:#f2c768;">{{ props.preferencesLabel }}</a>
                 </p>
-                <p style="margin:10px 0 0;font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;color:#7a6952;">&copy; {{ year }} {{ appName }}</p>
+                <p style="margin:10px 0 0;font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;color:#7a6952;">&copy; {{ year }} {{ props.appName }}</p>
               </td>
             </tr>
           </table>

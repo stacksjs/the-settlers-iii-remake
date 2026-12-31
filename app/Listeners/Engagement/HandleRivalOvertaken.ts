@@ -1,5 +1,6 @@
 import { db } from '@stacksjs/database'
 import { defineListener } from '@stacksjs/events'
+import { translatorFor } from '@stacksjs/i18n'
 import { useDatabase } from '@stacksjs/notifications'
 import { ensureEngagementBroadcastHub } from '../../Engagement/BroadcastHub'
 import { dispatchUserPush } from '../../Engagement/PushDispatcher'
@@ -22,13 +23,13 @@ export default defineListener({
     try {
       ensureEngagementBroadcastHub()
       const locRows = await db.unsafe('SELECT "locale" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1', [payload.overtakenUserId]).execute() as unknown as { locale?: string }[]
-      const locale = locRows[0]?.locale === 'de' ? 'de' : 'en'
+      const { locale, formatNumber } = await translatorFor(locRows[0]?.locale)
       const rendered = engagementTemplates.render('rival_overtaken', {
         challenger: payload.challengerName,
         mapName: payload.mapName,
-        score: payload.score.toLocaleString('en-US'),
-        previousScore: payload.previousScore.toLocaleString('en-US'),
-        delta: payload.delta.toLocaleString('en-US'),
+        score: formatNumber(payload.score),
+        previousScore: formatNumber(payload.previousScore),
+        delta: formatNumber(payload.delta),
         scoreId: String(payload.scoreId || ''),
       }, locale)
 

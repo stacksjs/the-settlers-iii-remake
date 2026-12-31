@@ -1,0 +1,14 @@
+streak_shield:
+  title: "Streak Shield forged ({streak}-day streak)!"
+  body: "Your {streak} consecutive Daily Trial victories forged a new Streak Shield (max 2 banked)."
+streak_milestone:
+  title: "{streak}-Day Daily Trial Flame!"
+  body: "You won Daily Trial {date} ({score} pts, {medal} medal) for a {streak}-day streak!"
+guild_war:
+  title: "[{guild}] finished #{rank} ({tier} Bracket)!"
+  body: "Your guild earned {points} Frontier Points. A {tier} Supply Crate awaits in your Capital!"
+raid:
+  attack_won: "Victory"
+  attack_lost: "Repelled"
+  defense_won: "Walls Held"
+  defense_lost: "12h Peace Shield"

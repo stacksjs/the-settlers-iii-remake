@@ -12,7 +12,7 @@ import { unitIconDataUrl } from '../game/unit-icons'
 import { buildSkirmishSeedPreview, previewToSvgDataUrl } from '../game/workshop-preview'
 import { KEYBIND_ACTIONS, KEYBIND_LABELS, readKeybinds, resetKeybinds, saveKeybinds, type KeybindAction } from '../game/keybinds'
 import type { JukeboxTrack } from '@stacksjs/ts-game-engine/audio/audio-scheduler'
-import { t } from '../game/i18n'
+import { hasGameLocale, t } from '../game/i18n'
 import { HISTORY_FILTERS, type HistoryFilter } from '@stacksjs/ts-game-engine/rendering/minimap'
 import { parseCoordinates, PLACE_LIMIT } from '@stacksjs/ts-game-engine/command/map-places'
 import { controlLayout } from '../game/control-layout'
@@ -107,7 +107,8 @@ const SETTLERS = ['all', 'military', 'none'] as const
 function nextTerritory(): void { const at = TERRITORY.indexOf(view().minimap.territory); game?.overview({ territory: TERRITORY[(at + 1) % TERRITORY.length] }) }
 function nextSettlers(): void { const at = SETTLERS.indexOf(view().minimap.settlers); game?.overview({ settlers: SETTLERS[(at + 1) % SETTLERS.length] }) }
 const view = state(snapshot(null, null, 'Preparing your settlement...', 1))
-const locale = derived(() => view().accessibility.locale)
+// A chosen language takes over once its strings have arrived.
+const locale = derived(() => hasGameLocale(view().accessibility.locale) ? view().accessibility.locale : 'en')
 // Keep the current ruleset's English names, including those from older saves.
 function label(key: string, english?: string): string {
   if (locale() === 'en' && english !== undefined) return english
@@ -2624,7 +2625,7 @@ async function recordHallOfFame(forcedOutcome?: 'won' | 'milestone'): Promise<vo
     const res = await submitHighscore(payload)
     scoreNotice.set(res.duplicate
       ? `Already recorded at Hall of Fame rank #${res.rank}.`
-      : `Recorded! Hall of Fame rank #${res.rank} (${payload.score.toLocaleString()} pts).`)
+      : `Recorded! Hall of Fame rank #${res.rank} (${payload.score.toLocaleString(locale())} pts).`)
   }
   catch (error) {
     scoreError.set(error instanceof Error ? error.message : 'Saved on this device; could not reach the Hall of Fame server.')
@@ -2926,7 +2927,7 @@ onDestroy(() => {
                     <span class="settlement-meta"><span class="settlement-count">{{ view().buildings }} {{ label(view().buildings === 1 ? 'hud.building' : 'hud.buildings') }}</span> · <strong>{{ view().population }}</strong></span>
                   </div>
                   <div class="flex gap-1 items-center justify-between mt-0.5">
-                    <button :if="view().score" type="button" class="score-jump" title="Open Settler Statistics and Hall of Fame submission" @click="menu.set(chooseMenu(openMenu(menu(), 'settlers'), 'statistics'))">Score <strong class="tabular-nums">{{ (view().score?.total ?? 0).toLocaleString() }}</strong></button>
+                    <button :if="view().score" type="button" class="score-jump" title="Open Settler Statistics and Hall of Fame submission" @click="menu.set(chooseMenu(openMenu(menu(), 'settlers'), 'statistics'))">Score <strong class="tabular-nums">{{ (view().score?.total ?? 0).toLocaleString(locale()) }}</strong></button>
                     <button type="button" class="open-places open-places-pill" aria-haspopup="dialog" aria-keyshortcuts="G" :disabled="!view().ready" @click="openPlaces()">{{ label('places.open') }} <kbd>G</kbd></button>
                   </div>
                 </div>

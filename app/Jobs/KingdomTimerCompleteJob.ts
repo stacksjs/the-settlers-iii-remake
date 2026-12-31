@@ -6,7 +6,6 @@ import { ensureEngagementBroadcastHub } from '../Engagement/BroadcastHub'
 import { dispatchUserPush, updateKingdomLiveActivity } from '../Engagement/PushDispatcher'
 import { engagementTemplates } from '../Engagement/Templates'
 import { reconcileKingdomNow } from '../Kingdom/Store'
-import { normalizeLocale } from '../Mail/WinBackMail'
 
 export default new Job({
   name: 'KingdomTimerCompleteJob',
@@ -18,7 +17,7 @@ export default new Job({
     if (!payload?.kingdomId || !payload?.userId) return { completed: false }
     const rec = await reconcileKingdomNow(payload.kingdomId, new Date())
     const locRows = await db.unsafe('SELECT "locale" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1', [payload.userId]).execute() as unknown as { locale?: string }[]
-    const locale = normalizeLocale(locRows[0]?.locale)
+    const locale = locRows[0]?.locale
     ensureEngagementBroadcastHub()
 
     if (payload.kind === 'building') {

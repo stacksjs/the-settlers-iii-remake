@@ -4,6 +4,7 @@ import { cache } from '@stacksjs/cache'
 import { cacheKey } from '@stacksjs/cache/key'
 import { db, mutationCount } from '@stacksjs/database'
 import { dispatch } from '@stacksjs/events'
+import { ensureLocalesLoaded, getAvailableLocales, matchLocale } from '@stacksjs/i18n'
 import { bulkSetPreferences, getNotificationPreferences, useDatabase, type PreferenceChannel } from '@stacksjs/notifications'
 import { transaction } from '@stacksjs/orm'
 import { ensureHighscoreTable } from '../Highscores/Store'
@@ -45,7 +46,6 @@ import { ensureEngagementBroadcastHub } from './BroadcastHub'
 import { getAllEngagementFlags, isEngagementFeatureActive, isLiveOpsFlagActiveSync } from './Flags'
 import { encryptPushField, isAllowedWebPushEndpoint } from './PushDispatcher'
 import { recordRetentionMilestone } from './Telemetry'
-import { normalizeLocale } from '../Mail/WinBackMail'
 
 export { OUTBOUND_NOTIFICATION_CATEGORIES }
 export type EngagementNotificationCategory = OutboundNotificationCategory
@@ -1508,6 +1508,13 @@ export async function getDailyHubFor(viewer: { id: number, name: string } | null
   }
 }
 
+/** The language in `locales/` closest to what a player asked for, or null when there is none. */
+async function supportedLocale(asked: unknown): Promise<string | null> {
+  if (typeof asked !== 'string') return null
+  await ensureLocalesLoaded()
+  return matchLocale(asked, getAvailableLocales())
+}
+
 export async function recordDailyCheckIn(player: { id: number, name: string }, options: { timezone?: string, locale?: string, localStreak?: Partial<DailyStreakState> } = {}) {
   const todayKey = utcDateKey()
   const eng = await ensurePlayerEngagement(player.id, todayKey, true)
@@ -1536,7 +1543,7 @@ export async function recordDailyCheckIn(player: { id: number, name: string }, o
     }
     catch { /* ignore invalid IANA timezone */ }
   }
-  const loc = options.locale === 'de' ? 'de' : (options.locale === 'en' ? 'en' : eng.locale)
+  const loc = await supportedLocale(options.locale) ?? eng.locale
   const activityStreak = eng.last_check_in_date === todayKey
     ? eng.activity_streak
     : (eng.last_check_in_date === previousUtcDateKey(todayKey) ? eng.activity_streak + 1 : 1)
@@ -2250,9 +2257,10 @@ export async function updateUserNotificationPreferences(userId: number, fields: 
       throw new RoomError('Invalid IANA timezone identifier.', 422)
     }
   }
-  if (typeof fields.locale === 'string' && ['en', 'de', 'pl', 'fr'].includes(fields.locale.slice(0, 2).toLowerCase())) {
+  const locale = await supportedLocale(fields.locale)
+  if (locale) {
     updates.push('"locale" = ?')
-    params.push(normalizeLocale(fields.locale))
+    params.push(locale)
   }
   const hhmmRe = /^([01]\d|2[0-3]):[0-5]\d$/
   if (typeof fields.quietHoursStart === 'string' && hhmmRe.test(fields.quietHoursStart)) {

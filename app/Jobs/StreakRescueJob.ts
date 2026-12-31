@@ -8,7 +8,6 @@ import { isInPlayerQuietHours } from '../Engagement/Sequences'
 import { ensureEngagementTables } from '../Engagement/Store'
 import { engagementTemplates } from '../Engagement/Templates'
 import { sendStreakRescueEmail } from '../Mail/StreakRescueMail'
-import { normalizeLocale } from '../Mail/WinBackMail'
 
 interface AtRiskRow {
   user_id: number
@@ -77,7 +76,7 @@ export default new Job({
       if (mutationCount(claimRes) === 0) continue
 
       const activeStreak = computed.currentStreak
-      const locale = normalizeLocale(row.locale)
+      const { locale } = row
       const rendered = engagementTemplates.render('streak_at_risk', {
         streak: activeStreak,
         hoursLeft,

@@ -69,7 +69,7 @@ describe('CI sharding & deterministic E2E simScale fast-forward', () => {
     }
   })
 
-  test('BROWSER_SHARDS covers all 62 browser acceptance tests with zero duplicates and valid script paths', () => {
+  test('BROWSER_SHARDS covers all 63 browser acceptance tests with zero duplicates and valid script paths', () => {
     const all = listAllBrowserTests()
     expect(all.length).toBe(CI_BROWSER_EXPECTED_COUNT)
 

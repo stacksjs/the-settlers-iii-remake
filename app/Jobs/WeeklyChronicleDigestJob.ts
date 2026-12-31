@@ -7,7 +7,6 @@ import { currentSeasonFor } from '../../resources/game/seasons'
 import { isInPlayerQuietHours } from '../Engagement/Sequences'
 import { ensureEngagementTables, ensurePlayerEngagement, getDailySpotlight } from '../Engagement/Store'
 import { sendWeeklyChronicleEmail } from '../Mail/WeeklyChronicleMail'
-import { normalizeLocale } from '../Mail/WinBackMail'
 
 export default new Job({
   name: 'WeeklyChronicleDigestJob',
@@ -89,7 +88,7 @@ export default new Job({
           contracts: Number(weekContracts[0]?.cnt ?? 0),
           spotlightTitle: spotlight?.title || 'Community Frontier',
           decreeTitle: decree.title,
-          locale: normalizeLocale(eng.locale),
+          locale: eng.locale,
         })
         sent++
       }

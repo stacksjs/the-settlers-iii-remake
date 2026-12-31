@@ -29,9 +29,3 @@ empire:
   pve_siege: Mauertest (PvE-Belagerung)
   audio_mute: Reichs-Audio stummschalten
   audio_unmute: Reichs-Audio aktivieren
-email:
-  unsubscribe: Abbestellen
-  preferences: E-Mail-Einstellungen
-  streak_rescue_eyebrow: Meldung des Königlichen Herolds
-  weekly_chronicle_eyebrow: Wöchentliche Königliche Chronik
-  win_back_eyebrow: Dein Ewiges Reich erwartet dich

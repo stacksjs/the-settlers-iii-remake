@@ -1,0 +1,14 @@
+streak_shield:
+  title: "Bouclier de série forgé (série de {streak} jours) !"
+  body: "Vos {streak} victoires consécutives au Défi Quotidien ont forgé un nouveau Bouclier de série (2 en réserve au maximum)."
+streak_milestone:
+  title: "Flamme du Défi Quotidien : {streak} jours !"
+  body: "Vous remportez le Défi Quotidien {date} ({score} pts, médaille {medal}) et portez votre série à {streak} jours !"
+guild_war:
+  title: "[{guild}] termine #{rank} (ligue {tier}) !"
+  body: "Votre guilde a gagné {points} points de Frontière. Une Caisse de ravitaillement {tier} vous attend dans votre Capitale !"
+raid:
+  attack_won: "Victoire"
+  attack_lost: "Repoussé"
+  defense_won: "Remparts tenus"
+  defense_lost: "Bouclier de paix 12 h"

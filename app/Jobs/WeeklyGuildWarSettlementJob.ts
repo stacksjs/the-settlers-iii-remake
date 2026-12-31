@@ -1,4 +1,5 @@
 import { db, mutationCount } from '@stacksjs/database'
+import { translatorFor } from '@stacksjs/i18n'
 import { useDatabase } from '@stacksjs/notifications'
 import { Job } from '@stacksjs/queue'
 import { utcIsoWeekKey } from '../../resources/game/daily-contracts'
@@ -88,13 +89,9 @@ export default new Job({
             hasteMinutes: rank <= 3 ? 45 : 20,
           })
           const locRows = await db.unsafe('SELECT "locale" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1', [uid]).execute() as unknown as { locale?: string }[]
-          const isDe = locRows[0]?.locale === 'de'
-          const title = isDe
-            ? `[${g.guild_tag}] belegte Platz #${rank} (${tier}-Liga)!`
-            : `[${g.guild_tag}] finished #${rank} (${tier} Bracket)!`
-          const body = isDe
-            ? `Deine Gilde sammelte ${g.weekly_campaign_points.toLocaleString('de-DE')} Kriegspunkte. Eine ${tier}-Kiste wartet in deiner Hauptstadt!`
-            : `Your guild earned ${g.weekly_campaign_points.toLocaleString('en-US')} Frontier Points. A ${tier} Supply Crate awaits in your Capital!`
+          const { t, formatNumber } = await translatorFor(locRows[0]?.locale)
+          const title = t('notices.guild_war.title', { guild: g.guild_tag, rank, tier })
+          const body = t('notices.guild_war.body', { points: formatNumber(g.weekly_campaign_points), tier })
           await useDatabase().send({
             userId: uid,
             type: 'guild.war_settled',

@@ -29,9 +29,3 @@ empire:
   pve_siege: Test Your Walls (PvE Siege)
   audio_mute: Mute Empire Audio
   audio_unmute: Enable Empire Audio
-email:
-  unsubscribe: Unsubscribe
-  preferences: Email preferences
-  streak_rescue_eyebrow: Royal Herald Dispatch
-  weekly_chronicle_eyebrow: Weekly Royal Chronicle
-  win_back_eyebrow: Your Eternal Empire Awaits

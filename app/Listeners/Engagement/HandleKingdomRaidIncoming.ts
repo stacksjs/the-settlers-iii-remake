@@ -20,12 +20,11 @@ export default defineListener({
     try {
       ensureEngagementBroadcastHub()
       const eng = await ensurePlayerEngagement(payload.defenderUserId)
-      const locale = eng.locale === 'de' ? 'de' : 'en'
       const rendered = engagementTemplates.render('kingdom_raid_incoming', {
         attackerName: payload.attackerName,
         kingdomName: payload.kingdomName,
         minutes: Math.max(1, Math.round(payload.minutes)),
-      }, locale)
+      }, eng.locale)
       await useDatabase().send({
         userId: payload.defenderUserId,
         type: 'kingdom.raid_incoming',

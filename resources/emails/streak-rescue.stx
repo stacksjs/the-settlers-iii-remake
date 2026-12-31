@@ -1,68 +1,14 @@
 <script server>
-const rawLang = String(props.lang || 'en').slice(0, 2).toLowerCase()
-const lang = rawLang === 'de' || rawLang === 'pl' || rawLang === 'fr' ? rawLang : 'en'
-const appName = props.appName || 'The Settlers III Remake'
-const playerName = props.playerName || 'Governor'
-const streak = Number(props.streak || 0)
-const hoursLeft = Number(props.hoursLeft || 4)
-const edictTitle = props.edictTitle || 'Classic Frontier'
-const seed = props.seed || ''
-const matchup = props.matchup || 'Romans vs Egyptians'
-const actionUrl = props.actionUrl || 'https://settlers-remake.app/play?daily=1'
-const unsubscribeUrl = props.unsubscribeUrl || ''
-const preferencesUrl = props.preferencesUrl || 'https://settlers-remake.app/profile#alerts'
+// Every string arrives in the reader's language, from locales/<locale>/email.yml.
 const year = new Date().getFullYear()
-
-const copy = {
-  en: {
-    eyebrow: `Royal Herald Dispatch · ${hoursLeft}h Left`,
-    heading: `Your ${streak}-day flame awaits, ${playerName}`,
-    bodyPrefix: `Today's`,
-    bodyMid: `trial (${matchup}, Seed #${seed}) closes at 00:00 UTC. Complete a quick Daily Contract or win today's shared seed to keep your streak burning.`,
-    actionLabel: props.actionLabel || 'Defend Your Streak',
-    notice: props.unsubscribeNotice || 'You received this because Streak Rescue emails are enabled.',
-    unsub: props.unsubscribeLabel || 'Unsubscribe',
-    prefs: props.preferencesLabel || 'Email preferences',
-  },
-  de: {
-    eyebrow: `Meldung des Königlichen Herolds · Noch ${hoursLeft} Std.`,
-    heading: `Deine ${streak}-Tage-Serie wartet, ${playerName}`,
-    bodyPrefix: `Der heutige`,
-    bodyMid: `-Trial (${matchup}, Seed #${seed}) endet um 00:00 UTC. Schließe einen Tages-Auftrag ab oder gewinne den heutigen Seed, um deine Serie zu sichern.`,
-    actionLabel: props.actionLabel || 'Serie verteidigen',
-    notice: props.unsubscribeNotice || 'Du erhältst diese Nachricht, weil Serien-Rettungs-E-Mails aktiviert sind.',
-    unsub: props.unsubscribeLabel || 'Abbestellen',
-    prefs: props.preferencesLabel || 'E-Mail-Einstellungen',
-  },
-  pl: {
-    eyebrow: `Depesza Królewskiego Herolda · Pozostało ${hoursLeft} godz.`,
-    heading: `Twoja ${streak}-dniowa seria czeka, ${playerName}`,
-    bodyPrefix: `Dzisiejsze wyzwanie`,
-    bodyMid: `(${matchup}, Seed #${seed}) kończy się o 00:00 UTC. Ukończ szybki Kontrakt Dnia lub wygraj dzisiejszy seed, aby utrzymać serię.`,
-    actionLabel: props.actionLabel || 'Obroń serię',
-    notice: props.unsubscribeNotice || 'Otrzymujesz tę wiadomość, ponieważ alerty serii są włączone.',
-    unsub: props.unsubscribeLabel || 'Wypisz się',
-    prefs: props.preferencesLabel || 'Ustawienia e-mail',
-  },
-  fr: {
-    eyebrow: `Dépêche du Héraut Royal · ${hoursLeft}h restantes`,
-    heading: `Votre série de ${streak} jours vous attend, ${playerName}`,
-    bodyPrefix: `Le défi`,
-    bodyMid: `d'aujourd'hui (${matchup}, Seed #${seed}) ferme à 00:00 UTC. Terminez un Contrat du jour ou remportez la graine partagée pour préserver votre flamme.`,
-    actionLabel: props.actionLabel || 'Défendre la série',
-    notice: props.unsubscribeNotice || 'Vous recevez cet e-mail car les rappels de série sont activés.',
-    unsub: props.unsubscribeLabel || 'Se désabonner',
-    prefs: props.preferencesLabel || 'Préférences e-mail',
-  },
-}[lang]
 </script>
 
 <!DOCTYPE html>
-<html lang="{{ lang }}">
+<html lang="{{ props.lang }}">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ appName }} · {{ copy.eyebrow }}</title>
+    <title>{{ props.appName }} · {{ props.eyebrow }}</title>
   </head>
   <body style="margin:0;padding:0;background-color:#120d09;color:#f7ebd2;font-family:Georgia,'Palatino Linotype',serif;line-height:1.6;">
     <table
@@ -80,10 +26,10 @@ const copy = {
             </tr>
             <tr>
               <td style="padding:28px 32px;">
-                <p style="margin:0 0 8px;font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:#f2c768;">{{ copy.eyebrow }}</p>
-                <h1 style="margin:0 0 14px;font-size:24px;color:#fff4dc;">{{ copy.heading }}</h1>
+                <p style="margin:0 0 8px;font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:#f2c768;">{{ props.eyebrow }}</p>
+                <h1 style="margin:0 0 14px;font-size:24px;color:#fff4dc;">{{ props.heading }}</h1>
                 <p style="margin:0 0 18px;font-family:-apple-system,Segoe UI,sans-serif;font-size:15px;color:#e7d5b5;">
-                  {{ copy.bodyPrefix }} <strong>{{ edictTitle }}</strong> {{ copy.bodyMid }}
+                  {{ props.lead }} <strong>{{ props.edictTitle }}</strong> {{ props.body }}
                 </p>
                 <table
                   role="presentation" cellpadding="0" cellspacing="0"
@@ -91,18 +37,18 @@ const copy = {
                 >
                   <tr>
                     <td style="background-color:#d98a1c;border-radius:8px;">
-                      <a href="{{ actionUrl }}" style="display:inline-block;padding:12px 24px;color:#140d07;font-family:-apple-system,Segoe UI,sans-serif;font-size:14px;font-weight:700;text-decoration:none;">{{ copy.actionLabel }}</a>
+                      <a href="{{ props.actionUrl }}" style="display:inline-block;padding:12px 24px;color:#140d07;font-family:-apple-system,Segoe UI,sans-serif;font-size:14px;font-weight:700;text-decoration:none;">{{ props.actionLabel }}</a>
                     </td>
                   </tr>
                 </table>
                 <p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #3a2a19;font-family:-apple-system,Segoe UI,sans-serif;font-size:12px;color:#a89578;">
-                  {{ copy.notice }}<br>
-                  @if (unsubscribeUrl)
-                    <a href="{{ unsubscribeUrl }}" style="color:#f2c768;">{{ copy.unsub }}</a> ·
+                  {{ props.notice }}<br>
+                  @if (props.unsubscribeUrl)
+                    <a href="{{ props.unsubscribeUrl }}" style="color:#f2c768;">{{ props.unsubscribeLabel }}</a> ·
                   @endif
-                  <a href="{{ preferencesUrl }}" style="color:#f2c768;">{{ copy.prefs }}</a>
+                  <a href="{{ props.preferencesUrl }}" style="color:#f2c768;">{{ props.preferencesLabel }}</a>
                 </p>
-                <p style="margin:10px 0 0;font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;color:#7a6952;">&copy; {{ year }} {{ appName }}</p>
+                <p style="margin:10px 0 0;font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;color:#7a6952;">&copy; {{ year }} {{ props.appName }}</p>
               </td>
             </tr>
           </table>

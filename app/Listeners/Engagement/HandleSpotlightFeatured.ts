@@ -12,7 +12,7 @@ export default defineListener({
     try {
       ensureEngagementBroadcastHub()
       const locRows = await db.unsafe('SELECT "locale" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1', [payload.authorUserId]).execute() as unknown as { locale?: string }[]
-      const locale = locRows[0]?.locale === 'de' ? 'de' : 'en'
+      const locale = locRows[0]?.locale
       const rendered = engagementTemplates.render('spotlight_featured', {
         mapTitle: payload.mapTitle,
       }, locale)

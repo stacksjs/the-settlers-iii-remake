@@ -1,0 +1,14 @@
+streak_shield:
+  title: "Wykuto Tarczę Serii (seria {streak} dni)!"
+  body: "Zwycięstwa w Dziennym Wyzwaniu przez {streak} dni z rzędu wykuły nową Tarczę Serii (maks. 2 w zapasie)."
+streak_milestone:
+  title: "Płomień Dziennego Wyzwania: {streak} dni!"
+  body: "Wygrywasz Dzienne Wyzwanie {date} ({score} pkt, medal {medal}). Twoja seria trwa {streak} dni!"
+guild_war:
+  title: "[{guild}] na miejscu #{rank} (liga {tier})!"
+  body: "Twoja gildia zdobyła punkty Granicy: {points}. Skrzynia Zaopatrzenia {tier} czeka w Twojej Stolicy!"
+raid:
+  attack_won: "Zwycięstwo"
+  attack_lost: "Odparty"
+  defense_won: "Mury wytrzymały"
+  defense_lost: "12 h Tarczy Pokoju"

@@ -6,7 +6,6 @@ import { postGuildRallyWebhook } from '../../Engagement/CommunityWebhooks'
 import { dispatchUserPush } from '../../Engagement/PushDispatcher'
 import { ensureEngagementTables } from '../../Engagement/Store'
 import { engagementTemplates } from '../../Engagement/Templates'
-import { normalizeLocale } from '../../Mail/WinBackMail'
 
 export default defineListener({
   listensTo: 'guild:rally-forming',
@@ -19,7 +18,7 @@ export default defineListener({
     for (const uid of recipients.slice(0, 100)) {
       try {
         const locRows = await db.unsafe('SELECT "locale" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1', [uid]).execute() as unknown as { locale?: string }[]
-        const locale = normalizeLocale(locRows[0]?.locale)
+        const locale = locRows[0]?.locale
         const rendered = engagementTemplates.render('guild_rally_forming', {
           leaderName: payload.leaderName,
           guildTag: payload.guildTag,

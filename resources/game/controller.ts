@@ -7,6 +7,7 @@ import { SeatReader, type SeatPacket } from '@stacksjs/ts-game-engine/netcode/se
 import type { PlayerView, Point, Session } from '@stacksjs/ts-game-engine/simulation'
 import { resolveCycleAtmosphere, type AtmosphereMode, type Renderer } from '@stacksjs/ts-game-engine/rendering/renderer'
 import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
+import { formatList } from '@stacksjs/i18n/client'
 import { useAnimationFrame } from '@stacksjs/stx/composables'
 import { createBrowserPlatform } from 'craft-native/browser'
 import { loadOriginalAssets, type Atlas, type AtlasOverlay } from '@stacksjs/ts-game-engine/rendering/assets'
@@ -79,7 +80,7 @@ import type { LoadedOriginalMap } from './original-map-loader'
 import { loadUserS3Map } from './original-map-loader'
 import { createCampaignSessionFromOriginal, fetchOfficialMapBytes, officialCampaignMapUrl, officialClassicMapBySlug } from './official-maps'
 import { createLocalGame, restartLocalGame, restoreLocalGame } from './local-game'
-import { DEFAULT_ACCESSIBILITY, ensureLocaleLoaded, normalizeAccessibility, readAccessibility, saveAccessibility, t } from './i18n'
+import { DEFAULT_ACCESSIBILITY, hasGameLocale, loadGameLocale, normalizeAccessibility, readAccessibility, saveAccessibility, t } from './i18n'
 import { prepareFreeSettlement } from '@stacksjs/ts-game-engine/simulation/map'
 import { DEITY_BY_CIV } from '@stacksjs/ts-game-engine/simulation/religion'
 import { createSkirmishSession, profileForCivilization } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
@@ -161,7 +162,7 @@ function describe(id: string, profile: RulesProfile, civilization: string, local
   if (w.kind === 'cultivate') return info('cultivate', { good: good(w.output) })
   if (w.kind === 'extract') return w.food ? info('mine', { good: good(w.output), food: good(w.food.preferred) }) : info(w.resource === 'water' ? 'water' : 'fish')
   if (w.kind === 'process') {
-    const list = (values: object) => Object.keys(values).map(good).join(locale === 'de' ? ' und ' : locale === 'fr' ? ' et ' : ' and ')
+    const list = (values: object) => formatList(Object.keys(values).map(good), 'conjunction', 'long', locale)
     return info('process', { inputs: list(w.inputs), outputs: list(w.outputs) })
   }
   if (w.kind === 'craft') return info('craft', { outputs: b.id === 'weaponsmith' ? info('weapons') : w.choices.length > 1 ? info('tools') : good(w.choices[0]!) })
@@ -186,7 +187,8 @@ function catalogEntryOf(session: Session, me = PLAYER, locale: SupportedLocale =
       byId.set(item.id, item)
     }
     cached = { list: items, byId }
-    catalogs.set(key, cached)
+    // Until a language arrives its catalog reads in English, which must not outlast the wait.
+    if (hasGameLocale(locale)) catalogs.set(key, cached)
   }
   return cached
 }
@@ -747,11 +749,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   let thief: number | null = null
   let minimap: MinimapOptions = { ...DEFAULT_MINIMAP }, sinceMinimap = 0
   let accessibility = readAccessibility()
-  if (accessibility.locale !== 'en') {
-    void ensureLocaleLoaded(accessibility.locale).then((loaded) => {
-      if (loaded && !disposed) emit()
+  // Until a language is here everything reads in English; this snapshot then switches the page.
+  const applyLocale = () => {
+    const { locale } = accessibility
+    void loadGameLocale(locale).then((loaded) => {
+      if (loaded && !disposed && accessibility.locale === locale) emit()
     })
   }
+  applyLocale()
   renderer.setQuality(accessibility.graphicsQuality)
   const audio = createWebAudioBackend({ translate: t })
   const audioScheduler = new AudioScheduler(audio, { locale: accessibility.locale, muted: true })
@@ -3320,11 +3325,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         startLoops()
       }
       if (!saveAccessibility(accessibility)) message = t('a11y.sessionOnly', accessibility.locale)
-      if (accessibility.locale !== 'en') {
-        void ensureLocaleLoaded(accessibility.locale).then((loaded) => {
-          if (loaded && !disposed) emit()
-        })
-      }
+      applyLocale()
       emit()
     },
     async startHighMeadow(signal: AbortSignal, progress: (percent: number) => void) {

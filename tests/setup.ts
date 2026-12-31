@@ -12,6 +12,7 @@ if (!Bun.env.STRIPE_SECRET_KEY)
 
 import { applyRuntimeDirectoryEnv } from '@stacksjs/path'
 import { setupTestEnvironment } from '@stacksjs/testing'
+import { registerGameLocales } from '../scripts/lib/game-locales'
 
 setupTestEnvironment()
 
@@ -38,3 +39,6 @@ if (typeof globalThis.requestAnimationFrame !== 'function') {
   globalThis.cancelAnimationFrame = ((handle: number) =>
     clearTimeout(handle as unknown as ReturnType<typeof setTimeout>)) as typeof cancelAnimationFrame
 }
+
+// Suites read the interface in every language, without a server to fetch it from.
+registerGameLocales()
