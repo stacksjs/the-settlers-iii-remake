@@ -340,16 +340,40 @@ export async function upvoteWorkshopMap(id: number, userId: number): Promise<{ i
   return { id, upvotes, upvoted }
 }
 
-export async function recordWorkshopPlay(id: number): Promise<{ id: number, plays: number }> {
+const workshopPlayDedup = new Map<string, number>()
+
+export async function recordWorkshopPlay(
+  id: number,
+  options: { userId?: number | null, clientIp?: string } = {},
+): Promise<{ id: number, plays: number, counted: boolean }> {
   ensureWorkshopTables()
   if (!Number.isInteger(id) || id < 1) throw new RoomError('Invalid workshop map ID.', 404)
+  const existing = await db.unsafe('SELECT "plays" FROM "workshop_maps" WHERE "id" = ? LIMIT 1', [id]).execute() as unknown as { plays: number }[]
+  if (!existing[0]) throw new RoomError('Workshop map not found.', 404)
+
+  // V7: Deduplicate play counts per (map, user/IP, UTC day) to block curl play-count & milestone farming
+  const now = new Date()
+  const dayKey = now.toISOString().slice(0, 10)
+  const actorKey = options.userId && options.userId > 0 ? `u:${options.userId}` : `ip:${(options.clientIp || 'anon').slice(0, 48)}`
+  const dedupKey = `${id}:${actorKey}:${dayKey}`
+  if (workshopPlayDedup.size > 5000) {
+    const cutoff = now.getTime() - 24 * 3_600_000
+    for (const [k, ts] of workshopPlayDedup) if (ts < cutoff) workshopPlayDedup.delete(k)
+  }
+  if (workshopPlayDedup.has(dedupKey)) {
+    return { id, plays: Number(existing[0].plays) || 0, counted: false }
+  }
+  workshopPlayDedup.set(dedupKey, now.getTime())
+
   const updated = await db.unsafe(
     'UPDATE "workshop_maps" SET "plays" = "plays" + 1, "updated_at" = ? WHERE "id" = ? RETURNING "plays"',
-    [new Date().toISOString(), id],
+    [now.toISOString(), id],
   ).execute() as unknown as { plays: number }[]
   if (!updated[0]) throw new RoomError('Workshop map not found.', 404)
-  void checkWorkshopCreatorMilestones(id).catch(() => {})
-  return { id, plays: Number(updated[0].plays) || 0 }
+  if (options.userId && options.userId > 0) {
+    void checkWorkshopCreatorMilestones(id).catch(() => {})
+  }
+  return { id, plays: Number(updated[0].plays) || 0, counted: true }
 }
 
 export function listWorkshopComments(mapId: number, limit = 40, viewerId?: number | null): WorkshopComment[] {

@@ -1,4 +1,5 @@
 import { Action } from '@stacksjs/actions'
+import { tryAuthenticateRequest } from '@stacksjs/auth'
 import { createBroadcastResponse } from '@stacksjs/realtime'
 import { answer, playerOf } from '../../Multiplayer/Http'
 import { RoomError } from '../../Multiplayer/Room'
@@ -33,6 +34,20 @@ export default new Action({
         if (released) return
         released = true
         releaseRoomStream(player.id)
+        // V11: Debounced disconnect detection if the player drops their last active match stream
+        if ((activeRoomStreams.get(player.id) ?? 0) === 0 && room.status === 'running') {
+          const timer = setTimeout(() => {
+            if ((activeRoomStreams.get(player.id) ?? 0) === 0) {
+              try {
+                if (rooms.get(room.code) === room && room.status === 'running') {
+                  rooms.disconnect(room.code, player.id)
+                }
+              }
+              catch { /* room ended */ }
+            }
+          }, 10_000)
+          ;(timer as { unref?: () => void }).unref?.()
+        }
       }
       request.signal?.addEventListener('abort', release, { once: true })
       ensureRoomBroadcasts()
@@ -44,16 +59,17 @@ export default new Action({
         channels.push(roomChannel(code, undefined, seat.player))
         if (room.chat !== 'off') channels.push(roomChannel(code, seat.team ?? seat.player))
       }
-      // Send a heartbeat before the server's ten-second idle timeout, even in
-      // quiet lobbies and paused games. Recheck membership on every event.
+      // Send a heartbeat before the server's ten-second idle timeout, and periodically
+      // re-authenticate the session token so revoked sessions are disconnected promptly (W12).
       try {
         const res = await createBroadcastResponse({
           channels,
           heartbeatMs: 4000,
-          reauthorizeIntervalMs: 0,
-          authorize: () => {
+          reauthorizeIntervalMs: 30_000,
+          authorize: async () => {
             try {
-              const ok = rooms.get(code) === room && room.seatOf(player.id) === seat
+              const freshUser = await tryAuthenticateRequest(request as never).catch(() => null)
+              const ok = Boolean(freshUser && Number(freshUser.id) === player.id) && rooms.get(code) === room && room.seatOf(player.id) === seat
               if (!ok) release()
               return ok
             }

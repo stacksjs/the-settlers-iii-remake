@@ -501,8 +501,8 @@ export class Rooms {
 
     const humanWinners = room.seats.filter(s => !s.bot && s.userId > 0 && desc.outcome[s.player] === 'won').map(s => ({ id: s.userId, name: s.name }))
     const humanLosers = room.seats.filter(s => !s.bot && s.userId > 0 && desc.outcome[s.player] === 'lost').map(s => ({ id: s.userId, name: s.name }))
-    // Restrict ranked ELO to standard (non-workshop) rulesets with real play time (>= 60 turns = ~15s+)
-    const isRankedEligible = desc.setup.kind !== 'workshop' && room.turn >= 60
+    // V10: Restrict Ranked ELO to QuickMatch (`isRanked`) or public non-workshop matches (>= 60 turns) to block private win-trading
+    const isRankedEligible = (room.isRanked || room.isPublic) && desc.setup.kind !== 'workshop' && room.turn >= 60
     if (isRankedEligible && humanWinners.length && humanLosers.length) {
       try { recordRankedMatchResult(humanWinners, humanLosers) }
       catch { /* never block match completion */ }
@@ -526,18 +526,17 @@ export class Rooms {
         if (rewardsEligible) {
           awardSeasonRenown(seat.userId, won ? 60 : 20, won ? 'multiplayer_victory' : 'multiplayer_match')
           if (won) incrementCommunityGoal('daily_wins', 1)
+          // V10: Apply the 3/day Supply Crate cap to ALL multiplayer matches (PvP & Co-op) to block crate farming
           let allowCrate = true
-          if (hasBots) {
-            try {
-              await db.unsafe('INSERT OR IGNORE INTO "mp_daily_bot_crates" ("user_id", "date_key", "count") VALUES (?, ?, 0)', [seat.userId, todayKey]).execute()
-              const bump = await db.unsafe(
-                'UPDATE "mp_daily_bot_crates" SET "count" = "count" + 1 WHERE "user_id" = ? AND "date_key" = ? AND "count" < 3',
-                [seat.userId, todayKey],
-              ).execute()
-              if (mutationCount(bump) <= 0) allowCrate = false
-            }
-            catch { /* allow if table unavailable */ }
+          try {
+            await db.unsafe('INSERT OR IGNORE INTO "mp_daily_bot_crates" ("user_id", "date_key", "count") VALUES (?, ?, 0)', [seat.userId, todayKey]).execute()
+            const bump = await db.unsafe(
+              'UPDATE "mp_daily_bot_crates" SET "count" = "count" + 1 WHERE "user_id" = ? AND "date_key" = ? AND "count" < 3',
+              [seat.userId, todayKey],
+            ).execute()
+            if (mutationCount(bump) <= 0) allowCrate = false
           }
+          catch { /* allow if table unavailable */ }
           if (allowCrate) {
             grantOrBankEmpireCrate(seat.userId, {
               source: `mp:${room.matchId}:${seat.userId}`,

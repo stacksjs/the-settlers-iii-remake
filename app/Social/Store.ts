@@ -1569,6 +1569,31 @@ export function setGuildMemberRole(actor: { id: number, name: string }, targetUs
   return { ok: true, guildTag: tag, role: nextRole }
 }
 
+/** V9: Allows a Guild Founder or Officer to remove a lower-ranked member from the guild. */
+export function kickGuildMember(actor: { id: number, name: string }, targetUserId: number): { ok: true, guildTag: string, kickedUserId: number } {
+  ensureSocialTables()
+  ensureGuildGovernanceTables()
+  const prof = db.unsafe('SELECT "guild_tag" FROM "player_profiles" WHERE "user_id" = ? LIMIT 1', [actor.id]).execute() as unknown as { guild_tag: string }[]
+  const tag = String(prof[0]?.guild_tag ?? '').trim().toUpperCase()
+  if (!tag) throw new RoomError('Join a guild first.', 422)
+  const actorRole = getGuildMemberRole(tag, actor.id)
+  if (actorRole !== 'founder' && actorRole !== 'officer') {
+    throw new RoomError('Only Guild Founders and Officers can remove members.', 403)
+  }
+  if (!Number.isInteger(targetUserId) || targetUserId <= 0 || targetUserId === actor.id) {
+    throw new RoomError('Choose a valid guild member to remove.', 422)
+  }
+  const targetRole = getGuildMemberRole(tag, targetUserId)
+  if (!targetRole) throw new RoomError('Target commander is not in your guild.', 404)
+  if (targetRole === 'founder' || (actorRole === 'officer' && targetRole === 'officer')) {
+    throw new RoomError('Insufficient guild rank to remove that commander.', 403)
+  }
+  const now = new Date().toISOString()
+  db.unsafe('DELETE FROM "guild_memberships" WHERE "guild_tag" = ? AND "user_id" = ?', [tag, targetUserId]).execute()
+  db.unsafe('UPDATE "player_profiles" SET "guild_tag" = \'\', "guild_tag_changed_at" = ?, "updated_at" = ? WHERE "user_id" = ?', [now, now, targetUserId]).execute()
+  return { ok: true, guildTag: tag, kickedUserId: targetUserId }
+}
+
 export interface GuildChatMessage {
   id: number
   guildTag: string

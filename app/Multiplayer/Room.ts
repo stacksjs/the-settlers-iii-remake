@@ -52,6 +52,7 @@ export interface RoomOptions {
   team?: number
   rulesDigest?: string
   isPublic?: boolean
+  ranked?: boolean
   blindDraft?: boolean
   series?: SeriesScore
   workshopMapId?: number
@@ -239,6 +240,7 @@ export class Room {
 
   get chat(): ChatPolicy { return this.options.chat ?? 'all' }
   get isPublic(): boolean { return this.options.isPublic !== false }
+  get isRanked(): boolean { return this.options.ranked === true }
   get host(): Seat { return this.seats[0]! }
   get turn(): number { return this.n }
   get tick(): number { return this.session?.state.tick ?? 0 }
@@ -474,9 +476,11 @@ export class Room {
   /** Ends a pause without the players who are still away. They keep their seats and can reconnect later. */
   endPause(): boolean {
     if (this.status !== 'paused') return false
+    const now = Date.now()
+    for (const uid of this.disconnected) this.lastPauseAt.set(uid, now)
     this.disconnected.clear()
     this.status = 'running'
-    this.touched = Date.now()
+    this.touched = now
     return true
   }
 
@@ -636,8 +640,12 @@ export class Room {
     if (!seat) throw new RoomError('You are not in this match.', 403)
     if (!this.session) throw new RoomError('The match has not started.', 409)
     this.disconnected.delete(userId)
-    if (this.status === 'paused' && this.disconnected.size === 0) this.status = 'running'
-    this.touched = Date.now()
+    const now = Date.now()
+    if (this.status === 'paused' && this.disconnected.size === 0) {
+      this.status = 'running'
+      this.lastPauseAt.set(userId, now)
+    }
+    this.touched = now
     if (Number.isSafeInteger(lastSeenTurn) && lastSeenTurn >= 0 && lastSeenTurn <= this.n) {
       const turns = this.feed(seat.player).recent.filter(turn => turn.n > lastSeenTurn)
       if (lastSeenTurn === this.n || turns[0]?.n === lastSeenTurn + 1 && turns.at(-1)?.n === this.n)

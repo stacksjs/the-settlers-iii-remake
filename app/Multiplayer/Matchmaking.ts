@@ -50,7 +50,8 @@ export class MatchmakingQueue {
 
   private eloWindow(ticket: QueueTicket, ts: number): number {
     const elapsedSec = Math.max(0, Math.floor((ts - ticket.joinedAt) / 1000))
-    return 200 + Math.floor(elapsedSec / 15) * 100
+    // V10: Cap QuickMatch ELO spread at 450 so new players aren't matched against 2400+ Imperators
+    return Math.min(450, 200 + Math.floor(elapsedSec / 15) * 75)
   }
 
   enqueue(player: { id: number, name: string }, rawCiv?: unknown, eloOverride?: number): QuickMatchResult {
@@ -122,6 +123,7 @@ export class MatchmakingQueue {
           civilization: bestOpponent.civilization,
           team: 1,
           isPublic: false,
+          ranked: true,
           chat: 'all',
         },
       )

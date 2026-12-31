@@ -12,7 +12,8 @@ export default new Action({
     return answer(async () => {
       const id = Number(request.getParam('id'))
       const user = await tryAuthenticateRequest(request as never).catch(() => null)
-      const result = await recordWorkshopPlay(id)
+      const clientIp = String(request.header?.('x-forwarded-for') ?? request.header?.('x-real-ip') ?? '').split(',')[0]?.trim() || 'anon'
+      const result = await recordWorkshopPlay(id, { userId: user ? Number(user.id) : null, clientIp })
       let spotlightCredited = false
       try {
         spotlightCredited = recordSpotlightPlay(id, undefined, user ? Number(user.id) : undefined)

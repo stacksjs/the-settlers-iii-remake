@@ -67,10 +67,10 @@ export default new Job({
           const uid = Number(m.user_id)
           if (uid > lastUserId) lastUserId = uid
           if (!uid) continue
-          // Guard against last-minute tag hopping to poach Pantheon War Crates (require 12h tenure when changed timestamp exists)
+          // V9: Guard against last-minute tag hopping to poach Pantheon War Crates (require 48h tenure)
           if (m.guild_tag_changed_at) {
             const changedMs = Date.parse(m.guild_tag_changed_at)
-            if (Number.isFinite(changedMs) && (Date.now() - changedMs) < 12 * 3_600_000) continue
+            if (Number.isFinite(changedMs) && (Date.now() - changedMs) < 48 * 3_600_000) continue
           }
           // Atomic idempotency claim prevents duplicate crates on job retry or tag-switching
           const claim = await db.unsafe(

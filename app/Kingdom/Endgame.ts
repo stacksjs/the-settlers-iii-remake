@@ -104,7 +104,15 @@ export async function ensureWeekendWorldBoss(now: Date = new Date()) {
 
   const hash = weekKey.split('').reduce((a, c) => a + c.charCodeAt(0), 0)
   const name = BOSS_NAMES[hash % BOSS_NAMES.length]!
-  const maxHp = 250_000
+  // V8: Scale World Boss HP dynamically from active 7-day kingdoms (60k floor, 2.5M cap)
+  let activeCount = 50
+  try {
+    const cutoff = new Date(now.getTime() - 7 * 86_400_000).toISOString()
+    const cntRows = await db.unsafe('SELECT COUNT(*) AS cnt FROM "kingdoms" WHERE "slot_index" = 0 AND "updated_at" >= ?', [cutoff]).execute() as unknown as { cnt: number }[]
+    activeCount = Math.max(12, Number(cntRows?.[0]?.cnt ?? 12))
+  }
+  catch { /* fallback to default */ }
+  const maxHp = Math.max(60_000, Math.min(2_500_000, activeCount * 5_000))
   const endsAt = new Date(now.getTime() + 72 * 3_600_000).toISOString()
   await db.unsafe(
     `INSERT OR IGNORE INTO "world_bosses" ("boss_key", "name", "max_hp", "current_hp", "status", "milestones_paid_json", "spawned_at", "ends_at")
@@ -276,22 +284,29 @@ export async function strikeWorldBoss(
     ).execute()
   })
 
-  // Reward striker immediately with Season Renown & a Strike Spoils Crate
+  // Reward striker immediately with Season Renown & a Strike Spoils Crate (V8: capped at 6 crates/day)
   awardSeasonRenown(player.id, newlyDefeated ? 150 : 35, `world-boss-strike:${bossKey}`)
-  grantOrBankEmpireCrate(player.id, {
-    source: `boss-strike:${bossKey}:${player.id}:${utcDateKey(now)}:${Math.floor(now.getTime() / 900_000)}`,
-    label: `Armada Strike Spoils (${damageDealt.toLocaleString('en-US')} dmg)`,
-    planks: 65,
-    stone: 50,
-    gold: 12,
-    relicShards: 1,
-    hasteMinutes: 10,
-  })
+  const strikeCountRows = await db.unsafe(
+    'SELECT "strikes_count" FROM "world_boss_contributions" WHERE "boss_id" = ? AND "user_id" = ? LIMIT 1',
+    [bossId, player.id],
+  ).execute() as unknown as { strikes_count?: number }[]
+  const strikesSoFar = Number(strikeCountRows?.[0]?.strikes_count ?? 1)
+  if (strikesSoFar <= 18) {
+    grantOrBankEmpireCrate(player.id, {
+      source: `boss-strike:${bossKey}:${player.id}:${utcDateKey(now)}:${Math.min(6, strikesSoFar)}`,
+      label: `Armada Strike Spoils (${damageDealt.toLocaleString('en-US')} dmg)`,
+      planks: 65,
+      stone: 50,
+      gold: 12,
+      relicShards: 1,
+      hasteMinutes: 10,
+    })
+  }
 
-  // Award Realm Milestone Crates & Prestige Deed on thresholds/defeat
+  // Award Realm Milestone Crates & Prestige Deed on thresholds/defeat (V8: no LIMIT 500 cutoff, min 250 dmg floor)
   if (milestonesAwarded.length > 0) {
     const participants = await db.unsafe(
-      'SELECT "user_id", "player_name", "damage_dealt" FROM "world_boss_contributions" WHERE "boss_id" = ? ORDER BY "damage_dealt" DESC LIMIT 500',
+      'SELECT "user_id", "player_name", "damage_dealt" FROM "world_boss_contributions" WHERE "boss_id" = ? AND "damage_dealt" >= 250 ORDER BY "damage_dealt" DESC',
       [bossId],
     ).execute() as unknown as Array<{ user_id: number, player_name: string, damage_dealt: number }>
     for (const threshold of milestonesAwarded) {
@@ -379,6 +394,10 @@ export async function createStandingTradeRoute(
   if (!srcRows?.[0]) throw new RoomError('Source Capital not found.', 404)
   const tgtRows = await db.unsafe('SELECT "id", "user_id" FROM "kingdoms" WHERE "id" = ? LIMIT 1', [tgtId]).execute() as unknown as { id: number, user_id: number }[]
   if (!tgtRows?.[0]) throw new RoomError('Destination Capital not found.', 404)
+  // V4: Prevent multi-account alt-feeding by restricting Standing Sea Trade Routes to same-owner colonies
+  if (Number(tgtRows[0].user_id) !== player.id) {
+    throw new RoomError('Standing Sea Trade Routes can only connect your own Capitals and Colonies.', 403)
+  }
 
   // Verify harbor level & cap
   const harborRows = await db.unsafe(
@@ -417,7 +436,7 @@ export async function deleteStandingTradeRoute(player: { id: number, name: strin
 export async function processDueStandingTradeRoutes(now: Date = new Date()): Promise<{ dispatched: number, skipped: number }> {
   ensureEndgameTables()
   const nowIso = now.toISOString()
-  const routes = await db.unsafe('SELECT * FROM "standing_trade_routes" WHERE "active" = 1 LIMIT 100').execute() as unknown as Array<Record<string, unknown>>
+  const routes = await db.unsafe('SELECT * FROM "standing_trade_routes" WHERE "active" = 1 ORDER BY COALESCE("last_dispatched_at", \'\') ASC LIMIT 250').execute() as unknown as Array<Record<string, unknown>>
   let dispatched = 0
   let skipped = 0
 
