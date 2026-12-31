@@ -226,6 +226,7 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
       const probeKey = civ === 'amazon' ? 'amazon/soldier:bowman-2' : `building:${civ}/castle`
       if (!atlas.overlays?.some(ov => ov.frames.has(probeKey))) neededFactions.push(civ)
     }
+    let overlayLoaded = neededFactions.length === 0
     if (neededFactions.length) {
       canvas.dataset.overlayReady = 'false'
       void Promise.all(neededFactions.map(civ => loadFactionOverlay(civ, signal))).then(loaded => {
@@ -239,11 +240,10 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
             added = true
           }
         }
-        if (added) {
-          renderer.setAssets(atlas)
-          dirty = true
-        }
-        canvas.dataset.overlayReady = 'true'
+        if (added) renderer.setAssets(atlas)
+        overlayLoaded = true
+        // Always mark dirty even if renderer.ts attached the overlay first so the replay canvas repaints.
+        dirty = true
       })
     }
     else {
@@ -354,6 +354,7 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
         renderer.draw(world, { player: Math.max(1, viewPlayer), revealAll: viewPlayer === 0, cursor: null, selected: null, tool: null, placement: null, time: (tick / world.rules.tickRate) * 1000, reduceMotion })
         previous = world
         dirty = false
+        if (overlayLoaded) canvas.dataset.overlayReady = 'true'
         update(status)
       },
       dispose() { lifetime.abort(); timeline.dispose() },
