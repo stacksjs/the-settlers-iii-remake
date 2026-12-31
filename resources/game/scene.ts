@@ -76,6 +76,8 @@ export interface SceneItem {
   deckCargo?: { good: string, count: number }[]
   /** Active ship construction state at a shipyard slipway. */
   shipBuild?: { kind: 'ferry' | 'cargo', progress: number }
+  /** Garrisoned bowmen standing on tower and castle battlements (drawn between back wall and front merlons). */
+  roofBowmen?: { sprite: string, dir: number, progress?: number }[]
   /** True when an active workshop is mid-production cycle (chimney smoke cue) or a site has crew working. */
   working?: boolean
   /** True when an active own building has an active shortage and is not paused. */
@@ -451,6 +453,25 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
 
   const buildingRecord = context.buildingRecord
   const civilization = (owner: number): string => state.players[owner - 1]?.civilization ?? 'roman'
+  // Index garrisoned bowmen standing on tower & castle parapets (matching MapObjectDrawer roof layers).
+  let roofBowmenByFort: Map<number, { sprite: string, dir: number, progress?: number }[]> | null = null
+  const professionMapForRoof = context.profession
+  for (const s of state.settlers.values()) {
+    if (!s.inside || !s.soldier) continue
+    const sRule = professionMapForRoof.get(s.profession)?.soldier
+    if (!sRule?.ranged) continue
+    let list = roofBowmenByFort?.get(s.inside)
+    if (!list) {
+      roofBowmenByFort ??= new Map()
+      list = []
+      roofBowmenByFort.set(s.inside, list)
+    }
+    if (list.length >= 6) continue
+    const striking = s.soldier.cooldown > 0
+    const spr = settlerArt(civilization(s.owner), soldierSprite(striking, s.profession, s.soldier.rank))
+    const progress = striking && !options.reduceMotion ? Math.max(0, Math.min(1, 1 - s.soldier.cooldown / Math.max(1, sRule.attackTicks))) : undefined
+    list.push({ sprite: spr, dir: spriteDirection(s.dir), ...(progress !== undefined ? { progress } : {}) })
+  }
   const pushBuilding = (b: { id: number, owner: number, type: string, x: number, y: number, phase: string, workRemaining: number, elevation?: number, suspended?: boolean, cycle?: number, health?: number }, remembered: boolean): void => {
     if (b.y < yMin - 10 || b.y > yMax + 10) return
     const rule = buildingRecord[b.type]!
@@ -473,7 +494,8 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       const shipBuild = !remembered && rule.shipyard && shipQueue?.length && (b.cycle ?? 0) > 0
         ? { kind: shipQueue[0]!, progress: Math.max(0.08, Math.min(1, 1 - (b.cycle ?? 0) / Math.max(1, rule.shipyard.buildWork))) }
         : undefined
-      items.push({ kind: 'building', sprite: buildingArt('building', civilization(b.owner), b.type), frame: 0, view, depth: b.y, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, suspended, ...(working ? { working } : {}), ...(stalled ? { stalled } : {}), ...(productivity ? { productivity } : {}), ...(health !== undefined ? { health } : {}), ...(shipBuild ? { shipBuild } : {}) })
+      const roofBowmen = !remembered && rule.garrison ? roofBowmenByFort?.get(b.id) : undefined
+      items.push({ kind: 'building', sprite: buildingArt('building', civilization(b.owner), b.type), frame: 0, view, depth: b.y, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, suspended, ...(working ? { working } : {}), ...(stalled ? { stalled } : {}), ...(productivity ? { productivity } : {}), ...(health !== undefined ? { health } : {}), ...(shipBuild ? { shipBuild } : {}), ...(roofBowmen?.length ? { roofBowmen } : {}) })
     }
     else {
       let reveal = 0

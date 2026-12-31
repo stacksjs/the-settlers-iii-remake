@@ -50,6 +50,16 @@ const SHIP_PASSENGER_F = new Int8Array([2, -2, -2, 1, 1, -1, -1])
 const SHIP_PASSENGER_R = new Int8Array([0, 1, -1, -1, 1, 1, -1])
 const SHIP_CARGO_F = new Float32Array([0, 2.5, -2])
 
+// Exact original 1998 rooftop archer battlement offsets from JSettlers fort XMLs (<occupyer type="BOWMAN">).
+const FORT_ROOF_SLOTS: Record<string, readonly (readonly [number, number])[]> = {
+  'small-tower': [[-7, -60], [13, -60]],
+  'large-tower': [[-24, -27], [24, -27], [2, -74]],
+  'castle': [[-12, -13], [8, -13], [-74, -54], [-54, -54], [-9, -92], [11, -92]],
+  'amazon/small-tower': [[-7, -60], [13, -60]],
+  'amazon/large-tower': [[-5, -93], [-20, -41], [0, -36]],
+  'amazon/castle': [[-59, -57], [22, -3], [18, -70], [48, -50]],
+}
+
 const SPECIALIST_OVERLAY_NAME: Record<string, string> = {
   digger: 'digger',
   builder: 'builder',
@@ -2393,7 +2403,37 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       case 'building': {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
         const group = lookupDirect(item.sprite)
-        if (group?.frames.length) for (let i = 0; i < group.frames.length; i++) drawFrame(group.frames[i]!, item.view, 1, 1, group.image)
+        if (group?.frames.length) {
+          drawFrame(group.frames[0]!, item.view, 1, 1, group.image)
+          // Authentic 1998 rooftop archers standing on tower/castle battlements behind the front stone merlons (frames[1]).
+          if (item.roofBowmen?.length && z >= 0.45) {
+            const bSlug = buildingSlugOf(item.sprite)
+            const slots = (item.sprite.includes('amazon/') ? FORT_ROOF_SLOTS[`amazon/${bSlug}`] : undefined) ?? FORT_ROOF_SLOTS[bSlug]
+            if (slots) {
+              const pSlot = item.owner > 0 ? playerSlots[item.owner - 1] : undefined
+              for (let bi = 0; bi < item.roofBowmen.length && bi < slots.length; bi++) {
+                const bow = item.roofBowmen[bi]!
+                const [ox, oy] = slots[bi]!
+                const bGroup = resolveGroup(bow.sprite)
+                const bLen = bGroup?.frames.length ?? 72
+                const per = Math.max(1, Math.floor(bLen / 6))
+                const bFrame = bow.progress !== undefined
+                  ? bow.dir * per + Math.min(per - 1, Math.floor(bow.progress * per))
+                  : bow.dir * per
+                const bHit = frameWithSource(bow.sprite, bFrame)
+                if (!bHit?.frame.width) continue
+                const bPos = { x: item.view.x + ox, y: item.view.y + oy }
+                const bMask = bHit.frame.torso && pSlot !== undefined ? frameByNumber(bHit.frame.torso, bHit.frame.frame) : null
+                if (bMask && pSlot !== undefined) {
+                  const src = clothing(bMask.frame, pSlot, bMask.image)
+                  if (src) ctx!.drawImage(src, camera.x + (bPos.x + bMask.frame.offsetX) * z, camera.y + (bPos.y + bMask.frame.offsetY) * z, bMask.frame.width * z, bMask.frame.height * z)
+                }
+                drawFrame(bHit.frame, bPos, 1, 1, bHit.image)
+              }
+            }
+          }
+          for (let i = 1; i < group.frames.length; i++) drawFrame(group.frames[i]!, item.view, 1, 1, group.image)
+        }
         else drawFallbackBuilding(item, z, px, py, 1)
         if (item.working && !frameReduceMotion) {
           drawChimneySmoke(px, py, z, item.entity ?? item.view.x, frameTime)
