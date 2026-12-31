@@ -1,14 +1,37 @@
-button:
-  about: About
-  back: Back
-  go: GO
-  home: Home
-  toggle_dark: Toggle dark mode
-  toggle_langs: Change languages
-intro:
-  desc: Rapid Application Development
-  dynamic_route: Demo of dynamic route
-  hi: 'Hi, {name}!'
-  aka: Also known as
-  whats_your_name: What’s your name?
-  not_found: Not found
+app:
+  title: The Settlers III Remake
+  tagline: Classic 1998 RTS economy, Daily Trials, and the Eternal Empire.
+nav:
+  play: Play
+  daily: Daily Hub
+  kingdom: Eternal Empire
+  campaigns: Campaigns
+  multiplayer: Multiplayer
+  highscores: Hall of Fame
+  workshop: Workshop
+  players: Commanders
+  replays: Replays
+  editor: Map Editor
+daily:
+  title: Daily Frontier Hub
+  streak_flame: Daily Streak
+  contracts: Daily Contracts
+  imperator_mode: Imperator Hard Mode (+25% Renown)
+  hall_of_eras: Hall of Eras
+empire:
+  title: The Eternal Empire
+  capital: Capital Grid
+  world_atlas: World Atlas
+  war_room: War Room
+  academy: Imperial Academy
+  guild: Guild Citadel & Chat
+  ascend: Pantheon Ascension
+  pve_siege: Test Your Walls (PvE Siege)
+  audio_mute: Mute Empire Audio
+  audio_unmute: Enable Empire Audio
+email:
+  unsubscribe: Unsubscribe
+  preferences: Email preferences
+  streak_rescue_eyebrow: Royal Herald Dispatch
+  weekly_chronicle_eyebrow: Weekly Royal Chronicle
+  win_back_eyebrow: Your Eternal Empire Awaits

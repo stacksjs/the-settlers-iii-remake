@@ -1,14 +1,37 @@
-button:
-  about: Über
-  back: Zurück
-  go: Los
-  home: Startseite
-  toggle_dark: Dunkelmodus umschalten
-  toggle_langs: Sprachen ändern
-intro:
-  desc: Rapid Application Development
-  dynamic_route: Demo einer dynamischen Route
-  hi: 'Hi, {name}!'
-  aka: Auch bekannt als
-  whats_your_name: Wie heißt du?
-  not_found: Nicht gefunden
+app:
+  title: Die Siedler III Remake
+  tagline: Klassische 1998er Aufbau-Strategie, Tages-Trials und das Ewige Reich.
+nav:
+  play: Spielen
+  daily: Tages-Zentrale
+  kingdom: Ewiges Reich
+  campaigns: Kampagnen
+  multiplayer: Mehrspieler
+  highscores: Ruhmeshalle
+  workshop: Workshop
+  players: Kommandanten
+  replays: Replays
+  editor: Karteneditor
+daily:
+  title: Tages-Zentrale der Grenze
+  streak_flame: Tages-Serie
+  contracts: Tages-Aufträge
+  imperator_mode: Imperator-Modus (+25% Ruhm)
+  hall_of_eras: Halle der Ären
+empire:
+  title: Das Ewige Reich
+  capital: Hauptstadt
+  world_atlas: Weltkarte
+  war_room: Kriegsraum
+  academy: Akademie
+  guild: Gilden-Zitadelle & Chat
+  ascend: Pantheon-Aufstieg
+  pve_siege: Mauertest (PvE-Belagerung)
+  audio_mute: Reichs-Audio stummschalten
+  audio_unmute: Reichs-Audio aktivieren
+email:
+  unsubscribe: Abbestellen
+  preferences: E-Mail-Einstellungen
+  streak_rescue_eyebrow: Meldung des Königlichen Herolds
+  weekly_chronicle_eyebrow: Wöchentliche Königliche Chronik
+  win_back_eyebrow: Dein Ewiges Reich erwartet dich

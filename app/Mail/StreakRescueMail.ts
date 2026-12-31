@@ -12,13 +12,14 @@ export interface StreakRescueMailParams {
   seed: number
   matchup: string
   dateKey: string
-  locale?: 'en' | 'de'
+  locale?: 'en' | 'de' | 'pl' | 'fr' | string
 }
 
 export async function sendStreakRescueEmail(params: StreakRescueMailParams) {
   const baseUrl = String(config.app?.url || 'https://settlers-remake.app').replace(/\/+$/, '')
-  const locale = params.locale === 'de' ? 'de' : 'en'
-  const frame = notificationFrameStrings(locale)
+  const rawLoc = String(params.locale || 'en').slice(0, 2).toLowerCase()
+  const locale: 'en' | 'de' | 'pl' | 'fr' = rawLoc === 'de' || rawLoc === 'pl' || rawLoc === 'fr' ? rawLoc : 'en'
+  const frame = notificationFrameStrings(locale === 'de' ? 'de' : 'en')
   const unsub = notificationUnsubscribeLinks(params.userId, {
     channel: 'email',
     category: 'streak_rescue',

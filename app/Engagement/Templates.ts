@@ -26,8 +26,16 @@ export const engagementTemplates = createNotificationTemplates(
           subject: 'Deine {{streak}}-Tage-Serie endet in {{hoursLeft}} Std.',
           body: 'Der heutige {{edict}}-Trial ({{civ}} vs {{rivalCiv}}, Seed #{{seed}}) endet um 00:00 UTC. Schließe einen Auftrag ab oder gewinne den Trial!',
         },
+        pl: {
+          subject: 'Twoja {{streak}}-dniowa seria kończy się za {{hoursLeft}} godz.',
+          body: 'Dzisiejsze wyzwanie {{edict}} ({{civ}} vs {{rivalCiv}}, Seed #{{seed}}) zamyka się o 00:00 UTC. Ukończ kontrakt lub wygraj dzisiejszy trial!',
+        },
+        fr: {
+          subject: 'Votre série de {{streak}} jours se termine dans {{hoursLeft}}h',
+          body: 'Le défi {{edict}} du jour ({{civ}} vs {{rivalCiv}}, Seed #{{seed}}) ferme à 00:00 UTC. Terminez un contrat ou remportez le défi !',
+        },
       },
-      action: { path: '/play?daily=1', label: { en: 'Defend Streak', de: 'Serie verteidigen' } },
+      action: { path: '/play?daily=1', label: { en: 'Defend Streak', de: 'Serie verteidigen', pl: 'Obroń serię', fr: 'Défendre la série' } },
     },
     streak_shield_used: {
       copy: {

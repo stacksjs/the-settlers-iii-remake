@@ -1,0 +1,37 @@
+app:
+  title: The Settlers III Remake
+  tagline: Klasyczna ekonomia RTS z 1998 r., Wyzwania Dnia i Wieczne Imperium.
+nav:
+  play: Graj
+  daily: Centrum Dnia
+  kingdom: Wieczne Imperium
+  campaigns: Kampanie
+  multiplayer: Tryb sieciowy
+  highscores: Galeria Sław
+  workshop: Warsztat
+  players: Dowódcy
+  replays: Powtórki
+  editor: Edytor map
+daily:
+  title: Centrum Granicy Dnia
+  streak_flame: Seria dzienna
+  contracts: Kontrakty dnia
+  imperator_mode: Tryb Imperatora (+25% Chwały)
+  hall_of_eras: Sala Er
+empire:
+  title: Wieczne Imperium
+  capital: Stolica
+  world_atlas: Atlas Świata
+  war_room: Sala Wojenna
+  academy: Akademia Cesarska
+  guild: Cytadela Gildii i Czat
+  ascend: Wstąpienie do Panteonu
+  pve_siege: Próba Murów (Oblężenie PvE)
+  audio_mute: Wycisz dźwięk Imperium
+  audio_unmute: Włącz dźwięk Imperium
+email:
+  unsubscribe: Wypisz się
+  preferences: Ustawienia e-mail
+  streak_rescue_eyebrow: Depesza Królewskiego Herolda
+  weekly_chronicle_eyebrow: Tygodniowa Kronika Królewska
+  win_back_eyebrow: Twoje Wieczne Imperium czeka

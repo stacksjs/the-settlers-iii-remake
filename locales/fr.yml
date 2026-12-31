@@ -1,0 +1,37 @@
+app:
+  title: The Settlers III Remake
+  tagline: Économie RTS classique de 1998, Défis Quotidiens et Empire Éternel.
+nav:
+  play: Jouer
+  daily: Hub Quotidien
+  kingdom: Empire Éternel
+  campaigns: Campagnes
+  multiplayer: Multijoueur
+  highscores: Panthéon
+  workshop: Atelier
+  players: Commandants
+  replays: Replays
+  editor: Éditeur de cartes
+daily:
+  title: Hub de la Frontière Quotidienne
+  streak_flame: Série quotidienne
+  contracts: Contrats du jour
+  imperator_mode: Mode Imperator (+25% Renommée)
+  hall_of_eras: Galerie des Ères
+empire:
+  title: L’Empire Éternel
+  capital: Capitale
+  world_atlas: Atlas du Monde
+  war_room: Salle de Guerre
+  academy: Académie Impériale
+  guild: Citadelle de Guilde & Chat
+  ascend: Ascension du Panthéon
+  pve_siege: Tester vos Murs (Siège PvE)
+  audio_mute: Couper l’audio de l’Empire
+  audio_unmute: Activer l’audio de l’Empire
+email:
+  unsubscribe: Se désabonner
+  preferences: Préférences e-mail
+  streak_rescue_eyebrow: Dépêche du Héraut Royal
+  weekly_chronicle_eyebrow: Chronique Royale Hebdomadaire
+  win_back_eyebrow: Votre Empire Éternel vous attend

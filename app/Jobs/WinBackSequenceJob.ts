@@ -1,6 +1,5 @@
-import { config } from '@stacksjs/config'
 import { db, mutationCount } from '@stacksjs/database'
-import { filterChannelsByPreferences, notificationUnsubscribeLinks, notify, useDatabase } from '@stacksjs/notifications'
+import { filterChannelsByPreferences, useDatabase } from '@stacksjs/notifications'
 import { Job } from '@stacksjs/queue'
 import { dailyChallengeFor, utcDateKey } from '../../resources/game/daily-challenge'
 import { ensureEngagementBroadcastHub } from '../Engagement/BroadcastHub'
@@ -8,6 +7,7 @@ import { dispatchUserPush } from '../Engagement/PushDispatcher'
 import { evaluateWinBackStep } from '../Engagement/Sequences'
 import { ensureEngagementTables } from '../Engagement/Store'
 import { engagementTemplates } from '../Engagement/Templates'
+import { normalizeLocale, sendWinBackEmail } from '../Mail/WinBackMail'
 
 interface LapsedRow {
   user_id: number
@@ -32,7 +32,6 @@ export default new Job({
     const now = payload?.nowIso ? new Date(payload.nowIso) : new Date()
     const nowMs = now.getTime()
     const cutoffMs = nowMs - 72 * 3_600_000
-    const baseUrl = String(config.app?.url || 'https://settlers-remake.app').replace(/\/+$/, '')
     const today = dailyChallengeFor(utcDateKey(now))
 
     const rows = await db.unsafe(
@@ -77,8 +76,8 @@ export default new Job({
 
       for (const item of adv.run) {
         if (item.step.type !== 'win_back_day3' && item.step.type !== 'win_back_day10') continue
-        const loc = row.locale === 'de' ? 'de' : 'en'
-        const rendered = engagementTemplates.render(item.step.type, { edict: today.edictTitle }, loc)
+        const loc = normalizeLocale(row.locale)
+        const rendered = engagementTemplates.render(item.step.type, { edict: today.edictTitle }, loc === 'de' ? 'de' : 'en')
         const allowed = await filterChannelsByPreferences(row.user_id, ['database', 'push', 'email'], 'win_back').catch(() => ['database'] as string[])
 
         if (allowed.includes('database')) {
@@ -99,27 +98,17 @@ export default new Job({
         }
         if (allowed.includes('email')) {
           try {
-            const users = await db.unsafe('SELECT "email" FROM "users" WHERE "id" = ? LIMIT 1', [row.user_id]).execute() as unknown as { email?: string }[]
+            const users = await db.unsafe('SELECT "email", "name" FROM "users" WHERE "id" = ? LIMIT 1', [row.user_id]).execute() as unknown as { email?: string, name?: string }[]
             if (users[0]?.email) {
-              await notify(
-                { userId: row.user_id, email: users[0].email, locale: loc },
-                {
-                  subject: rendered.subject,
-                  body: rendered.body,
-                  action: rendered.action,
-                  locale: loc,
-                  unsubscribe: notificationUnsubscribeLinks(row.user_id, {
-                    channel: 'email',
-                    category: 'win_back',
-                    baseUrl,
-                    pagePath: '/unsubscribe',
-                    endpointPath: '/api/engagement/unsubscribe',
-                    preferencesPath: '/profile#alerts',
-                  }),
-                },
-                ['email'],
-                { category: 'win_back' },
-              )
+              await sendWinBackEmail({
+                userId: row.user_id,
+                email: users[0].email,
+                playerName: users[0].name || 'Governor',
+                stage: item.step.type,
+                edictTitle: today.edictTitle,
+                lastActiveDateKey: row.last_active_at.slice(0, 10),
+                locale: loc,
+              })
             }
           }
           catch { /* continue */ }
