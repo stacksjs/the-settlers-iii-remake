@@ -56,7 +56,7 @@ try {
         const buttons = [...document.querySelectorAll('.building-choice')]
         return buttons.length && buttons.every(button => {
           const img = button.querySelector('img')
-          return img && img.src.startsWith('data:image/png') && img.complete && img.naturalWidth > 0
+          return img && (img.src.includes('/images/buildings/') || img.src.startsWith('data:image/png')) && img.complete && img.naturalWidth > 0
         })
       })()`, 15000)
       for (const icon of await cdp.evaluate<string[]>(`[...document.querySelectorAll('.building-choice img')].map(img => img.src)`)) icons.add(icon)

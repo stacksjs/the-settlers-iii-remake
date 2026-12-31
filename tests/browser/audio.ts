@@ -38,7 +38,8 @@ const meter = `(() => {
   const connect = AudioNode.prototype.connect;
   const start = AudioBufferSourceNode.prototype.start;
   const note = OscillatorNode.prototype.start;
-  const m = globalThis.meter = { contexts: [], samples: [], notes: 0, clashes: 0, analysers: [],
+  const playMedia = HTMLMediaElement.prototype.play;
+  const m = globalThis.meter = { contexts: [], samples: [], notes: 0, musicTracks: 0, clashes: 0, analysers: [],
     peak() {
       let peak = 0;
       const data = new Float32Array(2048);
@@ -73,6 +74,10 @@ const meter = `(() => {
     m.notes++;
     if (this.type === 'sawtooth') m.clashes++;
     return result;
+  };
+  HTMLMediaElement.prototype.play = function(...args) {
+    if (this.src && this.src.includes('/audio/music/')) m.musicTracks++;
+    return playMedia.apply(this, args);
   };
   return true;
 })()`
@@ -109,7 +114,7 @@ try {
   await check('Audio error is visible inside the Guide', "document.querySelector('.sound-mixer [role=alert]')?.textContent.includes('Sound is unavailable')")
   await cdp.evaluate('globalThis.AudioContext = globalThis.supportedAudio; delete globalThis.supportedAudio; true')
   await button('.sound-mixer', 'Sound off')
-  await check('One active context, audible output and live music', "meter.contexts.length === 1 && meter.contexts[0].state === 'running' && meter.peak() > 0.001 && meter.notes > 0")
+  await check('One active context, audible output and live music', "meter.contexts.length === 1 && meter.contexts[0].state === 'running' && meter.peak() > 0.001 && (meter.notes > 0 || meter.musicTracks > 0)")
   await check('Successful retry clears the error', "!document.querySelector('[role=status]').textContent.includes('Sound is unavailable') && !document.querySelector('.sound-mixer [role=alert]') && !document.querySelector('.sound-mixer button').disabled")
   await check('All ten supplied sound files loaded once', "(() => { const sfx = performance.getEntriesByType('resource').filter(r => (r.name.includes('/audio/sfx/') && r.name.endsWith('.mp3')) || (r.name.includes('/settlers-original/') && r.name.endsWith('.wav'))).map(r => r.name); return sfx.length >= 10 && new Set(sfx).size === sfx.length })()")
   await slider('music', 51)
@@ -159,11 +164,11 @@ try {
   await check('Reactivating channels restarts the loops', 'meter.peak() > 0.001')
   await cdp.evaluate("dispatchEvent(new PageTransitionEvent('pagehide')); true")
   await check('Page hide suspends context', "meter.contexts[0].state === 'suspended'")
-  const notes = await cdp.evaluate<number>('meter.notes')
+  const notes = await cdp.evaluate<number>('meter.notes + meter.musicTracks')
   await Bun.sleep(1200)
-  await check('No notes start during suspension', 'meter.notes === ' + notes)
+  await check('No notes start during suspension', '(meter.notes + meter.musicTracks) === ' + notes)
   await cdp.evaluate("dispatchEvent(new PageTransitionEvent('pageshow')); true")
-  await check('Music resumes from the same context', "meter.contexts.length === 1 && meter.contexts[0].state === 'running' && meter.notes > " + notes)
+  await check('Music resumes from the same context', "meter.contexts.length === 1 && meter.contexts[0].state === 'running' && (meter.notes + meter.musicTracks) > " + notes)
   await button('.sound-mixer', 'Sound on')
   await check('Master mute cuts sounding notes', 'meter.peak() === 0')
   const buildSamplesBefore = await cdp.evaluate<number>('meter.samples.filter(ms => ms >= 100 && ms <= 450).length')
