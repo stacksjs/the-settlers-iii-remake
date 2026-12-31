@@ -202,7 +202,7 @@
     <button type="button" class="text-button" @click="choose(view().selected?.type ?? '')">Build another</button>
     <button :if="selectedTypeTotal() > 1" type="button" class="text-button" @click="game?.cycleOfType(view().selected?.type)">Next ({{ selectedTypeTotal() }})</button>
     <button :if="!view().selected?.fort || view().selected?.suspended" type="button" class="text-button toggle-work" @click="game?.toggle()">{{ selectedStore() ? label(view().selected?.suspended ? 'storage.resume' : 'storage.pause') : view().selected?.suspended ? 'Resume work' : 'Pause work' }}</button>
-    <button ref="tearDownButton" type="button" class="text-button tear-down" aria-haspopup="dialog" :aria-expanded="demolition() !== null" @click="requestDemolition()">{{ label('demolition.confirm') }}</button>
+    <button ref="tearDownButton" type="button" class="text-button tear-down" aria-haspopup="dialog" :aria-expanded="demolition() !== null" :title="view().selected?.demolishRefund ?? ''" @click="requestDemolition()">{{ label('demolition.confirm') }}<span :if="view().selected?.demolishRefund" class="opacity-75 text-[10px] ml-1">({{ view().selected?.demolishRefund }})</span></button>
   </div>
 </section>
 <section class="objectives" :if="view().objectives.length" :aria-label="label('campaign.objectives')" aria-live="polite" :data-outcome="view().outcome">

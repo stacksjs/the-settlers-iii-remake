@@ -508,6 +508,14 @@ function inspect(session: Session, id: number, me: number, locale: SupportedLoca
         }))
       })()
     : null
+  const [refNum, refDen] = session.rules.demolition.refundFraction
+  const refundBasis = b.phase === 'active' ? rule.cost : b.used
+  const refundParts: string[] = []
+  for (const [good, n] of Object.entries(refundBasis)) {
+    const amt = Math.floor(n * refNum / refDen)
+    if (amt > 0) refundParts.push(`${amt} ${locale === 'en' ? good : t('good.' + good, locale)}`)
+  }
+  const demolishRefund = b.type !== 'castle' && refundParts.length ? `Returns ${refundParts.join(' + ')}` : null
   return {
     id: b.id, type: b.type, name: entry?.name ?? rule.name, phase: b.phase, suspended: b.suspended, castle: b.type === 'castle',
     ...detail,
@@ -518,6 +526,7 @@ function inspect(session: Session, id: number, me: number, locale: SupportedLoca
     tradeRoute: route, shipQueue: b.shipQueue?.slice() ?? [],
     dockedShips,
     dockOrders,
+    demolishRefund,
     bottleneck: traceBuildingBottleneck(session, me, id),
     siege: rule.siege && b.phase === 'active' ? {
       kind: rule.siege.kind, ammoGood: rule.siege.ammoGood,

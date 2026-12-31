@@ -996,11 +996,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         ctx!.drawImage(glowSprite, px - r, py - r, r * 2, r * 2)
       }
       else {
-        const grad = ctx!.createRadialGradient(px, py, 2 * z, px, py, r)
-        grad.addColorStop(0, mode === 'dusk' ? 'rgba(255, 198, 102, 0.24)' : 'rgba(255, 192, 108, 0.14)')
-        grad.addColorStop(1, 'rgba(255, 160, 60, 0)')
-        ctx!.fillStyle = grad
+        ctx!.fillStyle = mode === 'dusk' ? 'rgba(255, 198, 102, 0.14)' : 'rgba(255, 192, 108, 0.09)'
         ctx!.beginPath(); ctx!.arc(px, py, r, 0, Math.PI * 2); ctx!.fill()
+        ctx!.fillStyle = mode === 'dusk' ? 'rgba(255, 214, 128, 0.16)' : 'rgba(255, 206, 124, 0.10)'
+        ctx!.beginPath(); ctx!.arc(px, py, r * 0.48, 0, Math.PI * 2); ctx!.fill()
       }
       // Crisp warm window lantern gleam on residences, bakeries, taverns, and temples
       if (windowGleamStyle && (b.type.includes('residence') || b.type === 'bakery' || b.type === 'castle' || b.type.includes('temple'))) {

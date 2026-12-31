@@ -263,6 +263,84 @@ export function drawPatrolWaypointOverlay(
     count++
   }
 
+  // Draw active march waypoint chains & attack target vectors for marked field soldiers (deduplicated per squad destination).
+  const drawnOrders = drawnPatrolPairsScratch
+  drawnOrders.clear()
+  const tileToScreen = (tile: number): [number, number] => {
+    const tx = tile % map.width
+    const ty = (tile - tx) / map.width
+    const vx = tx * 16 - ty * 8, vy = ty * 9 - perceivedHeight(map, viewer, tile) * 2
+    if (hasDirectCam) return [camX + vx * z, camY + vy * z]
+    scratchViewPt.x = vx; scratchViewPt.y = vy
+    const pt = proj.toScreen(scratchViewPt)
+    return [pt.x, pt.y]
+  }
+  const mapMax = map.width * map.height
+  for (const id of marked) {
+    const s = settlers.get(id)
+    const sol = s?.soldier
+    if (!s || !sol || s.owner !== player || sol.patrol || s.inside || s.aboard !== undefined) continue
+    if (sol.attack > 0) {
+      const fort = session.state.buildings.get(sol.attack)
+      if (!fort) continue
+      const key = `atk:${fort.id}`
+      if (drawnOrders.has(key)) continue
+      drawnOrders.add(key)
+      const [sx, sy] = tileToScreen(s.y * map.width + s.x)
+      const [tx, ty] = tileToScreen(fort.y * map.width + fort.x)
+      ctx.strokeStyle = 'rgba(248, 113, 113, 0.8)'
+      ctx.lineWidth = Math.max(1.2, 1.6 * z)
+      ctx.setLineDash([4 * z, 3 * z])
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(tx, ty); ctx.stroke()
+      ctx.setLineDash([])
+      const r = Math.max(3, 4 * z)
+      ctx.strokeStyle = '#fca5a5'
+      ctx.beginPath()
+      ctx.moveTo(tx - r, ty - r); ctx.lineTo(tx + r, ty + r)
+      ctx.moveTo(tx + r, ty - r); ctx.lineTo(tx - r, ty + r)
+      ctx.stroke()
+      count++
+      continue
+    }
+    if (sol.order < 0 || sol.order >= mapMax) continue
+    const route = sol.route
+    const key = route?.length ? `go:${sol.order}:${route.join(',')}` : `go:${sol.order}`
+    if (drawnOrders.has(key)) continue
+    drawnOrders.add(key)
+    const [sx, sy] = tileToScreen(s.y * map.width + s.x)
+    const [ox, oy] = tileToScreen(sol.order)
+    ctx.strokeStyle = sol.forced ? 'rgba(251, 146, 60, 0.82)' : 'rgba(250, 204, 21, 0.78)'
+    ctx.lineWidth = Math.max(1.2, 1.5 * z)
+    ctx.setLineDash([3.5 * z, 3.5 * z])
+    ctx.beginPath()
+    ctx.moveTo(sx, sy)
+    ctx.lineTo(ox, oy)
+    if (route?.length) {
+      for (let ri = 0; ri < route.length; ri++) {
+        const wt = route[ri]!
+        if (wt < 0 || wt >= mapMax) continue
+        const [wx, wy] = tileToScreen(wt)
+        ctx.lineTo(wx, wy)
+      }
+    }
+    ctx.stroke()
+    ctx.setLineDash([])
+    const r = Math.max(2.6, 3.1 * z)
+    ctx.fillStyle = sol.forced ? '#fb923c' : '#fde047'
+    ctx.strokeStyle = '#181108'
+    ctx.lineWidth = 1.1
+    ctx.beginPath(); ctx.arc(ox, oy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+    if (route?.length) {
+      for (let ri = 0; ri < route.length; ri++) {
+        const wt = route[ri]!
+        if (wt < 0 || wt >= mapMax) continue
+        const [wx, wy] = tileToScreen(wt)
+        ctx.beginPath(); ctx.arc(wx, wy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+      }
+    }
+    count++
+  }
+
   ctx.setLineDash([])
   ctx.restore()
   return count
