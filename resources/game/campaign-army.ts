@@ -2,7 +2,7 @@ import { t, type SupportedLocale } from './i18n'
 import type { CampaignMissionSpec } from './campaigns'
 import type { PlayerView, Session } from './engine'
 import { CAMPAIGN_BY_SLOT, sessionCampaignSlot } from './campaigns'
-import { observe } from './engine'
+import { observe } from './engine/runtime'
 import { surveyedMineSite } from './engine/ai'
 import { RESOURCE_PRESETS } from './skirmish-generator'
 

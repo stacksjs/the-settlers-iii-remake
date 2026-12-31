@@ -225,6 +225,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const trackedSites = new Set<number>()
   const trackedLevelingSites = new Set<number>()
   const lastSoldierHp = new Map<number, number>()
+  const lastSoldierRank = new Map<number, number>()
   const lastSoldierPos = new Map<number, { vx: number, vy: number, owner: number, dir: number }>()
   const seenSoldiers = new Set<number>()
   const drawnTargetsScratch = new Set<number>()
@@ -2055,6 +2056,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       trackedSites.clear()
       trackedLevelingSites.clear()
       lastSoldierHp.clear()
+      lastSoldierRank.clear()
       lastSoldierPos.clear()
       lastCombatScanTick = -1
       lastEventRef = state.events.length ? state.events[state.events.length - 1]! : null
@@ -2134,6 +2136,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           const visibleToMe = s.owner === options.player || viewer.visible[tile] === 1
           const prev = lastSoldierHp.get(s.id)
           const cur = s.soldier.health
+          const prevRank = lastSoldierRank.get(s.id)
+          const curRank = s.soldier.rank
           if (visibleToMe) {
             const sv = toView(s.x, s.y, perceivedHeight(map, viewer, tile))
             lastSoldierPos.set(s.id, { vx: sv.x, vy: sv.y, owner: s.owner, dir: s.dir })
@@ -2143,21 +2147,27 @@ export function createRenderer(canvas: HTMLCanvasElement) {
                 : (s.owner === options.player ? '#fca5a5' : '#fde047')
               vfx.popup(sv.x, sv.y - 18, `−${prev - cur}`, dmgColor, 1.1)
             }
+            if (prevRank !== undefined && curRank > prevRank) {
+              vfx.burst('spark', sv.x, sv.y - 12, 8)
+              vfx.popup(sv.x, sv.y - 24, curRank >= 3 ? '★ Rank III' : '★ Rank II', '#fde047', 1.45)
+            }
           }
           lastSoldierHp.set(s.id, cur)
+          lastSoldierRank.set(s.id, curRank)
         }
-        // Spawn rising player-tinted spirit ghosts when tracked field soldiers fall in combat
+        // Spawn rising player-tinted spirit ghosts & 4-civ death falls when tracked field soldiers fall in combat
         for (const [id, pos] of lastSoldierPos) {
           if (!seenSoldiers.has(id) && !state.settlers.has(id)) {
             const ghostColor = pos.owner === 1 ? '#fde68a' : pos.owner === 2 ? '#bae6fd' : pos.owner === 3 ? '#bbf7d0' : '#f5d0fe'
-            const civ = state.players[pos.owner - 1]?.civilization === 'amazon' ? 'amazon' : 'roman'
+            const civ = state.players[pos.owner - 1]?.civilization ?? 'roman'
             vfx.spawnGhost(pos.vx, pos.vy, ghostColor, pos.owner, civ, pos.dir)
             lastSoldierPos.delete(id)
             lastSoldierHp.delete(id)
+            lastSoldierRank.delete(id)
           }
         }
         if (lastSoldierHp.size > seenSoldiers.size + 24) {
-          for (const id of lastSoldierHp.keys()) if (!seenSoldiers.has(id)) { lastSoldierHp.delete(id); lastSoldierPos.delete(id) }
+          for (const id of lastSoldierHp.keys()) if (!seenSoldiers.has(id)) { lastSoldierHp.delete(id); lastSoldierRank.delete(id); lastSoldierPos.delete(id) }
         }
       }
       // Victory golden fireworks & Defeat drifting ash cinders when match concludes

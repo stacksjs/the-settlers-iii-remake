@@ -1,6 +1,6 @@
 import type { LocalGame } from './local-game'
 import type { SkirmishConfig } from './skirmish-generator'
-import { createSession } from './engine'
+import { createSession } from './engine/runtime'
 import { publishedProfile } from './engine/catalog'
 import { createLocalGame } from './local-game'
 import { HIGH_MEADOW_START } from './restart-point'

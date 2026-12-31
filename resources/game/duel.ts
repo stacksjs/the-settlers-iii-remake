@@ -1,5 +1,5 @@
 import type { MissionDefinition, Session } from './engine'
-import { createSession, DEFAULT_START, describeMap, findStart, generateMap, ROMAN_ENGINEERING } from './engine'
+import { createSession, DEFAULT_START, describeMap, findStart, generateMap, ROMAN_ENGINEERING } from './engine/runtime'
 import { area } from './engine/geometry'
 import { homelandFeatures } from './skirmish-generator'
 

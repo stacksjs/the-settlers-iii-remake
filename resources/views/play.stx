@@ -39,7 +39,7 @@ import { AUTOSAVE_SLOT, buildSaveSlotsSummary, createAutoSaveScheduler, download
 import { readGoals } from '../game/editor-mission'
 import { takeScenario } from '../game/editor-ui'
 import { downloadReplay, readReplayFile, type PlaybackStatus, type ReplayViewer } from '../game/replay-viewer'
-import { GOLD_ENGINEERING } from '../game/engine'
+import { GOLD_ENGINEERING } from '../game/engine/current-profiles'
 import type { Replay } from '../game/engine/replay'
 import { createMapLaunch, parseMapSeed, readMapFile } from '../game/setup'
 import { newShipment, pointLabel } from '../game/trade-planner'

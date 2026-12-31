@@ -1,5 +1,5 @@
 import type { Point, Session } from './engine'
-import { findBuildingSite } from './engine'
+import { findBuildingSite } from './engine/runtime'
 
 export interface SupplyBlueprint {
   id: 'lumber-trio' | 'bakery-complex' | 'iron-works' | 'border-outpost'
