@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { extname, join, resolve } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import process from 'node:process'
@@ -242,7 +242,7 @@ try {
   const targetAssets = join(outDir, 'assets/settlers-original')
   if (existsSync(sourceAssets)) {
     mkdirSync(targetAssets, { recursive: true })
-    cpSync(sourceAssets, targetAssets, {
+    cpSync(realpathSync(sourceAssets), targetAssets, {
       recursive: true,
       filter: (src) => {
         const normalized = src.replace(/\\/g, '/')
