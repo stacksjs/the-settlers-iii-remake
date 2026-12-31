@@ -456,10 +456,13 @@ export function cueForEvent(event: GameEvent, locale: AudioSettings['locale'], c
     case 'diplomacy': return alertCue('diplomacy', locale, 75, tick)
     case 'rejected':
     case 'spell-failed':
+    case 'siege-blocked':
     case 'thief-seen': return effect('ui-reject', 30, tick)
-    case 'site': return effect('hammer', 50, tick)
+    case 'site':
+    case 'repaired': return effect('hammer', 50, tick)
     case 'site-levelled': return effect('site-levelled', 48, tick)
     case 'building-complete': return effect(/castle|large temple|tower/i.test(text) ? 'monument-fanfare' : 'building-complete', /castle|large temple|tower/i.test(text) ? 72 : 54, tick)
+    case 'siege-built': return effect('building-complete', 60, tick)
     case 'demolished':
     case 'demolish': return effect('demolish', 60, tick)
     case 'destroyed':
@@ -467,16 +470,22 @@ export function cueForEvent(event: GameEvent, locale: AudioSettings['locale'], c
     case 'exhausted': return effect('earth-rumble', 52, tick)
     case 'prospect':
     case 'geologist':
+    case 'survey-stranded':
     case 'deposit-found': return effect('geologist', 45, tick)
     case 'heal':
     case 'healed':
     case 'healer': return effect('healer', 40, tick)
     case 'recruit': return effect('recruit', 45, tick)
     case 'promotion': return effect('promotion', 65, tick)
-    case 'shortage': return effect('tool-missing', 36, tick)
+    case 'shortage':
+    case 'siege-out-of-ammo':
+    case 'siege-no-ammo-stock': return effect('tool-missing', 36, tick)
     case 'theft':
     case 'thief-taken':
     case 'thief-delivered': return effect('thief-steal', 55, tick)
+    case 'thief-empty':
+    case 'thief-stranded':
+    case 'cancel-claim': return effect('ui-toggle', 30, tick)
     case 'territory': return /pioneer/i.test(text) ? effect('pioneer-border', 38, tick) : null
     case 'building': {
       if (/complete/i.test(text)) {
@@ -503,7 +512,8 @@ export function cueForEvent(event: GameEvent, locale: AudioSettings['locale'], c
     case 'intervention': return effect(spellSoundKeyFor(text), 80, tick)
     case 'ship-built': return effect('ship-launch', 65, tick)
     case 'ship-embark':
-    case 'ship-disembark': return effect('harbor-bell', 52, tick)
+    case 'ship-disembark':
+    case 'ship-blocked': return effect('harbor-bell', 52, tick)
     case 'ship-sunk': return effect('ship-sink', 65, tick)
     case 'naval': return effect(/sunk/i.test(text) ? 'ship-sink' : 'ship-launch', 65, tick)
     case 'donkey-bred':

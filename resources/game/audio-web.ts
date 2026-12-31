@@ -436,13 +436,17 @@ export function createWebAudioBackend(): WebAudioBackend {
     const output = ctx.createGain()
     const targetBus = ensureMasterBus(ctx)
     const now0 = ctx.currentTime
-    // Smooth fade-in on looping channels eliminates click pops on biome/music changes.
+    // Smooth fade-in on looping channels eliminates click pops on biome/music changes;
+    // one-shot spatial SFX apply gentle physical distance attenuation (1.0 near -> 0.38 far).
+    const distScale = !cue.loop && cue.channel === 'sfx' && cue.distance && cue.distance > 0
+      ? Math.max(0.32, 1 - Math.min(1, cue.distance) * 0.62)
+      : 1
     if (cue.loop) {
       output.gain.setValueAtTime(0.0001, now0)
       output.gain.linearRampToValueAtTime(Math.max(0.0001, cue.gain), now0 + 0.65)
     }
     else {
-      output.gain.setValueAtTime(cue.gain, now0)
+      output.gain.setValueAtTime(cue.gain * distScale, now0)
     }
 
     // Subtle acoustic low-pass attenuation for distant off-screen spatial SFX
