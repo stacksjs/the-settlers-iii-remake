@@ -237,6 +237,10 @@ export function ownUnitViews(session: Session, player: number, motion?: SeatMoti
 
 const pileSlots = new Map<number, number>()
 const choppingTrees = new Map<number, number>()
+const borderItemsScratch: SceneItem[] = []
+const staticItemsScratch: SceneItem[] = []
+const storedByBuildingScratch = new Map<number, { good: string, amount: number }[]>()
+const roofBowmenScratch = new Map<number, { sprite: string, dir: number, progress?: number }[]>()
 
 export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const { state, rules, context } = session, { map } = state, viewer = state.players[options.player - 1]!
@@ -246,8 +250,10 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const buildingAt = context.index.buildingAt, scenery = map.scenery
   const professionMap = context.profession
   const seen = (t: number): boolean => !!options.revealAll || visible[t] === 1
-  const borderItems: SceneItem[] = []
-  const staticItems: SceneItem[] = []
+  borderItemsScratch.length = 0
+  staticItemsScratch.length = 0
+  const borderItems = borderItemsScratch
+  const staticItems = staticItemsScratch
   const dynamicItems: SceneItem[] = []
   // Only move bodies present in the new observation. Never extrapolate an
   // order or keep a sprite on screen once its tile is hidden.
@@ -453,15 +459,14 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     items.push({ kind: 'pile', sprite: stackSprite(st.good), frame: Math.min(8, st.amount) - 1, view, depth: y, tile: st.tile, entity: st.id, owner: st.owner, good: st.good, amount: st.amount })
   }
   const tileMin = yMin * width, tileMax = (yMax + 1) * width - 1
-  let storedByBuilding: Map<number, { good: string, amount: number }[]> | null = null
+  storedByBuildingScratch.clear()
   for (const st of state.stacks.values()) {
     if (st.amount < 1) continue
     if (st.role === 'storage' && st.building > 0) {
-      let bays = storedByBuilding?.get(st.building)
+      let bays = storedByBuildingScratch.get(st.building)
       if (!bays) {
-        storedByBuilding ??= new Map()
         bays = []
-        storedByBuilding.set(st.building, bays)
+        storedByBuildingScratch.set(st.building, bays)
       }
       if (bays.length < 6) bays.push({ good: st.good, amount: st.amount })
     }
@@ -473,17 +478,16 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const buildingRecord = context.buildingRecord
   const civilization = (owner: number): string => state.players[owner - 1]?.civilization ?? 'roman'
   // Index garrisoned bowmen standing on tower & castle parapets (matching MapObjectDrawer roof layers).
-  let roofBowmenByFort: Map<number, { sprite: string, dir: number, progress?: number }[]> | null = null
+  roofBowmenScratch.clear()
   const professionMapForRoof = context.profession
   for (const s of state.settlers.values()) {
     if (!s.inside || !s.soldier) continue
     const sRule = professionMapForRoof.get(s.profession)?.soldier
     if (!sRule?.ranged) continue
-    let list = roofBowmenByFort?.get(s.inside)
+    let list = roofBowmenScratch.get(s.inside)
     if (!list) {
-      roofBowmenByFort ??= new Map()
       list = []
-      roofBowmenByFort.set(s.inside, list)
+      roofBowmenScratch.set(s.inside, list)
     }
     if (list.length >= 6) continue
     const striking = s.soldier.cooldown > 0
@@ -513,8 +517,8 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       const shipBuild = !remembered && rule.shipyard && shipQueue?.length && (b.cycle ?? 0) > 0
         ? { kind: shipQueue[0]!, progress: Math.max(0.08, Math.min(1, 1 - (b.cycle ?? 0) / Math.max(1, rule.shipyard.buildWork))) }
         : undefined
-      const roofBowmen = !remembered && rule.garrison ? roofBowmenByFort?.get(b.id) : undefined
-      const storedGoods = !remembered && (b.type === 'storage' || b.type === 'marketplace') ? storedByBuilding?.get(b.id) : undefined
+      const roofBowmen = !remembered && rule.garrison && roofBowmenScratch.size > 0 ? roofBowmenScratch.get(b.id) : undefined
+      const storedGoods = !remembered && (b.type === 'storage' || b.type === 'marketplace') && storedByBuildingScratch.size > 0 ? storedByBuildingScratch.get(b.id) : undefined
       items.push({ kind: 'building', sprite: buildingArt('building', civilization(b.owner), b.type), frame: 0, view, depth: b.y, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, suspended, ...(working ? { working } : {}), ...(stalled ? { stalled } : {}), ...(productivity ? { productivity } : {}), ...(health !== undefined ? { health } : {}), ...(shipBuild ? { shipBuild } : {}), ...(roofBowmen?.length ? { roofBowmen } : {}), ...(storedGoods?.length ? { storedGoods } : {}) })
     }
     else {
@@ -744,6 +748,8 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       }
       while (si < sLen) merged[out++] = staticItems[si++]!
       while (di < totalD) merged[out++] = dynamicItems[di++]!
+      borderItems.length = 0
+      staticItems.length = 0
       return merged
     }
   }
@@ -754,6 +760,8 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   }
   while (si < sLen) merged[out++] = staticItems[si++]!
   while (di < dLen) merged[out++] = dynamicItems[di++]!
+  borderItems.length = 0
+  staticItems.length = 0
   return merged
 }
 

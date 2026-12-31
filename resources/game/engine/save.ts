@@ -13,7 +13,7 @@ import { CRAFT_QUEUE_LIMIT, crafted } from './rules'
 import { openSession } from './session'
 import { storageProblems } from './storage'
 import { plotTiles } from './site-claim'
-import { playerEntities } from './perception'
+import { playerEntities, wordsOf } from './perception'
 
 export const SAVE_FORMAT = 'settlers-iii-remake/session'
 export const SAVE_VERSION = 3
@@ -77,13 +77,18 @@ function encodeLayer(array: Uint8Array | Uint16Array | Uint32Array, width: 1 | 2
   for (let i = 0; i < array.length; i++) { if (width === 2) view.setUint16(i * 2, array[i]!, true); else view.setUint32(i * 4, array[i]!, true) }
   return toBase64(bytes)
 }
+const BASE64_STRICT_RE = /^[A-Za-z0-9+/]*={0,2}$/
+const HAS_BUFFER = typeof Buffer !== 'undefined'
+
 function decodeLayer(text: unknown, length: number, width: 1 | 2 | 4, label: string): Uint8Array | Uint16Array | Uint32Array {
   if (typeof text !== 'string' || text.length > Math.ceil(length * width / 3) * 4 + 4) throw damaged(`${label} layer is malformed`)
   const bytes = fromBase64(text, label)
   if (bytes.length !== length * width) throw damaged(`${label} layer has the wrong size`)
   if (width === 1) return bytes
-  if (LITTLE_ENDIAN && bytes.byteOffset === 0) {
-    return width === 2 ? new Uint16Array(bytes.buffer, 0, length) : new Uint32Array(bytes.buffer, 0, length)
+  if (LITTLE_ENDIAN && (bytes.byteOffset & (width - 1)) === 0) {
+    return width === 2
+      ? new Uint16Array(bytes.buffer, bytes.byteOffset, length)
+      : new Uint32Array(bytes.buffer, bytes.byteOffset, length)
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const out = width === 2 ? new Uint16Array(length) : new Uint32Array(length)
@@ -96,6 +101,7 @@ type Uint8ArrayCtorWithBase64 = Uint8ArrayConstructor & { fromBase64?: (text: st
 function toBase64(bytes: Uint8Array): string {
   const len = bytes.length
   if (len === 0) return ''
+  if (HAS_BUFFER) return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64')
   if (typeof (bytes as Base64Bytes).toBase64 === 'function') return (bytes as Base64Bytes).toBase64!()
   // Process in 8192-char chunks to stay well under call-stack limits while avoiding quadratic string concatenation.
   const chunks: string[] = []
@@ -117,6 +123,18 @@ function fromBase64(text: string, label: string): Uint8Array {
   const len = text.length
   if (len % 4 !== 0) throw damaged(`${label} is not base64`)
   if (len === 0) return new Uint8Array(0)
+  if (HAS_BUFFER) {
+    if (!BASE64_STRICT_RE.test(text)) throw damaged(`${label} is not base64`)
+    let padding = 0
+    if (text.charCodeAt(len - 1) === 61) {
+      padding = 1
+      if (text.charCodeAt(len - 2) === 61) padding = 2
+    }
+    const expectedLen = (len >>> 2) * 3 - padding
+    const buf = Buffer.from(text, 'base64')
+    if (buf.length !== expectedLen) throw damaged(`${label} is not base64`)
+    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+  }
   const nativeFromBase64 = (Uint8Array as Uint8ArrayCtorWithBase64).fromBase64
   if (typeof nativeFromBase64 === 'function') {
     let padding = 0
@@ -458,7 +476,32 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
       const mAmt = decodeLayer(rawMem.amount, size, 2, 'remembered amount') as Uint16Array
       const mAge = decodeLayer(rawMem.age, size, 4, 'remembered age') as Uint32Array
       const tick = e.tick
-      for (let t = 0; t < size; t++) {
+      const expWords = wordsOf(explored), visWords = wordsOf(visible)
+      const mtWords = wordsOf(mTerrain), meWords = wordsOf(mElev), moWords = wordsOf(mObj)
+      const maWords = (mAmt.byteOffset & 3) === 0 && (size & 3) === 0 ? new Uint32Array(mAmt.buffer, mAmt.byteOffset, size >> 1) : null
+      const hasWordFast = !!(expWords && visWords && mtWords && meWords && moWords && maWords)
+      let t = 0
+      if (hasWordFast) {
+        const words = size >> 2
+        for (let w = 0; w < words; w++) {
+          if (expWords![w] === 0
+            && (visWords![w]! | mtWords![w]! | meWords![w]! | moWords![w]! | maWords![w << 1]! | maWords![(w << 1) + 1]! | mAge[w << 2]! | mAge[(w << 2) + 1]! | mAge[(w << 2) + 2]! | mAge[(w << 2) + 3]!) === 0) {
+            continue
+          }
+          const base = w << 2
+          for (let k = 0; k < 4; k++) {
+            const idx = base + k
+            const exp = explored[idx]!, vis = visible[idx]!
+            if (exp > 1 || vis > exp) throw damaged(`player ${p.id} sight is invalid`)
+            if (mTerrain[idx]! >= terrainCount || mObj[idx]! > objectCount || mAge[idx]! > tick) throw damaged(`player ${p.id} remembered tile ${idx} is invalid`)
+            if (!exp || vis) {
+              if ((mTerrain[idx]! | mElev[idx]! | mObj[idx]! | mAmt[idx]! | mAge[idx]!) !== 0) throw damaged(`player ${p.id} remembers a tile that is not hidden`)
+            }
+          }
+        }
+        t = words << 2
+      }
+      for (; t < size; t++) {
         const exp = explored[t]!, vis = visible[t]!
         if (exp > 1 || vis > exp) throw damaged(`player ${p.id} sight is invalid`)
         if (mTerrain[t]! >= terrainCount || mObj[t]! > objectCount || mAge[t]! > tick) throw damaged(`player ${p.id} remembered tile ${t} is invalid`)

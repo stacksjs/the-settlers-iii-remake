@@ -1281,6 +1281,11 @@ export function view(ctx: Context, playerId: number): PlayerView {
     }
     mission = { objectives, outcome: state.mission.outcome[String(playerId)] ?? 'playing' }
   }
+  const playerNames: Record<number, string> = {}
+  for (let i = 0; i < state.players.length; i++) {
+    const p = state.players[i]!
+    playerNames[p.id] = p.name
+  }
   return {
     tick, player: playerId, width, height, explored: exp.slice(), visible: vis.slice(), owner,
     settlers, buildings, stacks,
@@ -1292,7 +1297,7 @@ export function view(ctx: Context, playerId: number): PlayerView {
     ...(donkeys ? { donkeys } : {}),
     ...(state.diplomacy ? { diplomacy: { ...state.diplomacy } } : {}),
     ...(offersFor(state, playerId)),
-    playerNames: Object.fromEntries(state.players.map(p => [p.id, p.name])),
+    playerNames,
     ...(state.peacetimeUntil !== undefined ? { peacetimeUntil: state.peacetimeUntil } : {}),
     goods, professions, population: people,
     signs, events, results, religion, mission,
