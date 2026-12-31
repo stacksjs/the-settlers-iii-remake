@@ -84,11 +84,14 @@ function craftChoice(ctx: Context, b: Building, choices: string[]): { good: stri
   return null
 }
 
+const withinBucketsScratch: number[][] = []
+
 function within(ctx: Context, b: Building, radius: number): number[] {
   const map = ctx.state.map, { width, height } = map, wx = b.workArea.x, wy = b.workArea.y
   // Row-major scan naturally visits tiles in ascending tile index order, so
   // bucketing by integer hex distance produces the exact (dist, tile) order in O(N).
-  const buckets: number[][] = Array.from({ length: radius + 1 }, () => [])
+  while (withinBucketsScratch.length <= radius) withinBucketsScratch.push([])
+  for (let d = 0; d <= radius; d++) withinBucketsScratch[d]!.length = 0
   const y0 = Math.max(0, wy - radius), y1 = Math.min(height - 1, wy + radius)
   let count = 0
   for (let y = y0; y <= y1; y++) {
@@ -100,14 +103,14 @@ function within(ctx: Context, b: Building, radius: number): number[] {
       const dx = x - wx
       const adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy
       const d = (dx >= 0) === (dy >= 0) ? (adx > ady ? adx : ady) : adx + ady
-      buckets[d]!.push(row + x)
+      withinBucketsScratch[d]!.push(row + x)
       count++
     }
   }
   const out = new Array<number>(count)
   let pos = 0
   for (let d = 0; d <= radius; d++) {
-    const bucket = buckets[d]!
+    const bucket = withinBucketsScratch[d]!
     for (let i = 0; i < bucket.length; i++) out[pos++] = bucket[i]!
   }
   return out
@@ -137,24 +140,44 @@ function plantable(ctx: Context, tile: number, owner: number, allowNonBuildable 
   return passable(ctx, tile) && (allowNonBuildable || terrainAt(ctx, tile).buildable) && !ctx.state.map.object[tile] && ctx.state.map.owner[tile] === owner && !ctx.state.claims.has(tile) && ctx.index.settlerAt[tile] === 0 && ctx.index.protectedAt[tile] === 0 && !groundStackAt(ctx, tile)
 }
 
+const sowGroundMaskCache = new WeakMap<RulesProfile, WeakMap<readonly string[], Uint8Array>>()
+function sowGroundMaskOf(rules: RulesProfile, ground: readonly string[]): Uint8Array {
+  let byGround = sowGroundMaskCache.get(rules)
+  if (!byGround) { byGround = new WeakMap(); sowGroundMaskCache.set(rules, byGround) }
+  let mask = byGround.get(ground)
+  if (!mask) {
+    mask = new Uint8Array(rules.terrain.length)
+    for (let i = 0; i < rules.terrain.length; i++) if (ground.includes(rules.terrain[i]!.id)) mask[i] = 1
+    byGround.set(ground, mask)
+  }
+  return mask
+}
+
 /**
  * Where a crop may be sown: its tile and neighbours on the required ground, and
  * for sloped crops a neighbour at least the required height away, with no
  * planting on that neighbour or the one opposite (reference isWinePlantable).
  */
 function sowable(ctx: Context, tile: number, w: Extract<Workflow, { kind: 'cultivate' }>): boolean {
-  const map = ctx.state.map, { width, height } = map, x = tile % width, y = (tile - x) / width
+  const map = ctx.state.map, { width, height, terrain: mapTerrain } = map, x = tile % width, y = (tile - x) / width
   if (w.ground) {
-    const ground = w.ground
+    const mask = sowGroundMaskOf(ctx.rules, w.ground)
     if (w.groundRadius) {
-      const tiles = area(map, { x, y }, w.groundRadius)
-      for (let i = 0; i < tiles.length; i++) if (!ground.includes(terrainAt(ctx, tiles[i]!).id)) return false
+      const r = w.groundRadius
+      const y0 = y - r > 0 ? y - r : 0, y1 = y + r < height - 1 ? y + r : height - 1
+      for (let yy = y0; yy <= y1; yy++) {
+        const dy = yy - y
+        const x0 = Math.max(0, x + (dy >= 0 ? dy - r : -r))
+        const x1 = Math.min(width - 1, x + (dy >= 0 ? r : r + dy))
+        const row = yy * width
+        for (let xx = x0; xx <= x1; xx++) if (mask[mapTerrain[row + xx]!] !== 1) return false
+      }
     }
     else {
-      if (!ground.includes(terrainAt(ctx, tile).id)) return false
+      if (mask[mapTerrain[tile]!] !== 1) return false
       for (let d = 0; d < 6; d++) {
         const nx = x + DIRECTIONS[d]![0], ny = y + DIRECTIONS[d]![1]
-        if (nx >= 0 && ny >= 0 && nx < width && ny < height && !ground.includes(terrainAt(ctx, ny * width + nx).id)) return false
+        if (nx >= 0 && ny >= 0 && nx < width && ny < height && mask[mapTerrain[ny * width + nx]!] !== 1) return false
       }
     }
   }

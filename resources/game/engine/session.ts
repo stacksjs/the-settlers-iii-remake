@@ -1102,7 +1102,7 @@ export function view(ctx: Context, playerId: number): PlayerView {
     if (!isOwn && (s.inside || vis[s.y * width + s.x] !== 1)) continue
     const item: PlayerView['settlers'][number] = {
       id: s.id, owner: s.owner,
-      profession: s.thief && !isOwn && !s.thief.uncovered.includes(playerId) ? 'carrier' : s.profession,
+      profession: s.thief && !isOwn && (s.thief.uncovered.length === 0 || !s.thief.uncovered.includes(playerId)) ? 'carrier' : s.profession,
       x: s.x, y: s.y, next: s.next, step: s.step, stepTicks: s.stepTicks, dir: s.dir, action: s.action, cargo: s.cargo, inside: s.inside, tool: s.tool,
       diagnostic: isOwn ? s.diagnostic : null,
     }
