@@ -1,13 +1,13 @@
 <div :if="menu().main === 'settlers' && menu().sub === 'military'" class="army-panel" ref="armyPanel" tabindex="-1" :aria-label="label('hud.army')">
   <button :if="view().diplomacy.length" type="button" class="diplomacy-button quiet-button" aria-haspopup="dialog" @click="openDiplomacy()">{{ label('hud.diplomacy') }}</button>
   <div class="flex items-center justify-between"><h2>{{ label('hud.army') }}</h2><span class="ratio">Manna {{ view().army.manna }}{{ view().army.next !== null ? ', next promotion ' + view().army.next : '' }}</span></div>
-  <div :if="view().fightingPower" class="kampfkraft-card" aria-label="Fighting strength from gold treasury">
+  <div :if="view().fightingPower" class="kampfkraft-card" :title="view().fightingPower?.formula" aria-label="Fighting strength from gold treasury">
     <div class="flex items-center justify-between">
       <span>Fighting power</span>
       <strong class="tabular-nums">{{ view().fightingPower?.homePercent }}% home · {{ view().fightingPower?.foreignPercent }}% attack</strong>
     </div>
-    <small class="block tabular-nums">Base {{ view().fightingPower?.basePercent }}% · Gold +{{ view().fightingPower?.goldBonusPercent }}% · Home +{{ view().fightingPower?.homeGroundBonusPercent }}%</small>
-    <small class="block">Treasury gold: {{ view().fightingPower?.goldAvailable }} bars<span :if="view().fightingPower?.nextMilestoneGold"> · next tier at {{ view().fightingPower?.nextMilestoneGold }}</span></small>
+    <small class="block tabular-nums">Base {{ view().fightingPower?.basePercent }}% · Gold +{{ view().fightingPower?.goldBonusPercent }}% · Home +{{ view().fightingPower?.homeGroundBonusPercent }}%<span :if="view().fightingPower?.priestBonusPercent"> · Blessing {{ (view().fightingPower?.priestBonusPercent ?? 0) > 0 ? '+' : '' }}{{ view().fightingPower?.priestBonusPercent }}%</span></small>
+    <small class="block">Treasury: {{ view().fightingPower?.goldAvailable }} gold<span :if="view().fightingPower?.gemWealthActive"> · {{ view().fightingPower?.gemsAvailable }} gems (1.5×)</span><span :if="view().fightingPower?.nextMilestoneGold"> · next tier at {{ view().fightingPower?.nextMilestoneGold }}</span></small>
   </div>
   <div class="flex flex-wrap gap-1.5 my-2" role="group" aria-label="Tactical formations">
     <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Attack-move (A)" @click="choose('orders:attack-move')">Attack-Move</button>

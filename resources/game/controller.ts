@@ -600,7 +600,7 @@ export function rivalSession(seed: number): Session {
   return createSession({ rules, map, seed, mission: RIVAL_MISSION, players: [{ name: 'Rome', civilization: 'roman', start: west, settlers }, { name: 'Computer', civilization: 'roman', controller: 'computer', start: east, settlers }], content: { id: `rival-${RIVAL_SIZE}-elimination-v1`, digest: `seed:${seed}` } })
 }
 
-/** A Roman start on the Amazons demo's original T1 tutorial map. Its missions and AI are not yet played. */
+/** A Roman start on the Amazons demo's original T1 tutorial map. */
 export async function tutorialSession(seed: number): Promise<Session> {
   const asset = await loadOriginalMap('t1')
   const world = worldFromOriginal(rules, asset.input)
@@ -1729,7 +1729,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       else if (sound) {
         audioScheduler.playUi('reject', session.state.tick)
       }
-      report(error ?? t('play.placed', accessibility.locale, { name: accessibility.locale === 'en' ? name : t('building.' + building, accessibility.locale) }))
+      const placedText = t('play.placed', accessibility.locale, { name: accessibility.locale === 'en' ? name : t('building.' + building, accessibility.locale) })
+      report(error ?? (!releaseTool && tool === building ? `${placedText} (Shift held — click to place another)` : placedText))
       return
     }
     const picked = inspectBuildingAt(session, me, cursor)
@@ -1762,7 +1763,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     else emit()
   }
 
-  const placeOnce = (event: MouseEvent | KeyboardEvent) => !event.shiftKey && !!tool && !!session?.context.building.has(tool)
+  const placeOnce = (event: MouseEvent | KeyboardEvent) => !event.shiftKey && !!tool && (tool === 'pioneer' || tool === 'geologist' || !!session?.context.building.has(tool))
   const modifiers = (event: MouseEvent | KeyboardEvent) => ({ shift: event.shiftKey, alt: event.altKey, ctrl: event.ctrlKey || event.metaKey })
   /** Own units on the map with their canvas positions, matching the scene without scanning map tiles. */
   const unitsOnScreen = () => {
@@ -1964,26 +1965,37 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const sneak = units && hit === null ? soldierAt(at, units.thieves) : null
       const vehicle = units && hit === null && sneak === null ? vehicleAt(at, units.vehicles) : null
       thief = sneak
-      if (sneak !== null) { troops.clear(); report(event.pointerType === 'touch' ? ordersText('thief') : 'Thief marked. Right-click to send him; hold Alt to have him pilfer there.') }
+      if (sneak !== null) {
+        troops.clear()
+        if (sound) audioScheduler.playUi('select', session!.state.tick)
+        report(event.pointerType === 'touch' ? ordersText('thief') : 'Thief marked. Right-click to send him; hold Alt to have him pilfer there.')
+      }
       else if (hit !== null) {
         const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
         const isDoubleClick = lastSoldierClick !== null && lastSoldierClick.id === hit && (now - lastSoldierClick.at) <= 360
         lastSoldierClick = { id: hit, at: now }
         if (isDoubleClick && units) {
           const clicked = session!.state.settlers.get(hit)
+          const mapWide = event.ctrlKey || event.metaKey || event.altKey
+          const rect = measureCanvas()
           const sameClass = clicked
-            ? units.soldiers.filter(u => session!.state.settlers.get(u.id)?.profession === clicked.profession).map(u => u.id)
+            ? units.soldiers.filter(u => {
+                if (session!.state.settlers.get(u.id)?.profession !== clicked.profession) return false
+                return mapWide || (u.at.x >= 0 && u.at.x <= rect.width && u.at.y >= 0 && u.at.y <= rect.height)
+              }).map(u => u.id)
             : [hit]
           troops.band(sameClass.length ? sameClass : [hit], { shift: event.shiftKey })
         }
         else {
           troops.click(hit, modifiers(event))
         }
+        if (sound) audioScheduler.playUi('select', session!.state.tick)
         const count = troops.selected().length
         report(event.pointerType === 'touch' ? ordersText('marked', { count }) : `${count} ${count === 1 ? 'soldier' : 'soldiers'} marked. Right-click where they should go.`)
       }
       else if (vehicle !== null) {
         troops.clear()
+        if (sound) audioScheduler.playUi('select', session!.state.tick)
         tool = vehicle.kind === 'siege' ? `siege-move:${vehicle.id}` : `ship-move:${vehicle.id}`
         report(vehicle.kind === 'siege'
           ? `Siege engine #${vehicle.id} selected. Click or right-click open ground to move, or an enemy building to bombard.`

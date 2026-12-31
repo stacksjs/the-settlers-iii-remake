@@ -57,8 +57,9 @@ export function resolvePlayHotkey(
   if (event.key === 'Escape' && ctx.aiming) {
     return { kind: 'cancel-order' }
   }
-  if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && !event.repeat && ctx.ready && (ctx.marked ?? 0) > 0) {
-    return { kind: 'filter-wounded' }
+  if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat && ctx.ready) {
+    if (!event.shiftKey && (ctx.marked ?? 0) > 0) return { kind: 'filter-wounded' }
+    if (event.shiftKey) return { kind: 'idle-unit' }
   }
   if ((event.key === 'F8' || (event.key === 'F3' && event.shiftKey)) && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat && ctx.ready) {
     return { kind: 'perf-hud' }

@@ -1,4 +1,5 @@
 import type { Session } from './engine'
+import { combatStrengthBonusFor } from './engine/hardcore'
 import { strength } from './engine/military'
 import { statistics } from './engine/statistics'
 import { computeSettlementScore } from './highscore'
@@ -9,9 +10,13 @@ export interface FightingPower {
   basePercent: number
   goldBonusPercent: number
   homeGroundBonusPercent: number
+  priestBonusPercent: number
   goldAvailable: number
+  gemsAvailable: number
+  gemWealthActive: boolean
   good: string
   nextMilestoneGold: number | null
+  formula: string
 }
 
 export type ChainAction =
@@ -45,11 +50,14 @@ export function computeFightingPower(session: Session, player: number): Fighting
   const { state, rules, context } = session
   const wealth = rules.military?.wealth
   const good = wealth?.good ?? 'gold'
+  const civ = state.players[player - 1]?.civilization
+  const gemWealthActive = !!state.combatRules?.gemWealth && civ === 'egyptian'
   let goldAvailable = 0
+  let gemsAvailable = 0
   for (const st of state.stacks.values()) {
-    if (st.owner === player && st.good === good && st.role !== 'input' && st.role !== 'construction') {
-      goldAvailable += st.amount - st.reservedOut
-    }
+    if (st.owner !== player || st.role === 'input' || st.role === 'construction') continue
+    if (st.good === good) goldAvailable += st.amount - st.reservedOut
+    else if (st.good === 'gems') gemsAvailable += st.amount - st.reservedOut
   }
   const ownerArr = state.map.owner
   let ownTile = -1
@@ -61,13 +69,33 @@ export function computeFightingPower(session: Session, player: number): Fighting
   }
   const homeRaw = ownTile >= 0 ? strength(context, player, ownTile) : (wealth?.ownGround ?? 1000)
   const foreignRaw = foreignTile >= 0 ? strength(context, player, foreignTile) : homeRaw
+  const priestRaw = combatStrengthBonusFor(context, player)
   const homePercent = Math.round(homeRaw / 10)
   const foreignPercent = Math.round(foreignRaw / 10)
   const basePercent = Math.round((wealth?.ownGround ?? 1000) / 10)
-  const goldBonusPercent = Math.max(0, homePercent - basePercent)
+  const priestBonusPercent = Math.round(priestRaw / 10)
+  const goldBonusPercent = Math.max(0, homePercent - basePercent - priestBonusPercent)
   const homeGroundBonusPercent = Math.max(0, homePercent - foreignPercent)
   const nextMilestoneGold = wealth && foreignPercent < 150 ? Math.max(1, goldAvailable + 4) : null
-  return { homePercent, foreignPercent, basePercent, goldBonusPercent, homeGroundBonusPercent, goldAvailable, good, nextMilestoneGold }
+  const parts = [`Base ${basePercent}%`, `Gold +${goldBonusPercent}%`]
+  if (gemWealthActive && gemsAvailable > 0) parts.push(`Gems ${gemsAvailable} (1.5×)`)
+  if (homeGroundBonusPercent > 0) parts.push(`Home +${homeGroundBonusPercent}%`)
+  if (priestBonusPercent !== 0) parts.push(`Blessing ${priestBonusPercent > 0 ? '+' : ''}${priestBonusPercent}%`)
+  const formula = `${parts.join(' · ')} = ${homePercent}% home / ${foreignPercent}% attack`
+  return {
+    homePercent,
+    foreignPercent,
+    basePercent,
+    goldBonusPercent,
+    homeGroundBonusPercent,
+    priestBonusPercent,
+    goldAvailable,
+    gemsAvailable,
+    gemWealthActive,
+    good,
+    nextMilestoneGold,
+    formula,
+  }
 }
 
 /**

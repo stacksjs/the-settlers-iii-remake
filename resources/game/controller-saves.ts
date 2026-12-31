@@ -55,7 +55,7 @@ export function formatCheckpointLoadError(error: unknown): string {
 
 /** Returns the opening herald dispatch text for quick-launch single-player landscapes. */
 export function describeRestartLandscape(landscape: QuickLandscape): string {
-  if (landscape === 'amazons') return 'The Amazons settle a generated island. Their buildings use the original Amazon artwork; every timing is still an engineering placeholder.'
+  if (landscape === 'amazons') return 'The Amazons settle a generated island with Q\'nqüra interventions, apiaries, mead breweries, gold mines and war gongs.'
   if (landscape === 'egyptians') return 'Egypt settles a generated landscape with Horus interventions, breweries, gem mines and ballistas.'
   if (landscape === 'asians') return 'Asia settles a generated landscape with Ch\'ih-Yu interventions, swamp rice, gunpowder and cannons.'
   if (landscape === 'tutorial') return 'The original tutorial map. Your Roman settlers and their tower are ready.'
