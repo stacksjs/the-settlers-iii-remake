@@ -1,4 +1,4 @@
-const CACHE_NAME = 'settlers-iii-remake-v30'
+const CACHE_NAME = 'settlers-iii-remake-v31'
 // W5: Keep eager install precache ultra-lean (~200 KB shell); multi-MB sprite atlases
 // are lazily cached on-demand via `isStaticAsset()` when a player actually launches `/play`.
 const PRECACHE_URLS = [
@@ -33,6 +33,9 @@ function isStaticAsset(pathname) {
     || pathname.startsWith('/audio/voices/')
     || pathname.startsWith('/audio/herald/')
     || pathname.startsWith('/audio/sfx/')
+    || pathname.startsWith('/audio/music/')
+    || pathname.startsWith('/audio/briefings/')
+    || pathname.startsWith('/maps/')
     || pathname.startsWith('/images/')
     || pathname === '/manifest.webmanifest'
 }
