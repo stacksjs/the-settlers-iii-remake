@@ -8,6 +8,7 @@ import { CHAT_LENGTH, chatText } from '../../resources/game/match-chat'
 import type { LobbyChatMessage } from '../../resources/game/social'
 import { awardSeasonRenown, grantOrBankEmpireCrate, incrementCommunityGoal, syncContractProgress } from '../Engagement/Store'
 import { createRoomInviteFor, handleForUser, recordRankedMatchResult, registerRoomPresenceHooks } from '../Social/Store'
+import { assertCleanUgcText, assertUserNotMuted } from '../Security/Moderation'
 import { autoAdvanceTournamentByRoom } from '../Social/Tournaments'
 import type { BotOptions, JoinOptions, ReconnectPayload, RoomOptions, Turn } from './Room'
 import { Chat } from './Chat'
@@ -138,10 +139,11 @@ export class Rooms {
     const room = this.get(code)
     const seat = room.seatOf(userId)
     if (!seat) throw new RoomError('You are not in this lobby.', 403)
+    assertUserNotMuted(userId)
     if (room.status !== 'lobby') throw new RoomError('The match has already started.', 409)
     if (room.chat === 'off') throw new RoomError('Chat is disabled for this room.', 403)
     if (typeof value !== 'string' || value.length > CHAT_LENGTH) throw new RoomError(`Enter up to ${CHAT_LENGTH} characters.`, 422)
-    const text = chatText(value)
+    const text = assertCleanUgcText(chatText(value), 'Lobby message')
     if (!/[^\p{Cf}\s]/u.test(text)) throw new RoomError('Enter a message.', 422)
     const state = this.lobbyChatState(room)
     const now = this.now()

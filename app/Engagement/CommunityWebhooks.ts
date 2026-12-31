@@ -12,20 +12,37 @@ export function isAllowedWebhookUrl(raw: string): boolean {
   try {
     const parsed = new URL(raw)
     if (parsed.protocol !== 'https:') return false
-    return ALLOWED_WEBHOOK_HOSTS.has(parsed.hostname.toLowerCase())
+    const host = parsed.hostname.toLowerCase()
+    if (!ALLOWED_WEBHOOK_HOSTS.has(host)) return false
+    if (host === 'hooks.slack.com') return parsed.pathname.startsWith('/services/')
+    return parsed.pathname.startsWith('/api/webhooks/')
   }
   catch {
     return false
   }
 }
 
+/** Strips @mentions, markdown links, and raw URLs from user-supplied strings interpolated into community webhooks. */
+export function sanitizeWebhookText(raw: string, maxLen = 80): string {
+  return String(raw ?? '')
+    .replace(/https?:\/\/\S+/gi, '[link]')
+    .replace(/@/g, '')
+    .replace(/[`*_~<>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen)
+}
+
 async function sendWebhook(url: string, payload: Record<string, unknown>): Promise<boolean> {
   if (process.env.NODE_ENV === 'test' || !isAllowedWebhookUrl(url)) return false
+  const safePayload = url.includes('hooks.slack.com')
+    ? payload
+    : { allowed_mentions: { parse: [] }, ...payload }
   try {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(safePayload),
       signal: AbortSignal.timeout(5000),
     })
     return res.ok
@@ -80,8 +97,8 @@ export async function postGuildRallyWebhook(webhookUrl: string, opts: {
   if (!webhookUrl) return false
   const baseUrl = String(config.app?.url || 'https://settlers-remake.app').replace(/\/+$/, '')
   const isSlack = webhookUrl.includes('hooks.slack.com')
-  const title = `[${opts.guildTag}] Guild Rally Forming against ${opts.targetName}!`
-  const body = `${opts.leaderName} sounded the Rally Horn! Join the combined legion within ${opts.rallyMinutes}m: ${baseUrl}/kingdom?tab=war`
+  const title = `[${sanitizeWebhookText(opts.guildTag, 8)}] Guild Rally Forming against ${sanitizeWebhookText(opts.targetName, 48)}!`
+  const body = `${sanitizeWebhookText(opts.leaderName, 48)} sounded the Rally Horn! Join the combined legion within ${opts.rallyMinutes}m: ${baseUrl}/kingdom?tab=war`
   return sendWebhook(
     webhookUrl,
     isSlack
@@ -100,8 +117,8 @@ export async function postWorldBossVictoryWebhook(opts: {
   const baseUrl = String(config.app?.url || 'https://settlers-remake.app').replace(/\/+$/, '')
   const discordUrl = String(config.services?.discord?.webhookUrl || '')
   const slackUrl = String(config.services?.slack?.webhookUrl || '')
-  const title = `World Boss Vanquished: ${opts.bossName}!`
-  const desc = `${opts.participants} commanders dealt ${opts.totalDamage.toLocaleString('en-US')} total damage. Top striker: ${opts.topCommander}. Realm victory crates await in your Capital!\n${baseUrl}/kingdom?tab=war`
+  const title = `World Boss Vanquished: ${sanitizeWebhookText(opts.bossName, 64)}!`
+  const desc = `${opts.participants} commanders dealt ${opts.totalDamage.toLocaleString('en-US')} total damage. Top striker: ${sanitizeWebhookText(opts.topCommander, 48)}. Realm victory crates await in your Capital!\n${baseUrl}/kingdom?tab=war`
   const [discord, slack] = await Promise.all([
     discordUrl ? sendWebhook(discordUrl, { username: 'Royal Herald', embeds: [{ title, description: desc, color: 0xE5A93B, url: `${baseUrl}/kingdom?tab=war` }] }) : Promise.resolve(false),
     slackUrl ? sendWebhook(slackUrl, { text: `*${title}*\n${desc}` }) : Promise.resolve(false),
@@ -118,8 +135,10 @@ export async function postTournamentChampionWebhook(opts: {
   const baseUrl = String(config.app?.url || 'https://settlers-remake.app').replace(/\/+$/, '')
   const discordUrl = String(config.services?.discord?.webhookUrl || '')
   const slackUrl = String(config.services?.slack?.webhookUrl || '')
-  const title = `Community Cup Champion Crowned: ${opts.championName}!`
-  const desc = `${opts.championName} won "${opts.cupName}"!\n${baseUrl}/multiplayer?cupCode=${encodeURIComponent(opts.code)}`
+  const safeChampion = sanitizeWebhookText(opts.championName, 48)
+  const safeCup = sanitizeWebhookText(opts.cupName, 64)
+  const title = `Community Cup Champion Crowned: ${safeChampion}!`
+  const desc = `${safeChampion} won "${safeCup}"!\n${baseUrl}/multiplayer?cupCode=${encodeURIComponent(opts.code)}`
   const [discord, slack] = await Promise.all([
     discordUrl ? sendWebhook(discordUrl, { username: 'Royal Herald', embeds: [{ title, description: desc, color: 0x22C55E, url: `${baseUrl}/multiplayer` }] }) : Promise.resolve(false),
     slackUrl ? sendWebhook(slackUrl, { text: `*${title}*\n${desc}` }) : Promise.resolve(false),

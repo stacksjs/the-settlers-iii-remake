@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions'
-import { answer } from '../../Multiplayer/Http'
+import { answer, playerOf } from '../../Multiplayer/Http'
 import { listWorkshopComments } from '../../Workshop/Store'
 
 export default new Action({
@@ -9,7 +9,8 @@ export default new Action({
   async handle(request) {
     return answer(async () => {
       const id = Number(request.getParam('id'))
-      return { comments: listWorkshopComments(id) }
+      const viewer = await playerOf(request).catch(() => null)
+      return { comments: listWorkshopComments(id, 40, viewer?.id ?? null) }
     })
   },
 })

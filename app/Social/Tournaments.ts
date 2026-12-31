@@ -3,6 +3,7 @@ import { db } from '@stacksjs/database'
 import { advanceBracketMatch, bracketChampion, createBracket, type TournamentBracket } from '../../resources/game/tournament'
 import { postTournamentChampionWebhook } from '../Engagement/CommunityWebhooks'
 import { RoomError } from '../Multiplayer/Room'
+import { assertCleanUgcText, assertUserNotMuted } from '../Security/Moderation'
 
 let tournamentsReady = false
 
@@ -80,8 +81,11 @@ export async function createCommunityTournament(
   fields: { name?: unknown, entrants?: unknown },
 ): Promise<PersistedTournament> {
   ensureTournamentTables()
-  const title = String(fields.name ?? 'Settlers III Community Cup').trim().slice(0, 80) || 'Settlers III Community Cup'
-  const rawEntrants = Array.isArray(fields.entrants) ? fields.entrants.map(e => String(e ?? '').trim()).filter(Boolean) : []
+  assertUserNotMuted(organizer.id)
+  const title = assertCleanUgcText(String(fields.name ?? 'Settlers III Community Cup').trim().slice(0, 80) || 'Settlers III Community Cup', 'Tournament name')
+  const rawEntrants = Array.isArray(fields.entrants)
+    ? fields.entrants.map(e => assertCleanUgcText(String(e ?? '').trim().slice(0, 48), 'Entrant name')).filter(Boolean)
+    : []
   if (rawEntrants.length < 2 || rawEntrants.length > 8) {
     throw new RoomError('Provide between 2 and 8 entrant names for a Community Cup.', 422)
   }
@@ -134,13 +138,8 @@ export async function advanceCommunityTournament(
     'UPDATE "community_tournaments" SET "status" = ?, "bracket_json" = ?, "updated_at" = ? WHERE "id" = ?',
     [nextStatus, JSON.stringify(updatedBracket), now, current.id],
   ).execute()
-  if (champion && !current.champion) {
-    void postTournamentChampionWebhook({
-      cupName: current.name,
-      code: current.code,
-      championName: champion,
-    }).catch(() => {})
-  }
+  // Note: Public Discord/Slack champion webhooks are ONLY dispatched for verified live-room
+  // tournament completions (`autoAdvanceTournamentByRoom`) to prevent manual webhook spam.
   return {
     ...current,
     status: nextStatus,

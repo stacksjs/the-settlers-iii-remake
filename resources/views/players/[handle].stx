@@ -30,6 +30,11 @@ if (routeHandle) {
         'image': ssrImage,
       },
     })
+      .replace(/</g, '\\u003c')
+      .replace(/>/g, '\\u003e')
+      .replace(/&/g, '\\u0026')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029')
   }
   catch {
     // Private or unknown handle falls back cleanly
@@ -40,6 +45,7 @@ if (routeHandle) {
 <script client>
 import {
   fetchNotificationPrefs,
+  reportAbuseContent,
   saveNotificationPrefs,
   subscribeBrowserWebPush,
   unsubscribeBrowserWebPush,
@@ -245,6 +251,30 @@ async function handleChallengeRematch(): Promise<void> {
   }
   finally {
     challengingRematch.set(false)
+  }
+}
+
+async function handleReportCommander(): Promise<void> {
+  const p = profile()
+  if (!p || busy()) return
+  busy.set(true)
+  error.set('')
+  try {
+    await reportAbuseContent({
+      targetType: 'player',
+      targetId: String(p.userId),
+      targetUserId: p.userId,
+      reason: 'inappropriate_name',
+      details: `Reported profile @${p.handle}`,
+    })
+    notice.set('Report submitted to moderation. Thank you for helping keep the community safe.')
+    toast.success('Moderation report submitted.')
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Could not submit report.')
+  }
+  finally {
+    busy.set(false)
   }
 }
 
@@ -500,7 +530,12 @@ async function disableWebPush(): Promise<void> {
                   class="px-4 py-2 min-h-10 font-bold text-stone-950 text-xs rounded-xl cursor-pointer s3-prof-gold" @click="editing.set(!editing())"
                 >{{ editing() ? 'Close editor' : 'Edit profile' }}</button>
                 <a :if="profile()!.friendshipStatus === 'self'" href="#alerts" class="inline-flex items-center px-3.5 py-2 min-h-10 font-semibold no-underline text-amber-100 text-xs rounded-xl s3-prof-bronze">Alert Settings</a>
+                <a :if="profile()!.friendshipStatus === 'self'" href="/account" class="inline-flex items-center px-3.5 py-2 min-h-10 font-semibold no-underline text-amber-100 text-xs rounded-xl s3-prof-bronze">Account &amp; Privacy</a>
                 @if (signedIn)
+                  <button
+                    :if="profile()!.friendshipStatus !== 'self'" type="button"
+                    class="px-3 py-2 min-h-10 font-semibold text-amber-200/85 text-xs rounded-xl cursor-pointer s3-prof-bronze" :disabled="busy()" @click="handleReportCommander()"
+                  >Report</button>
                   <button
                     :if="profile()!.friendshipStatus !== 'self'" type="button"
                     class="px-3.5 py-2 min-h-10 font-bold text-amber-50 text-xs bg-red-800/90 hover:bg-red-700 border border-amber-400/50 rounded-xl cursor-pointer" :disabled="challengingRematch()" @click="handleChallengeRematch()"

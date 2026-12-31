@@ -21,6 +21,7 @@ import { computeCommanderBadges, computeCommanderRank, rankDivisionForElo, rankT
 import { readGuildWeeklyRenown, readProfileEngagementExtras, readProfileEngagementExtrasBatch, syncPlayerDeeds, type ProfileEngagementExtras } from '../Engagement/Store'
 import { recordRetentionMilestone } from '../Engagement/Telemetry'
 import { RoomError } from '../Multiplayer/Room'
+import { assertCleanUgcText, assertUserNotMuted, getBlockedUserIdsFor } from '../Security/Moderation'
 import { listRankedSeasonArchives } from './RankedSeasons'
 
 const VALID_RACES = new Set<Race>(['roman', 'egyptian', 'asian', 'amazon'])
@@ -717,12 +718,13 @@ export function updatePlayerProfile(
     if (cleaned.length < 2 || cleaned.length > 28) {
       throw new RoomError('Handle must be 2–28 letters, numbers, or hyphens.', 422)
     }
+    assertCleanUgcText(cleaned, 'Handle')
     const taken = db.unsafe('SELECT "user_id" FROM "player_profiles" WHERE LOWER("handle") = LOWER(?) AND "user_id" != ? LIMIT 1', [cleaned, player.id]).execute() as unknown as { user_id: number }[]
     if (taken[0]) throw new RoomError('That commander handle is already taken.', 409)
     handle = cleaned
   }
 
-  const displayName = patch.displayName !== undefined ? cleanText(patch.displayName, 64) : current.display_name
+  const displayName = patch.displayName !== undefined ? assertCleanUgcText(cleanText(patch.displayName, 64), 'Display name') : current.display_name
   if (!displayName) throw new RoomError('Display name cannot be empty.', 422)
 
   let favoriteCiv = current.favorite_civ as Race
@@ -1246,12 +1248,13 @@ export async function sendDirectMessageFor(
   roomCodeRaw?: unknown,
 ): Promise<{ message: DirectMessage, messages: DirectMessage[] }> {
   ensurePlayerProfile(player, true)
+  assertUserNotMuted(player.id)
   assertFriends(player.id, friendUserId)
 
   if (typeof bodyRaw !== 'string' || bodyRaw.length > DM_MAX_LENGTH) {
     throw new RoomError(`Enter up to ${DM_MAX_LENGTH} characters.`, 422)
   }
-  const body = chatText(bodyRaw)
+  const body = assertCleanUgcText(chatText(bodyRaw), 'Message')
   if (!/[^\p{Cf}\s]/u.test(body)) throw new RoomError('Enter a message.', 422)
 
   const nowMs = Date.now()
@@ -1592,10 +1595,12 @@ export function listGuildMessages(player: { id: number, name: string }, limit = 
   const tag = String(prof[0]?.guild_tag ?? '').trim().toUpperCase()
   if (!tag) throw new RoomError('Set a Guild [TAG] on your profile to enter Guild Chat.', 422)
   const role = getGuildMemberRole(tag, player.id) ?? 'member'
-  const rows = db.unsafe(
+  const blocked = getBlockedUserIdsFor(player.id)
+  const rows = (db.unsafe(
     'SELECT "id", "guild_tag", "user_id", "author_name", "kind", "body", "created_at" FROM "guild_messages" WHERE "guild_tag" = ? ORDER BY "id" DESC LIMIT ?',
     [tag, Math.max(1, Math.min(100, limit))],
-  ).execute() as unknown as Array<{ id: number, guild_tag: string, user_id: number, author_name: string, kind: string, body: string, created_at: string }>
+  ).execute() as unknown as Array<{ id: number, guild_tag: string, user_id: number, author_name: string, kind: string, body: string, created_at: string }>)
+    .filter(r => r.user_id === 0 || !blocked.has(Number(r.user_id)))
   return {
     guildTag: tag,
     role,
@@ -1615,13 +1620,14 @@ export function listGuildMessages(player: { id: number, name: string }, limit = 
 export async function sendGuildChatMessage(player: { id: number, name: string }, bodyRaw: unknown): Promise<GuildChatMessage> {
   ensureSocialTables()
   ensureGuildGovernanceTables()
+  assertUserNotMuted(player.id)
   const prof = await db.unsafe('SELECT "guild_tag", "display_name" FROM "player_profiles" WHERE "user_id" = ? LIMIT 1', [player.id]).execute() as unknown as { guild_tag: string, display_name: string }[]
   const tag = String(prof[0]?.guild_tag ?? '').trim().toUpperCase()
   if (!tag) throw new RoomError('Set a Guild [TAG] on your profile before posting to Guild Chat.', 422)
   if (typeof bodyRaw !== 'string' || bodyRaw.length > DM_MAX_LENGTH) {
     throw new RoomError(`Enter up to ${DM_MAX_LENGTH} characters.`, 422)
   }
-  const body = chatText(bodyRaw)
+  const body = assertCleanUgcText(chatText(bodyRaw), 'Guild message')
   if (!/[^\p{Cf}\s]/u.test(body)) throw new RoomError('Enter a message.', 422)
   const nowMs = Date.now()
   pruneDmRateWindow(nowMs)

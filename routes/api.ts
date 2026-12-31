@@ -31,10 +31,12 @@ route.get('/workshop/collections', 'Actions/Workshop/ListWorkshopCollectionsActi
 route.get('/workshop/maps', 'Actions/Workshop/ListWorkshopMapsAction')
 route.get('/workshop/maps/:id', 'Actions/Workshop/ShowWorkshopMapAction')
 route.post('/workshop/maps', 'Actions/Workshop/PublishWorkshopMapAction').middleware(['auth', 'throttle:10,1'])
+route.delete('/workshop/maps/:id', 'Actions/Workshop/DeleteWorkshopMapAction').middleware(['auth', 'throttle:20,1'])
 route.post('/workshop/maps/:id/upvote', 'Actions/Workshop/UpvoteWorkshopMapAction').middleware(['auth', 'throttle:30,1'])
 route.post('/workshop/maps/:id/play', 'Actions/Workshop/PlayWorkshopMapAction').middleware('throttle:60,1')
-route.get('/workshop/maps/:id/comments', 'Actions/Workshop/ListWorkshopCommentsAction')
+route.get('/workshop/maps/:id/comments', 'Actions/Workshop/ListWorkshopCommentsAction').middleware('throttle:60,1')
 route.post('/workshop/maps/:id/comments', 'Actions/Workshop/CreateWorkshopCommentAction').middleware(['auth', 'throttle:20,1'])
+route.delete('/workshop/comments/:id', 'Actions/Workshop/DeleteWorkshopCommentAction').middleware(['auth', 'throttle:20,1'])
 
 // Public commander directory, guild standings & public profiles (works signed-out too).
 route.get('/players', 'Actions/Social/ListPlayersAction').middleware('throttle:60,1')

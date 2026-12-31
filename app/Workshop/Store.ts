@@ -6,6 +6,7 @@ import { buildWorkshopPreview, type WorkshopPreview } from '../../resources/game
 import type { WorkshopComment, WorkshopListResponse, WorkshopMapDetail, WorkshopMapSummary } from '../../resources/game/workshop'
 import { getDailySpotlight } from '../Engagement/Store'
 import { RoomError } from '../Multiplayer/Room'
+import { assertCleanUgcText, assertUserNotMuted, getBlockedUserIdsFor } from '../Security/Moderation'
 import { handleForUser, handlesForUsersBatch } from '../Social/Store'
 import { checkWorkshopCreatorMilestones } from './Collections'
 
@@ -268,10 +269,10 @@ export async function publishWorkshopMap(
     throw new RoomError(err instanceof Error ? err.message : 'Scenario JSON is not valid.', 422)
   }
 
-  const title = String(fields.title ?? doc.name ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 120)
+  const title = assertCleanUgcText(String(fields.title ?? doc.name ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 120), 'Map title')
   if (title.length < 2) throw new RoomError('Give your map a title of at least 2 characters.', 422)
 
-  const description = String(fields.description ?? '').replace(/\r/g, '').trim().slice(0, 600)
+  const description = assertCleanUgcText(String(fields.description ?? '').replace(/\r/g, '').trim().slice(0, 600), 'Map description')
   const tags = normalizeTags(fields.tags)
   const authorName = player.name.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 64) || 'Mapmaker'
   const goalCount = doc.mission?.objectives.filter(o => o.player === 1).length ?? 0
@@ -351,14 +352,16 @@ export async function recordWorkshopPlay(id: number): Promise<{ id: number, play
   return { id, plays: Number(updated[0].plays) || 0 }
 }
 
-export function listWorkshopComments(mapId: number, limit = 40): WorkshopComment[] {
+export function listWorkshopComments(mapId: number, limit = 40, viewerId?: number | null): WorkshopComment[] {
   ensureWorkshopTables()
   if (!Number.isInteger(mapId) || mapId < 1) throw new RoomError('Invalid workshop map ID.', 404)
   const cap = Math.max(1, Math.min(100, Math.round(limit)))
-  const rows = db.unsafe(
+  const blocked = getBlockedUserIdsFor(viewerId)
+  const rows = (db.unsafe(
     'SELECT "id", "map_id", "user_id", "author_name", "body", "created_at" FROM "workshop_comments" WHERE "map_id" = ? ORDER BY "id" DESC LIMIT ?',
     [mapId, cap],
-  ).execute() as unknown as { id: number, map_id: number, user_id: number, author_name: string, body: string, created_at: string }[]
+  ).execute() as unknown as { id: number, map_id: number, user_id: number, author_name: string, body: string, created_at: string }[])
+    .filter(r => !blocked.has(Number(r.user_id)))
   const handleMap = handlesForUsersBatch(
     rows.map(r => ({ userId: Number(r.user_id), fallbackName: String(r.author_name || 'Commander') })),
   )
@@ -378,10 +381,11 @@ export function listWorkshopComments(mapId: number, limit = 40): WorkshopComment
 
 export async function addWorkshopComment(mapId: number, player: { id: number, name: string }, rawBody: string): Promise<WorkshopComment> {
   ensureWorkshopTables()
+  assertUserNotMuted(player.id)
   if (!Number.isInteger(mapId) || mapId < 1) throw new RoomError('Invalid workshop map ID.', 404)
   const exists = await db.unsafe('SELECT "id" FROM "workshop_maps" WHERE "id" = ? LIMIT 1', [mapId]).execute() as unknown as { id: number }[]
   if (!exists[0]) throw new RoomError('Workshop map not found.', 404)
-  const body = rawBody.replace(/\r/g, '').trim().slice(0, 400)
+  const body = assertCleanUgcText(rawBody.replace(/\r/g, '').trim().slice(0, 400), 'Comment')
   if (body.length < 2) throw new RoomError('Comment must be at least 2 characters long.', 422)
   const authorName = player.name.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 64) || 'Commander'
   const now = new Date().toISOString()
@@ -398,4 +402,30 @@ export async function addWorkshopComment(mapId: number, player: { id: number, na
     body: String(row.body),
     createdAt: String(row.created_at),
   }
+}
+
+export async function deleteWorkshopMap(id: number, actorUserId: number, isModerator = false): Promise<{ ok: true, id: number }> {
+  ensureWorkshopTables()
+  if (!Number.isInteger(id) || id < 1) throw new RoomError('Invalid workshop map ID.', 404)
+  const rows = await db.unsafe('SELECT "id", "user_id" FROM "workshop_maps" WHERE "id" = ? LIMIT 1', [id]).execute() as unknown as { id: number, user_id: number }[]
+  if (!rows?.[0]) throw new RoomError('Workshop map not found.', 404)
+  if (!isModerator && Number(rows[0].user_id) !== actorUserId) {
+    throw new RoomError('Only the map author or a moderator can delete this map.', 403)
+  }
+  await db.unsafe('DELETE FROM "workshop_comments" WHERE "map_id" = ?', [id]).execute()
+  await db.unsafe('DELETE FROM "workshop_map_votes" WHERE "map_id" = ?', [id]).execute()
+  await db.unsafe('DELETE FROM "workshop_maps" WHERE "id" = ?', [id]).execute()
+  return { ok: true, id }
+}
+
+export async function deleteWorkshopComment(commentId: number, actorUserId: number, isModerator = false): Promise<{ ok: true, id: number }> {
+  ensureWorkshopTables()
+  if (!Number.isInteger(commentId) || commentId < 1) throw new RoomError('Invalid comment ID.', 404)
+  const rows = await db.unsafe('SELECT "id", "user_id" FROM "workshop_comments" WHERE "id" = ? LIMIT 1', [commentId]).execute() as unknown as { id: number, user_id: number }[]
+  if (!rows?.[0]) throw new RoomError('Comment not found.', 404)
+  if (!isModerator && Number(rows[0].user_id) !== actorUserId) {
+    throw new RoomError('Only the comment author or a moderator can delete this comment.', 403)
+  }
+  await db.unsafe('DELETE FROM "workshop_comments" WHERE "id" = ?', [commentId]).execute()
+  return { ok: true, id: commentId }
 }

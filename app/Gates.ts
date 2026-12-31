@@ -28,20 +28,37 @@ export default defineGates({
    * }
    */
   gates: {
-    /** Check if user can access admin area */
+    /** Check if user is a verified administrator or moderator (strictly RBAC, deny by default). */
     'access-admin': (user: GateUser | null) => {
-      return user?.email?.endsWith('@stacksjs.com') ?? false
+      if (!user) return false
+      const rec = user as GateUser & { role?: string, roles?: string[], email_verified_at?: string | null, emailVerifiedAt?: string | null }
+      const verified = Boolean(rec.email_verified_at || rec.emailVerifiedAt)
+      if (!verified) return false
+      const role = String(rec.role ?? '').toLowerCase()
+      const roles = Array.isArray(rec.roles) ? rec.roles.map(r => String(r).toLowerCase()) : []
+      return role === 'admin' || role === 'moderator' || roles.includes('admin') || roles.includes('moderator')
     },
 
-    /** Check if user can edit application settings */
+    /** Check if user can edit application-wide settings (verified admin only). */
     'edit-settings': (user: GateUser | null) => {
-      // Add your logic here
-      return user !== null
+      if (!user) return false
+      const rec = user as GateUser & { role?: string, roles?: string[], email_verified_at?: string | null, emailVerifiedAt?: string | null }
+      const verified = Boolean(rec.email_verified_at || rec.emailVerifiedAt)
+      if (!verified) return false
+      const role = String(rec.role ?? '').toLowerCase()
+      const roles = Array.isArray(rec.roles) ? rec.roles.map(r => String(r).toLowerCase()) : []
+      return role === 'admin' || roles.includes('admin')
     },
 
-    /** Check if user can view dashboard */
+    /** Check if user can view internal admin dashboard (verified admin/moderator only). */
     'view-dashboard': (user: GateUser | null) => {
-      return user !== null
+      if (!user) return false
+      const rec = user as GateUser & { role?: string, roles?: string[], email_verified_at?: string | null, emailVerifiedAt?: string | null }
+      const verified = Boolean(rec.email_verified_at || rec.emailVerifiedAt)
+      if (!verified) return false
+      const role = String(rec.role ?? '').toLowerCase()
+      const roles = Array.isArray(rec.roles) ? rec.roles.map(r => String(r).toLowerCase()) : []
+      return role === 'admin' || role === 'moderator' || roles.includes('admin') || roles.includes('moderator')
     },
 
     /**

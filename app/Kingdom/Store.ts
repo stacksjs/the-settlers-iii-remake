@@ -73,6 +73,7 @@ import {
 } from '../Engagement/Store'
 import { engagementTemplates } from '../Engagement/Templates'
 import { RoomError } from '../Multiplayer/Room'
+import { assertCleanUgcText } from '../Security/Moderation'
 import { getGuildMemberRole, postGuildSystemBanner } from '../Social/Store'
 
 const VALID_RACES = new Set<Race>(['roman', 'egyptian', 'asian', 'amazon'])
@@ -1009,8 +1010,11 @@ export async function foundKingdomFor(
   const slotIndex = Number.isFinite(rawSlot) ? Math.max(0, Math.min(5, Math.round(rawSlot))) : 0
   const civRaw = String(fields.civilization ?? 'roman').trim().toLowerCase() as Race
   const civilization: Race = VALID_RACES.has(civRaw) ? civRaw : 'roman'
-  const cleanName = String(fields.name ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 64)
-    || (slotIndex === 0 ? `${player.name}'s Capital` : `${civilization.toUpperCase()} Colony #${slotIndex}`)
+  const cleanName = assertCleanUgcText(
+    String(fields.name ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 64)
+      || (slotIndex === 0 ? `${player.name}'s Capital` : `${civilization.toUpperCase()} Colony #${slotIndex}`),
+    'Colony name',
+  )
 
   // O14: Resolve Neighbor Region Referral (?ref=<handle>) so invited friends land in the same World Region
   let preferredRegionId = sanitizeFiniteInt(fields.preferredRegionId ?? 0, 0, 100_000) || undefined
@@ -4184,7 +4188,7 @@ export async function updateGuildCitadelSettings(
   const updates: string[] = []
   const params: unknown[] = []
   if (fields.motd !== undefined) {
-    const cleanMotd = String(fields.motd ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200)
+    const cleanMotd = assertCleanUgcText(String(fields.motd ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200), 'Guild MOTD')
     updates.push('"motd" = ?')
     params.push(cleanMotd)
   }

@@ -26,3 +26,5 @@ route.post('/tournaments/:code/advance', 'Actions/Social/AdvanceTournamentAction
 route.post('/tournaments/:code/matches/:matchId/launch', 'Actions/Social/LaunchTournamentMatchAction').middleware('throttle:15,1')
 route.get('/h2h/:userId', 'Actions/Social/RivalHeadToHeadAction').middleware('throttle:60,1')
 route.post('/challenge-rematch', 'Actions/Social/CreateRivalChallengeAction').middleware('throttle:15,1')
+route.post('/report', 'Actions/Social/ReportContentAction').middleware('throttle:10,1')
+route.get('/export', 'Actions/Social/ExportMyGameDataAction').middleware('throttle:6,1')
