@@ -126,18 +126,24 @@ const EGYPTIAN_SPECS: readonly SequenceSpec[] = [
   { key: 'egyptian/geologist', file: 21, seq: 37, select: 'walk-72', playerColored: true },
   { key: 'egyptian/specialist:geologist', file: 21, seq: 37, select: 'walk-72', playerColored: true },
   { key: 'egyptian/specialist:geologist:work', file: 21, seq: 39, select: 'all', playerColored: true },
+  { key: 'egyptian/specialist:sawyer', file: 21, seq: 19, select: 'walk-72', playerColored: true },
+  { key: 'egyptian/specialist:sawyer:work', file: 21, seq: 20, select: 'all', playerColored: true },
+  { key: 'egyptian/specialist:smith', file: 21, seq: 40, select: 'walk-72', playerColored: true },
   { key: 'egyptian/specialist:smith:work', file: 21, seq: 47, select: 'all', playerColored: true },
   { key: 'egyptian/specialist:miller', file: 21, seq: 58, select: 'walk-72', playerColored: true },
-  { key: 'egyptian/specialist:butcher:work', file: 21, seq: 67, select: 'all', playerColored: true },
+  { key: 'egyptian/specialist:butcher', file: 21, seq: 67, select: 'walk-72', playerColored: true },
   { key: 'egyptian/specialist:melter', file: 21, seq: 83, select: 'walk-72', playerColored: true },
   { key: 'egyptian/specialist:farmer', file: 21, seq: 93, select: FARMER_WALK_72, playerColored: true },
   { key: 'egyptian/specialist:farmer:work', file: 21, seq: 102, select: 'all', playerColored: true },
   { key: 'egyptian/specialist:fisher', file: 21, seq: 103, select: 'walk-72', playerColored: true },
   { key: 'egyptian/specialist:fisher:work', file: 21, seq: 104, select: 'all', playerColored: true },
   { key: 'egyptian/specialist:baker', file: 21, seq: 134, select: 'walk-72', playerColored: true },
+  { key: 'egyptian/specialist:baker:work', file: 21, seq: 128, select: 'all', playerColored: true },
   { key: 'egyptian/specialist:pig-farmer', file: 21, seq: 142, select: 'walk-72', playerColored: true },
+  { key: 'egyptian/specialist:pig-farmer:work', file: 21, seq: 146, select: 'all', playerColored: true },
   { key: 'egyptian/specialist:waterworker', file: 21, seq: 159, select: 'walk-72', playerColored: true },
-  { key: 'egyptian/specialist:miner', file: 21, seq: 174, select: 'walk-72', playerColored: true },
+  { key: 'egyptian/specialist:waterworker:work', file: 21, seq: 156, select: 'all', playerColored: true },
+  { key: 'egyptian/specialist:miner', file: 21, seq: 55, select: 'walk-72', playerColored: true },
   { key: 'egyptian/specialist:miner:work', file: 21, seq: 190, select: Array.from({ length: 12 }, (_, i) => i * 2), playerColored: true },
   { key: 'egyptian/specialist:healer', file: 21, seq: 176, select: 'walk-72', playerColored: true },
   { key: 'egyptian/specialist:healer:work', file: 21, seq: 177, select: 'all', playerColored: true },
@@ -181,6 +187,7 @@ const EGYPTIAN_SPECS: readonly SequenceSpec[] = [
   { key: 'ship:egyptian/cargo:sail', file: 36, seq: 30, select: 'all', playerColored: true },
   { key: 'ship:egyptian/ferry:hull', file: 36, seq: 12, select: 'all', playerColored: false },
   { key: 'ship:egyptian/cargo:hull', file: 36, seq: 8, select: 'all', playerColored: false },
+  { key: 'ship:egyptian/cargo:structures', file: 36, seq: 10, select: 'all', playerColored: false },
   { key: 'ship:egyptian/ferry:ramp', file: 36, seq: 14, select: 'all', playerColored: false },
 ]
 
@@ -234,17 +241,25 @@ const ASIAN_SPECS: readonly SequenceSpec[] = [
   { key: 'asian/geologist', file: 31, seq: 37, select: 'walk-72', playerColored: true },
   { key: 'asian/specialist:geologist', file: 31, seq: 37, select: 'walk-72', playerColored: true },
   { key: 'asian/specialist:geologist:work', file: 31, seq: 39, select: 'all', playerColored: true },
-  { key: 'asian/specialist:smith:work', file: 31, seq: 44, select: 'all', playerColored: true },
+  { key: 'asian/specialist:sawyer', file: 31, seq: 19, select: 'walk-72', playerColored: true },
+  { key: 'asian/specialist:sawyer:work', file: 31, seq: 20, select: 'all', playerColored: true },
+  { key: 'asian/specialist:smith', file: 31, seq: 40, select: 'walk-72', playerColored: true },
+  { key: 'asian/specialist:smith:work', file: 31, seq: 45, select: 'all', playerColored: true },
   { key: 'asian/specialist:miller', file: 31, seq: 58, select: 'walk-72', playerColored: true },
-  { key: 'asian/specialist:butcher:work', file: 31, seq: 67, select: 'all', playerColored: true },
+  { key: 'asian/specialist:butcher', file: 31, seq: 67, select: 'walk-72', playerColored: true },
   { key: 'asian/specialist:melter', file: 31, seq: 84, select: 'walk-72', playerColored: true },
   { key: 'asian/specialist:farmer', file: 31, seq: 87, select: 'walk-72', playerColored: true },
+  { key: 'asian/specialist:farmer:work', file: 31, seq: 99, select: 'all', playerColored: true },
   { key: 'asian/specialist:fisher', file: 31, seq: 100, select: 'walk-72', playerColored: true },
   { key: 'asian/specialist:fisher:work', file: 31, seq: 101, select: 'all', playerColored: true },
   { key: 'asian/specialist:baker', file: 31, seq: 134, select: 'walk-72', playerColored: true },
+  { key: 'asian/specialist:baker:work', file: 31, seq: 128, select: 'all', playerColored: true },
   { key: 'asian/specialist:pig-farmer', file: 31, seq: 142, select: 'walk-72', playerColored: true },
+  { key: 'asian/specialist:pig-farmer:work', file: 31, seq: 146, select: 'all', playerColored: true },
   { key: 'asian/specialist:waterworker', file: 31, seq: 159, select: 'walk-72', playerColored: true },
-  { key: 'asian/specialist:miner', file: 31, seq: 161, select: 'walk-72', playerColored: true },
+  { key: 'asian/specialist:waterworker:work', file: 31, seq: 156, select: 'all', playerColored: true },
+  { key: 'asian/specialist:miner', file: 31, seq: 55, select: 'walk-72', playerColored: true },
+  { key: 'asian/specialist:miner:work', file: 31, seq: 208, select: Array.from({ length: 12 }, (_, i) => i * 2), playerColored: true },
   { key: 'asian/specialist:healer', file: 31, seq: 194, select: 'walk-72', playerColored: true },
   { key: 'asian/specialist:healer:work', file: 31, seq: 195, select: 'all', playerColored: true },
   { key: 'asian/priest', file: 31, seq: 201, select: 'walk-72', playerColored: true },
@@ -287,6 +302,7 @@ const ASIAN_SPECS: readonly SequenceSpec[] = [
   { key: 'ship:asian/cargo:sail', file: 36, seq: 33, select: 'all', playerColored: true },
   { key: 'ship:asian/ferry:hull', file: 36, seq: 16, select: 'all', playerColored: false },
   { key: 'ship:asian/cargo:hull', file: 36, seq: 20, select: 'all', playerColored: false },
+  { key: 'ship:asian/cargo:structures', file: 36, seq: 22, select: 'all', playerColored: false },
   { key: 'ship:asian/ferry:ramp', file: 36, seq: 18, select: 'all', playerColored: false },
 ]
 
@@ -458,7 +474,7 @@ async function buildFaction(civ: 'egyptian' | 'asian', specs: readonly SequenceS
   const tmpPng = resolve(atlasOutDir, `.${baseName}.tmp.png`)
   const outWebp = resolve(atlasOutDir, `${baseName}.webp`)
   await Bun.write(tmpPng, png.sync.write({ width, height, data: pixels }))
-  const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '6', tmpPng, '-o', outWebp], { stdout: 'inherit', stderr: 'inherit' })
+  const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '9', tmpPng, '-o', outWebp], { stdout: 'inherit', stderr: 'inherit' })
   await rm(tmpPng, { force: true })
   if (enc.exitCode !== 0) throw new Error(`cwebp lossless encoding failed for ${baseName}.webp`)
 

@@ -132,7 +132,8 @@ const SPECS: readonly SequenceSpec[] = [
   { key: 'ship:amazon/ferry:sail', file: 46, gold: 9, select: 'all', playerColored: true },
   { key: 'ship:amazon/cargo:sail', file: 46, gold: 8, select: 'all', playerColored: true },
   { key: 'ship:amazon/ferry:hull', file: 46, gold: 4, select: 'all', playerColored: false },
-  { key: 'ship:amazon/cargo:hull', file: 46, gold: 2, select: 'all', playerColored: false },
+  { key: 'ship:amazon/cargo:hull', file: 46, gold: 0, select: 'all', playerColored: false },
+  { key: 'ship:amazon/cargo:structures', file: 46, gold: 2, select: 'all', playerColored: false },
   { key: 'ship:amazon/ferry:ramp', file: 46, gold: 6, select: 'all', playerColored: false },
   // Authentic 1998 6-direction Amazon War Gong chassis (DAT 42:0) & 6-direction strike animations (DAT 42:1..6)
   { key: 'siege:war-gong', file: 42, gold: 0, select: [0, 12, 24, 36, 48, 60], playerColored: false },
@@ -270,7 +271,7 @@ await mkdir(outDir, { recursive: true })
 const tmpPng = resolve(outDir, '.amazon-extras.tmp.png')
 const outWebp = resolve(outDir, 'amazon-extras.webp')
 await Bun.write(tmpPng, png.sync.write({ width, height, data: pixels }))
-const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '6', tmpPng, '-o', outWebp], { stdout: 'inherit', stderr: 'inherit' })
+const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '9', tmpPng, '-o', outWebp], { stdout: 'inherit', stderr: 'inherit' })
 await rm(tmpPng, { force: true })
 if (enc.exitCode !== 0) throw new Error('cwebp lossless encoding failed for amazon-extras.webp')
 

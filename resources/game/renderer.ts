@@ -223,7 +223,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const FORGE_BUILDINGS = new Set(['iron-smelter', 'gold-smelter', 'weaponsmith', 'toolsmith', 'bakery', 'charcoal-maker'])
   const CHIMNEY_BUILDINGS = new Set([
     'iron-smelter', 'gold-smelter', 'bakery', 'charcoal-maker', 'toolsmith', 'weaponsmith',
-    'gunpowder-maker', 'alchemist', 'brewery', 'distillery', 'mead-brewery',
   ])
   const trackedSites = new Set<number>()
   const trackedLevelingSites = new Set<number>()
@@ -3461,8 +3460,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       case 'siege': {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
-        const shHit = frameWithSource(`shadow:${item.sprite}`, item.frame)
-        if (shHit?.frame.width) drawFrame(shHit.frame, item.view, 1, 1, shHit.image)
+        const shHit = frameWithSource(`shadow:${item.sprite}`, item.frame) ?? frameWithSource(`shadow:${item.sprite}:sail`, item.frame)
+        if (shHit?.frame.width) {
+          drawFrame(shHit.frame, item.view, 1, 1, shHit.image)
+        }
+        else {
+          ctx!.fillStyle = 'rgba(8, 16, 26, 0.28)'
+          ctx!.beginPath(); ctx!.ellipse(px + 2 * z, py + 3.5 * z, 15 * z, 6.2 * z, 0, 0, Math.PI * 2); ctx!.fill()
+        }
         let hit = null
         if (!frameReduceMotion && item.progress !== undefined && item.progress > 0 && item.progress < 0.85) {
           const fireKey = `${item.sprite}:fire-${item.frame % 6}`
@@ -3555,8 +3560,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
           ctx!.globalAlpha = 1
         }
-        const shHit = frameWithSource(`shadow:${item.sprite}`, item.frame)
-        if (shHit?.frame.width) drawFrame(shHit.frame, item.view, 1, 1, shHit.image)
+        const shHit = frameWithSource(`shadow:${item.sprite}`, item.frame) ?? frameWithSource(`shadow:${item.sprite}:sail`, item.frame)
+        if (shHit?.frame.width) {
+          drawFrame(shHit.frame, item.view, 1, 1, shHit.image)
+        }
+        else {
+          ctx!.fillStyle = 'rgba(8, 16, 26, 0.28)'
+          ctx!.beginPath(); ctx!.ellipse(px + 2 * z, py + 3.5 * z, 15 * z, 6.2 * z, 0, 0, Math.PI * 2); ctx!.fill()
+        }
         const hit = frameWithSource(item.sprite, item.frame)
         if (hit) {
           drawFrame(hit.frame, item.view, 1, 1, hit.image)
@@ -3601,17 +3612,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             }
           }
           drawDeckLayer(false)
-          // Draw authentic 1998 wooden boarding gangplank (DAT 46:6) when a ferry is docked/loading
+          // Draw authentic 1998 wooden boarding gangplank (DAT 46:6 / 36:14 / 36:18) when a ferry is docked/loading
           if (item.sprite.includes('ferry') && item.action !== 'sailing') {
             const rampHit = frameWithSource(`${item.sprite}:ramp`, item.frame)
             if (rampHit?.frame.width) drawFrame(rampHit.frame, item.view, 1, 1, rampHit.image)
           }
-          // Draw authentic 1998 cargo vessel deck superstructure (DAT 46:2) behind front cargo/sail
-          if (item.sprite.includes('cargo')) {
-            const structHit = frameWithSource(`${item.sprite}:structures`, item.frame)
-            if (structHit?.frame.width) drawFrame(structHit.frame, item.view, 1, 1, structHit.image)
-          }
-          // Overlay authentic 1998 player-colored billowing sail & mast (DAT 46:8..9) onto Amazon ships
+          // Overlay authentic 1998 player-colored billowing sail & mast onto vessels
           const sailHit = frameWithSource(`${item.sprite}:sail`, item.frame)
           if (sailHit?.frame.width) {
             const sf = sailHit.frame
@@ -3626,6 +3632,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             drawFrame(sf, item.view, 1, 1, sailHit.image)
           }
           drawDeckLayer(true)
+          // Match MapObjectDrawer.java:422: draw cargo PLANK gunwale/superstructure over front deck cargo
+          if (item.sprite.includes('cargo')) {
+            const structHit = frameWithSource(`${item.sprite}:structures`, item.frame)
+            if (structHit?.frame.width) drawFrame(structHit.frame, item.view, 1, 1, structHit.image)
+          }
         }
         else {
           // Authentic isometric timber hull, animated oars, and faction-styled billowing sails
@@ -3912,15 +3923,18 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         return
       }
       case 'crop': {
-        if (item.frame === 0 && z >= 0.65) {
-          // Freshly planted / post-harvest stubble bed before green shoots rise (CORN_DEAD/WINE_DEAD/RICE_DEAD cue).
+        if (item.frame === 0 && item.sprite === 'crop') {
+          // Authentic 1998 CORN_DEAD_STEP (DAT 01:23 frame 8) stubble bed beneath newly sown shoots.
+          sprite('crop', item.view, 8)
+        }
+        else if (item.frame === 0 && item.sprite === 'vfx:rice' && z >= 0.65) {
           const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
-          ctx!.fillStyle = item.sprite === 'vfx:rice' ? 'rgba(92, 110, 62, 0.36)' : 'rgba(154, 126, 74, 0.38)'
+          ctx!.fillStyle = 'rgba(92, 110, 62, 0.36)'
           ctx!.beginPath(); ctx!.ellipse(px, py + 0.5 * z, 7.2 * z, 3.4 * z, 0, 0, Math.PI * 2); ctx!.fill()
         }
         sprite(item.sprite, item.view, item.frame)
         // Subtle sunlit breeze wave across ripe grain fields, vineyards & rice paddies
-        if (!frameReduceMotion && z >= 0.72 && ((item.sprite === 'crop' && item.frame === 7) || (item.sprite === 'vine' && item.frame === 3) || (item.sprite === 'vfx:rice' && item.frame === 4))) {
+        if (!frameReduceMotion && z >= 0.72 && ((item.sprite === 'crop' && item.frame === 7) || (item.sprite === 'vine' && item.frame === 3) || (item.sprite === 'vfx:rice' && item.frame === 5))) {
           const wave = Math.sin(frameTime * 0.003 + item.view.x * 0.04 + item.view.y * 0.03)
           if (wave > 0.35) {
             const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
@@ -3978,8 +3992,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const anchor = smokeAnchorFor(spriteKey, slug)
     const sxView = anchor ? viewX + anchor[0] : viewX + 2
     const syView = anchor ? viewY + anchor[1] : viewY - 28
-    const smokeKey = anchor?.[2] ? 'vfx:fire' : 'vfx:smoke'
-    const smokeHit = frameWithSource(smokeKey, Math.floor((time * 0.008 + seed * 3) % 32)) ?? frameWithSource('vfx:smoke', Math.floor((time * 0.008 + seed * 3) % 32))
+    const smokeKey = anchor?.[2]
+      ? 'vfx:fire'
+      : (slug === 'iron-smelter' || slug === 'gold-smelter' || slug === 'weaponsmith' || slug === 'toolsmith')
+        ? 'vfx:smoke-forge'
+        : (slug === 'bakery' || slug === 'charcoal-maker')
+          ? 'vfx:smoke-hearth'
+          : 'vfx:smoke'
+    const smokeMod = smokeKey === 'vfx:fire' ? 32 : 12
+    const smokeHit = frameWithSource(smokeKey, Math.floor((time * 0.008 + seed * 3) % smokeMod)) ?? frameWithSource('vfx:smoke', Math.floor((time * 0.008 + seed * 3) % 12))
     if (smokeHit?.frame.width) {
       const sf = smokeHit.frame
       ctx!.globalAlpha = anchor?.[2] ? 0.85 : 0.72

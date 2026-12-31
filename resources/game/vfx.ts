@@ -212,7 +212,6 @@ export function createVfxPool(capacity = 320, popupCapacity = 24) {
   }
 
   function spawnGhost(vx: number, vy: number, color = '#f8fafc', owner = 0, variant?: string, dir = 0): void {
-    spawn({ kind: 'death', vx, vy, dx: 0, dy: 0, gravity: 0, life: 0.48, size: 6, color, owner, variant, dir })
     spawn({ kind: 'ghost', vx, vy: vy - 6, dx: (Math.random() - 0.5) * 4, dy: -22, gravity: -2, life: 1.8, size: 5.5, color, owner, variant, dir })
   }
 

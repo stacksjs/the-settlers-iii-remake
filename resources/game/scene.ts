@@ -523,7 +523,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         staticItems.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vine', frame: 3 })
       }
       else if (rule.id === 'ripe-rice') {
-        staticItems.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vfx:rice', frame: 4 })
+        staticItems.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vfx:rice', frame: 5 })
       }
       else {
         const age = useMem ? memAge![t]! : Math.max(0, tick - mapObjSince[t]!)
@@ -798,7 +798,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         else if (deckCargo.length < 3) deckCargo.push({ good: g, count: 1 })
       }
     }
-    const shipItem: SceneItem = { kind: 'ship', sprite: shipArt(civilization(sh.owner), sh.kind), frame: spriteDirection(sh.dir), view, depth: sh.y, tile: t, entity: sh.id, owner: sh.owner, health: Math.max(0, Math.min(1, sh.health / shipMaxHealth)), variant: sh.kind }
+    const shipItem: SceneItem = { kind: 'ship', sprite: shipArt(civilization(sh.owner), sh.kind), frame: spriteDirection(sh.dir), view, depth: sh.y, tile: t, entity: sh.id, owner: sh.owner, action: sh.next >= 0 ? 'sailing' : 'idle', health: Math.max(0, Math.min(1, sh.health / shipMaxHealth)), variant: sh.kind }
     if (sh.owner === options.player) { shipItem.passengers = sh.passengers.length; shipItem.cargoCount = cargoCount }
     if (deckUnits?.length) shipItem.deckUnits = deckUnits
     if (deckCargo?.length) shipItem.deckCargo = deckCargo
