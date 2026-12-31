@@ -72,6 +72,8 @@ export interface ColonySnapshot {
   powerScore: number
   hasteMinutesBank: number
   pendingCrates: SupplyCrateItem[]
+  queuedAction?: { kind: 'upgrade' | 'research', buildingId?: number, techId?: string } | null
+  lastPveSiegeDate?: string | null
   buildings: KingdomBuildingView[]
 }
 
@@ -90,9 +92,18 @@ export interface WorldMarchItem {
   units: GarrisonComposition
   cargo: Partial<KingdomStock>
   rallyId: string | null
+  rallyClosesAt?: string | null
+  stance?: 'balanced' | 'phalanx' | 'volley-screen' | 'siege-breach'
   departsAt: string
   arrivesAt: string
   status: string
+}
+
+export interface GuildDiplomacyEntry {
+  guildTag: string
+  stance: 'allied' | 'neutral' | 'rival'
+  pendingFrom: string | null
+  acceptedAt: string | null
 }
 
 export interface GuildCitadelView {
@@ -105,15 +116,24 @@ export interface GuildCitadelView {
   festivalEndsAt: string | null
   weeklyCampaignPoints: number
   contributors: Record<string, number>
+  motd?: string
+  diplomacy?: GuildDiplomacyEntry[]
 }
 
 export interface KingdomStateResponse {
   empireFounded: boolean
   activeEra: { id: string, name: string, subtitle: string, plate: string }
   onboarding: { completedStepIds: string[], nextStep: FoundingDeedStep | null, allDone: boolean }
+  empireHasteMinutes?: number
+  pantheonAuras?: Array<{ civ: Race, label: string, bonus: string }>
   colonies: ColonySnapshot[]
   research: { active: { techId: string, level: number, startedAt: string, completesAt: string } | null, levels: Record<string, number> }
-  marches: { outgoing: WorldMarchItem[], incoming: WorldMarchItem[], stationedAllies: WorldMarchItem[] }
+  marches: {
+    outgoing: WorldMarchItem[]
+    incoming: WorldMarchItem[]
+    stationedAllies: WorldMarchItem[]
+    guildRallies?: WorldMarchItem[]
+  }
   unreadReportsCount: number
   guildCitadel: GuildCitadelView | null
 }
@@ -154,8 +174,10 @@ export interface WorldViewportResponse {
     yieldGood: string
     yieldPerHour: number
     shielded: boolean
+    respawnsAt?: string | null
   }>
   activeMarches: WorldMarchItem[]
+  guildRallies?: WorldMarchItem[]
 }
 
 export interface RaidReportItem {
@@ -196,7 +218,7 @@ export interface RaidReportItem {
 }
 
 export const fetchKingdomState = () => engagementApi<KingdomStateResponse>('GET', '/api/kingdom/state')
-export const foundKingdom = (payload: { name: string, civilization: Race, slotIndex?: number }) =>
+export const foundKingdom = (payload: { name: string, civilization: Race, slotIndex?: number, referrerHandle?: string, preferredRegionId?: number }) =>
   engagementApi<KingdomStateResponse>('POST', '/api/kingdom/found', payload)
 export const harvestKingdom = (kingdomId: number) =>
   engagementApi<{ producedDelta: Partial<KingdomStock>, state: KingdomStateResponse }>('POST', '/api/kingdom/harvest', { kingdomId })
@@ -234,6 +256,26 @@ export const searchWorldEmpires = (q: string, limit = 15) =>
   }>('GET', `/api/kingdom/world/search?q=${encodeURIComponent(q)}&limit=${limit}`)
 export const startKingdomResearch = (kingdomId: number, techId: string) =>
   engagementApi<KingdomStateResponse>('POST', '/api/kingdom/research/start', { kingdomId, techId })
+export const hasteKingdomResearch = (minutes = 15) =>
+  engagementApi<KingdomStateResponse>('POST', '/api/kingdom/research/haste', { minutes })
+export const queueNextKingdomAction = (kingdomId: number, action: { kind: 'upgrade' | 'research' | 'clear', buildingId?: number, techId?: string }) =>
+  engagementApi<KingdomStateResponse>('POST', '/api/kingdom/queue', { kingdomId, ...action })
+export const ascendKingdomEmpire = (kingdomId: number) =>
+  engagementApi<KingdomStateResponse>('POST', '/api/kingdom/ascend', { kingdomId })
+export const launchKingdomPvESiege = (kingdomId: number) =>
+  engagementApi<{ reportId: number, winner: 'attacker' | 'defender', summary: string, state: KingdomStateResponse }>('POST', '/api/kingdom/pve-siege', { kingdomId })
+export interface GuildChatResponse {
+  guildTag: string
+  role: 'founder' | 'officer' | 'member'
+  roster: Array<{ userId: number, handle: string, displayName: string, role: 'founder' | 'officer' | 'member', joinedAt: string }>
+  messages: Array<{ id: number, guildTag: string, userId: number, authorName: string, kind: 'chat' | 'banner', body: string, createdAt: string }>
+}
+export const fetchGuildChat = (limit = 50) =>
+  engagementApi<GuildChatResponse>('GET', `/api/social/guild/chat?limit=${limit}`)
+export const sendGuildChat = (body: string) =>
+  engagementApi<{ id: number, guildTag: string, userId: number, authorName: string, kind: 'chat' | 'banner', body: string, createdAt: string }>('POST', '/api/social/guild/chat', { body })
+export const setGuildMemberRoleApi = (targetUserId: number, role: 'officer' | 'member') =>
+  engagementApi<{ ok: boolean, guildTag: string, role: 'founder' | 'officer' | 'member' }>('POST', '/api/social/guild/role', { targetUserId, role })
 export const trainKingdomUnits = (kingdomId: number, units: Partial<GarrisonComposition>) =>
   engagementApi<KingdomStateResponse>('POST', '/api/kingdom/train', { kingdomId, units })
 export const healKingdomWounded = (kingdomId: number) =>
@@ -320,17 +362,46 @@ export function consumeStagedLiveSiege(): { sessionToken?: string, kingdomId?: n
   }
 }
 
-/** Subtle synthesized wooden/brass UI cues & mobile haptics isolated outside .stx templates. */
-export function playEmpireCue(kind: 'build' | 'horn' | 'crate' | 'alert' = 'build'): void {
+const EMPIRE_MUTE_KEY = 'settlers-empire-audio-muted-v1'
+let sharedEmpireAudioCtx: AudioContext | null = null
+
+export function isEmpireAudioMuted(): boolean {
   try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(EMPIRE_MUTE_KEY) === '1'
+  }
+  catch {
+    return false
+  }
+}
+
+export function setEmpireAudioMuted(muted: boolean): boolean {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(EMPIRE_MUTE_KEY, muted ? '1' : '0')
+  }
+  catch { /* ignore */ }
+  return muted
+}
+
+/** Singleton synthesized wooden/brass UI cues & mobile haptics with mute toggle and gesture guard. */
+export function playEmpireCue(kind: 'build' | 'horn' | 'crate' | 'alert' = 'build', opts?: { fromUserGesture?: boolean }): void {
+  if (isEmpireAudioMuted()) return
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' && opts?.fromUserGesture !== false) {
       navigator.vibrate(kind === 'horn' ? [30, 40, 60] : kind === 'alert' ? [25, 25] : 18)
     }
     const Ctx = typeof window !== 'undefined'
       ? (window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
       : undefined
     if (!Ctx) return
-    const ctx = new Ctx()
+    if (!sharedEmpireAudioCtx || sharedEmpireAudioCtx.state === 'closed') {
+      if (opts?.fromUserGesture === false) return
+      sharedEmpireAudioCtx = new Ctx()
+    }
+    const ctx = sharedEmpireAudioCtx
+    if (ctx.state === 'suspended') {
+      if (opts?.fromUserGesture === false) return
+      void ctx.resume().catch(() => {})
+    }
     const osc = ctx.createOscillator()
     const gain = ctx.createGain()
     osc.type = kind === 'horn' ? 'sawtooth' : 'triangle'
@@ -350,7 +421,6 @@ export function playEmpireCue(kind: 'build' | 'horn' | 'crate' | 'alert' = 'buil
     gain.connect(ctx.destination)
     osc.start(now)
     osc.stop(now + 0.23)
-    setTimeout(() => { void ctx.close().catch(() => {}) }, 300)
   }
   catch { /* ignore autoplay/audio restrictions */ }
 }

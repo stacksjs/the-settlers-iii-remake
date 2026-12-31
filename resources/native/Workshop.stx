@@ -31,7 +31,8 @@ function playPreset(preset: NativeWorkshopPreset): void {
   triggerNativeHaptic('medium')
   settlement.setCivilization(preset.civilization)
   settlement.setSeed(preset.seed)
-  status.set(`Loaded "${preset.title}" (${preset.civilization} · Seed #${preset.seed}). Switch to Play tab!`)
+  status.set(`Loaded "${preset.title}" (${preset.civilization} · Seed #${preset.seed})!`)
+  navigate('/')
 }
 
 onDestroy(() => {

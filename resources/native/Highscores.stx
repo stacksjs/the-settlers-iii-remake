@@ -21,9 +21,9 @@ const unsubscribe = settlement.subscribe((next) => {
 
 function playDailyNative(): void {
   triggerNativeHaptic('medium')
-  settlement.setCivilization(today.civilization)
-  settlement.setSeed(today.seed)
+  settlement.loadDailyTrial()
   notice.set(`Launched ${today.title} (${today.civilization} · Seed #${today.seed})!`)
+  navigate('/')
 }
 
 async function shareProgress(): Promise<void> {

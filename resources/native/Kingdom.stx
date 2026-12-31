@@ -248,9 +248,15 @@ onMount(() => {
 
 <ScrollView testID="native-kingdom-screen" class="flex-1 bg-stone-950">
   <View class="gap-3 p-4">
-    <View class="pb-2 border-amber-500/40 border-b">
-      <Text testID="native-kingdom-title" class="font-bold text-amber-200 text-lg">{{ empireName() }}</Text>
-      <Text class="text-amber-100/80 text-xs">{{ era.name }} · {{ wonder().name }} ({{ civilization() }})</Text>
+    <View class="flex-row items-center justify-between gap-2 pb-2 border-amber-500/40 border-b">
+      <View class="flex-1">
+        <Text testID="native-kingdom-title" class="font-bold text-amber-200 text-lg">{{ empireName() }}</Text>
+        <Text class="text-amber-100/80 text-xs">{{ era.name }} · {{ wonder().name }} ({{ civilization() }})</Text>
+      </View>
+      <View class="flex-row gap-1.5">
+        <button type="button" testID="btn-native-kingdom-daily" class="px-2.5 py-1.5 bg-stone-800 border border-amber-500/40 rounded-md" @click="navigate('/daily')">Daily</button>
+        <button type="button" testID="btn-native-kingdom-play" class="px-2.5 py-1.5 bg-amber-600 rounded-md" @click="navigate('/')">Play</button>
+      </View>
     </View>
 
     <View class="gap-1.5 p-3 bg-stone-900 border border-amber-500/45 rounded-lg">

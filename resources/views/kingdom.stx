@@ -7,11 +7,13 @@ defineClientPayload({ signedIn })
 import {
   activateKingdomBlessing,
   activateKingdomPeaceShield,
+  ascendKingdomEmpire,
   buildKingdomStructure,
   demolishKingdomBuilding,
   dispatchKingdomMarch,
   donateGuildCitadel,
   fetchEmpireLeaderboard,
+  fetchGuildChat,
   fetchGuildLeaderboard,
   fetchKingdomState,
   fetchRaidReports,
@@ -20,23 +22,31 @@ import {
   formatEtaCountdown,
   foundKingdom,
   harvestKingdom,
+  hasteKingdomResearch,
   hasteKingdomStructure,
   healKingdomWounded,
+  isEmpireAudioMuted,
   joinGuildRally,
+  launchKingdomPvESiege,
   markRaidReportAsRead,
   openKingdomCrate,
   playEmpireCue,
   promoteKingdomVeterans,
+  queueNextKingdomAction,
   recallKingdomMarch,
   relocateKingdomBuilding,
   requestLiveSiege,
   searchWorldEmpires,
+  sendGuildChat,
+  setEmpireAudioMuted,
   setGuildDiplomacy,
+  setGuildMemberRoleApi,
   setKingdomPeacefulMode,
   stageLiveSiegeForPlay,
   startKingdomResearch,
   trainKingdomUnits,
   upgradeKingdomStructure,
+  type GuildChatResponse,
   type GuildLeaderboardEntry,
   type KingdomBuildingView,
   type KingdomStateResponse,
@@ -46,7 +56,7 @@ import {
 import { EMPIRE_STORY_ACTS, INFINITE_WAGER_PROLOGUE } from '../game/empire-story'
 import { connectRoyalHeraldStream, listenHeraldNavigate } from '../game/engagement-client'
 import type { Race } from '../game/engine/faction-names'
-import { TEMPLE_BLESSINGS, type TempleBlessingId } from '../game/kingdom-combat'
+import { TEMPLE_BLESSINGS, type RaidStance, type TempleBlessingId } from '../game/kingdom-combat'
 import {
   buildingAdjacencyMultiplier,
   buildingUpgradePlan,
@@ -88,7 +98,14 @@ const activeColonyIdx = state(0)
 const selectedBuildType = state<KingdomBuildingType>('woodcutter')
 const selectedPlot = state<{ x: number, y: number } | null>(null)
 const hoveredPlot = state<{ x: number, y: number } | null>(null)
+const gridContainerRef = useRef<HTMLDivElement>('gridContainerRef')
 const relocatingBuildingId = state<number>(0)
+const audioMuted = state<boolean>(isEmpireAudioMuted())
+const raidStance = state<RaidStance>('balanced')
+const guildChat = state<GuildChatResponse | null>(null)
+const guildChatDraft = state('')
+const referrerHandle = state(String(route.query?.ref ?? '').trim().replace(/^@/, ''))
+let replayTimers: ReturnType<typeof setTimeout>[] = []
 const showAllGoods = state(false)
 const showStoryChronicle = state(false)
 const gridZoom = state<'fit' | '75' | '100' | '125'>('100')
@@ -222,11 +239,54 @@ const activeBlessingLabel = derived(() => {
 })
 
 const activeGuildRallies = derived(() => {
-  const st = empire()
-  const c = colony()
-  if (!st || !c) return []
-  return (world()?.activeMarches ?? []).filter(m => m.kind === 'rally_attack' && m.status === 'rallying')
+  const fromState = empire()?.marches.guildRallies ?? []
+  const fromWorld = (world()?.guildRallies ?? world()?.activeMarches ?? []).filter(m => m.kind === 'rally_attack' && m.status === 'rallying')
+  const byId = new Map<number, (typeof fromState)[number]>()
+  for (const m of [...fromState, ...fromWorld]) byId.set(m.id, m)
+  return [...byId.values()]
 })
+
+function toggleEmpireAudio(): void {
+  const next = setEmpireAudioMuted(!audioMuted())
+  audioMuted.set(next)
+  toast.success(next ? 'Empire sound cues muted.' : 'Empire sound cues enabled.')
+}
+
+function techDisplayName(techId: string): string {
+  return IMPERIAL_TECH_TREE.find(t => t.id === techId)?.name ?? techId
+}
+
+function researchProgressPct(): number {
+  const act = empire()?.research.active
+  if (!act || !act.completesAt) return 0
+  const end = Date.parse(act.completesAt)
+  const start = act.startedAt ? Date.parse(act.startedAt) : end - 60_000
+  const total = Math.max(1000, end - start)
+  return Math.max(4, Math.min(100, Math.round(((nowMs() - start) / total) * 100)))
+}
+
+function canDemolishBuilding(b: KingdomBuildingView): boolean {
+  if (b.status !== 'active') return false
+  if (b.buildingType === 'castle' || b.buildingType === 'great-wonder') return false
+  if (b.buildingType === 'storage-area' && countBuildingsOfType('storage-area') <= 1) return false
+  return true
+}
+
+function marchOriginX(sourceKingdomId: number): number {
+  const src = world()?.kingdoms.find(k => k.id === sourceKingdomId)
+  if (src) return mapCoordX(src.worldX)
+  const own = empire()?.colonies.find(c => c.id === sourceKingdomId)
+  if (own) return mapCoordX(own.worldX)
+  return mapCoordX(colony()?.worldX ?? 0)
+}
+
+function marchOriginY(sourceKingdomId: number): number {
+  const src = world()?.kingdoms.find(k => k.id === sourceKingdomId)
+  if (src) return mapCoordY(src.worldY)
+  const own = empire()?.colonies.find(c => c.id === sourceKingdomId)
+  if (own) return mapCoordY(own.worldY)
+  return mapCoordY(colony()?.worldY ?? 0)
+}
 
 function fmtNum(n: number): string { return Math.floor(Number(n || 0)).toLocaleString('en-US') }
 
@@ -333,6 +393,10 @@ function handleGridKeydown(e: Event, x: number, y: number): void {
   else return
   ke.preventDefault()
   selectedPlot.set({ x: nx, y: ny })
+  void nextTick(() => {
+    const targetBtn = gridContainerRef.current?.querySelector<HTMLButtonElement>(`[data-plot="${nx}-${ny}"]`)
+    targetBtn?.focus()
+  })
 }
 
 const estRaidPower = derived(() => {
@@ -472,11 +536,11 @@ async function refreshAll(silent = false): Promise<void> {
       empireRankings.set(lb.empires)
       guildRankings.set(glb.guilds)
       clampRaidPresetToGarrison()
-      // Alert audio siren once per newly detected incoming raid march (I9)
+      // Alert audio siren once per newly detected incoming raid march (I9 + N1 gesture guard)
       for (const inc of st.marches.incoming) {
         if (!seenIncomingIds.has(inc.id)) {
           seenIncomingIds.add(inc.id)
-          playEmpireCue('alert')
+          playEmpireCue('alert', { fromUserGesture: false })
         }
       }
     }
@@ -521,6 +585,7 @@ async function handleFound(slotIndex = 0): Promise<void> {
       name: isColony ? colonyName() : foundName(),
       civilization: isColony ? colonyCiv() : foundCiv(),
       slotIndex,
+      ...(!isColony && referrerHandle() ? { referrerHandle: referrerHandle() } : {}),
     })
     empire.set(st)
     if (isColony) activeColonyIdx.set(Math.max(0, st.colonies.length - 1))
@@ -570,7 +635,9 @@ async function handleConfirmConstruct(x: number, y: number): Promise<void> {
 async function handleDemolishSelected(): Promise<void> {
   const c = colony()
   const b = selectedBuilding()
-  if (!c || !b) return
+  if (!c || !b || !canDemolishBuilding(b)) return
+  const ok = await stxConfirm(`Demolish ${b.spec.name} (Lv. ${b.level})? You will reclaim 50% of its Lv.1 construction materials.`)
+  if (!ok) return
   await runAction(`demolish:${b.id}`, async () => {
     empire.set(await demolishKingdomBuilding(c.id, b.id))
     selectedPlot.set(null)
@@ -612,13 +679,20 @@ function isBookmarked(id: number): boolean {
   return rivalBookmarks().some(b => b.id === id)
 }
 
+function clearReplayTimers(): void {
+  for (const t of replayTimers) clearTimeout(t)
+  replayTimers = []
+}
+
 function replayBattleRounds(repId: number, totalRounds: number): void {
+  clearReplayTimers()
   replayingReportId.set(repId)
   replayingRoundStep.set(1)
   for (let step = 2; step <= totalRounds; step++) {
-    setTimeout(() => {
+    const id = setTimeout(() => {
       if (replayingReportId() === repId) replayingRoundStep.set(step)
     }, (step - 1) * 550)
+    replayTimers.push(id)
   }
 }
 
@@ -765,7 +839,13 @@ async function handleMarch(payload: Record<string, unknown>, label: string): Pro
   const c = colony()
   if (!c) return
   await runAction('march', async () => {
-    const res = await dispatchKingdomMarch({ sourceKingdomId: c.id, ...payload })
+    const kind = String(payload.kind ?? '')
+    const combatKinds = new Set(['raid', 'revenge_raid', 'rally_attack', 'landmark_capture'])
+    const res = await dispatchKingdomMarch({
+      sourceKingdomId: c.id,
+      ...(combatKinds.has(kind) ? { stance: raidStance() } : {}),
+      ...payload,
+    })
     empire.set(res.state)
     const w = await fetchWorldViewport(world()?.region.rx, world()?.region.ry)
     world.set(w)
@@ -802,7 +882,10 @@ async function handleLiveSiege(target: { targetKingdomId?: number, targetLandmar
 
 async function panRegion(rx: number, ry: number): Promise<void> {
   await runAction(`pan:${rx}:${ry}`, async () => {
-    world.set(await fetchWorldViewport(rx, ry))
+    const res = await fetchWorldViewport(rx, ry)
+    world.set(res)
+    jumpRx.set(res.region.rx)
+    jumpRy.set(res.region.ry)
   })
 }
 
@@ -812,6 +895,67 @@ async function handleResearch(techId: string): Promise<void> {
   await runAction(`tech:${techId}`, async () => {
     empire.set(await startKingdomResearch(c.id, techId))
   }, 'Imperial Academy scholars have begun research!', 'build')
+}
+
+async function handleHasteResearch(minutes = 15): Promise<void> {
+  await runAction('tech-haste', async () => {
+    empire.set(await hasteKingdomResearch(minutes))
+  }, `Applied ${minutes}m Haste to active Academy research!`, 'crate')
+}
+
+async function handleQueueNextAction(action: { kind: 'upgrade' | 'research' | 'clear', buildingId?: number, techId?: string }): Promise<void> {
+  const c = colony()
+  if (!c) return
+  await runAction('queue-next', async () => {
+    empire.set(await queueNextKingdomAction(c.id, action))
+  }, action.kind === 'clear' ? 'Cleared Next Queue slot.' : 'Queued next action to auto-start overnight!', 'build')
+}
+
+async function handleAscendEmpire(): Promise<void> {
+  const c = colony()
+  if (!c) return
+  const ok = await stxConfirm('Enact Pantheon Ascension? Your buildings stay intact and you gain a permanent Pantheon Star (+5% all-colony output, +10% cap, +1 Builder Slot at Ascension II).')
+  if (!ok) return
+  await runAction('ascend', async () => {
+    empire.set(await ascendKingdomEmpire(c.id))
+  }, 'Pantheon Ascension enacted! Your empire now shines with a permanent Pantheon Star!', 'horn')
+}
+
+async function handlePeacefulPvESiege(): Promise<void> {
+  const c = colony()
+  if (!c) return
+  await runAction('pve-siege', async () => {
+    const res = await launchKingdomPvESiege(c.id)
+    empire.set(res.state)
+    const rep = await fetchRaidReports().catch(() => null)
+    if (rep) reports.set(rep.reports)
+    toast.success(res.summary)
+  }, 'Ashen Corsair Siege test resolved — inspect the Battle Chronicle below!', 'horn')
+}
+
+async function refreshGuildChat(): Promise<void> {
+  if (!empire()?.guildCitadel) { guildChat.set(null); return }
+  try {
+    guildChat.set(await fetchGuildChat(40))
+  }
+  catch { /* ignore */ }
+}
+
+async function handleSendGuildChat(): Promise<void> {
+  const body = guildChatDraft().trim()
+  if (!body) return
+  await runAction('guild-chat', async () => {
+    await sendGuildChat(body)
+    guildChatDraft.set('')
+    await refreshGuildChat()
+  })
+}
+
+async function handleSetGuildRole(targetUserId: number, role: 'officer' | 'member'): Promise<void> {
+  await runAction(`guild-role:${targetUserId}`, async () => {
+    await setGuildMemberRoleApi(targetUserId, role)
+    await refreshGuildChat()
+  }, `Updated guild member role to ${role.toUpperCase()}.`, 'build')
 }
 
 async function handleDonate(good: 'planks' | 'stone' | 'gold' | 'iron' | 'weapons', amount: number): Promise<void> {
@@ -825,16 +969,19 @@ async function handleDonate(good: 'planks' | 'stone' | 'gold' | 'iron' | 'weapon
   }, `Donated ${amount} ${good} to your Guild Citadel Wonder!`, 'crate')
 }
 
-async function handleSaveDiplomacy(): Promise<void> {
-  const tag = diplomacyTag().trim().toUpperCase()
+async function handleSaveDiplomacy(explicitTag?: string, explicitStance?: 'allied' | 'neutral' | 'rival'): Promise<void> {
+  const tag = (explicitTag ?? diplomacyTag()).trim().toUpperCase()
+  const stance = explicitStance ?? diplomacyStance()
   if (!tag) return
   await runAction('diplomacy', async () => {
-    const res = await setGuildDiplomacy(tag, diplomacyStance())
+    const res = await setGuildDiplomacy(tag, stance)
     diplomacyTag.set('')
+    empire.set(await fetchKingdomState())
+    await refreshGuildChat()
     if (res.pending) {
       toast.success(`Alliance proposal sent to [${tag}] — awaits their mutual acceptance.`)
     }
-  }, `Guild diplomacy with [${tag}] updated to ${diplomacyStance().toUpperCase()}!`, 'horn')
+  }, `Guild diplomacy with [${tag}] updated to ${stance.toUpperCase()}!`, 'horn')
 }
 
 async function handleMarkReportRead(rep: RaidReportItem): Promise<void> {
@@ -884,7 +1031,14 @@ effect(() => {
 
 effect(() => {
   void activeColonyIdx()
+  transferTargetColonyId.set(0)
   clampRaidPresetToGarrison()
+})
+
+effect(() => {
+  if (activeTab() === 'wonder' && empire()?.guildCitadel) {
+    void refreshGuildChat()
+  }
 })
 
 onMount(() => {
@@ -908,6 +1062,7 @@ onMount(() => {
 })
 
 onDestroy(() => {
+  clearReplayTimers()
   closeStream?.()
   closeHeraldNav?.()
 })
@@ -1039,7 +1194,7 @@ onDestroy(() => {
               type="button"
               class="px-3 py-1.5 font-bold text-xs border rounded-xl transition cursor-pointer"
               :class="activeColonyIdx() === idx ? 'bg-amber-400 text-stone-950 border-amber-600' : 'bg-white/80 dark:bg-stone-900 text-stone-800 dark:text-amber-100 border-amber-700/25'"
-              @click="activeColonyIdx.set(idx); selectedPlot.set(null)"
+              @click="activeColonyIdx.set(idx); selectedPlot.set(null); transferTargetColonyId.set(0)"
             >{{ idx === 0 ? '👑' : '⛵' }} {{ col.name }} ({{ col.civilization }})</button>
           </div>
 
@@ -1064,7 +1219,10 @@ onDestroy(() => {
                     <span :if="activeBlessingLabel()" class="px-2 py-0.5 font-bold text-[10px] text-violet-100 bg-violet-500/25 border border-violet-300/50 rounded-full">✨ {{ activeBlessingLabel() }}</span>
                   </div>
                   <h1 class="m-0 mt-1 font-bold font-serif text-2xl sm:text-3xl">{{ colony()!.name }}</h1>
-                  <p class="m-0 text-amber-100/85 text-xs">Power <strong>{{ fmtNum(colony()!.powerScore) }}</strong> · Honor <strong>{{ fmtNum(colony()!.honorPoints) }}</strong> · Builders <strong>{{ colony()!.activeBuilds }}/{{ colony()!.builderSlots }}</strong> · Haste Bank <strong>{{ colony()!.hasteMinutesBank }}m</strong></p>
+                  <p class="m-0 text-amber-100/85 text-xs">Power <strong>{{ fmtNum(colony()!.powerScore) }}</strong> · Honor <strong>{{ fmtNum(colony()!.honorPoints) }}</strong> · Builders <strong>{{ colony()!.activeBuilds }}/{{ colony()!.builderSlots }}</strong> · Empire Haste <strong>{{ empire()?.empireHasteMinutes ?? colony()!.hasteMinutesBank }}m</strong><span :if="colony()!.ascensionLevel > 0"> · ⭐ Ascension {{ colony()!.ascensionLevel }}</span></p>
+                  <div :if="empire()?.pantheonAuras?.length" class="flex flex-wrap gap-1.5 mt-1">
+                    <span :for="aura in (empire()?.pantheonAuras ?? [])" :key="aura.civ" class="px-2 py-0.5 text-[10px] font-semibold text-amber-100 bg-amber-500/20 border border-amber-400/35 rounded-full">✨ {{ aura.label }}: {{ aura.bonus }}</span>
+                  </div>
                   <p class="m-0 mt-0.5 italic text-[11px] text-amber-200/85">{{ currentDeityQuip() }}</p>
                 </div>
               </div>
@@ -1076,6 +1234,7 @@ onDestroy(() => {
                 >Collect Harvest</button>
                 <PushOptInModal />
                 <button type="button" data-analyticshq-event="empire_shield" class="px-3.5 py-2 font-semibold text-sky-100 text-xs bg-sky-950/80 border border-sky-400/40 rounded-xl cursor-pointer" @click="handleRaiseShield()">12h Shield</button>
+                <button type="button" class="px-3 py-2 font-semibold text-amber-100 text-xs bg-stone-900/85 border border-amber-400/35 rounded-xl cursor-pointer" :aria-pressed="audioMuted()" @click="toggleEmpireAudio()">{{ audioMuted() ? '🔇 Muted' : '🔊 SFX' }}</button>
               </div>
             </div>
 
@@ -1226,14 +1385,16 @@ onDestroy(() => {
               </div>
 
               <div class="overflow-auto p-3 max-h-[540px] bg-emerald-950/20 dark:bg-emerald-950/35 border border-emerald-700/30 rounded-2xl">
-                <div class="grid gap-1.5" role="grid" aria-label="Capital city building grid" :style="gridTemplateStyle()">
+                <div ref="gridContainerRef" class="grid gap-1.5" role="group" aria-label="Capital city building grid" :style="gridTemplateStyle()">
                   <button
                     :for="cell in gridCells()"
                     :key="`${cell.x}-${cell.y}`"
+                    :data-plot="`${cell.x}-${cell.y}`"
                     type="button"
-                    role="gridcell"
+                    :tabindex="selectedPlot() ? (selectedPlot()!.x === cell.x && selectedPlot()!.y === cell.y ? 0 : -1) : (cell.x === 0 && cell.y === 0 ? 0 : -1)"
                     class="flex aspect-square relative flex-col items-center justify-center p-1 border rounded-xl transition cursor-pointer"
                     :class="selectedPlot()?.x === cell.x && selectedPlot()?.y === cell.y ? 'ring-2 ring-amber-400 bg-amber-400/25 border-amber-400' : (cell.building && previewSynergy().matchedIds.includes(cell.building.id)) ? 'ring-2 ring-emerald-400 bg-emerald-500/25 border-emerald-400' : cell.building ? (cell.building.adjacencyMultiplier > 1 ? 'bg-amber-400/20 border-amber-400 shadow-sm' : 'bg-stone-900/80 border-amber-600/45 text-amber-50') : 'bg-emerald-900/10 hover:bg-amber-400/20 border-emerald-700/25'"
+                    :aria-label="cell.building ? `${cell.building.spec.name} Level ${cell.building.level} at plot ${cell.x}, ${cell.y}` : `Empty plot ${cell.x}, ${cell.y}`"
                     :title="cell.building ? `${cell.building.spec.name} Lv.${cell.building.level} (${cell.building.status})` : `Plot (${cell.x},${cell.y}) — preview ${KINGDOM_BUILDINGS[selectedBuildType()].name}`"
                     @mouseenter="hoveredPlot.set({ x: cell.x, y: cell.y })"
                     @mouseleave="hoveredPlot.set(null)"
@@ -1245,6 +1406,12 @@ onDestroy(() => {
                       :if="cell.building" :src="cell.building.spec.sprite" :alt="cell.building.spec.name"
                       width="28" height="28" class="object-contain h-6 w-6 sm:h-7 sm:w-7"
                     >
+                    <img
+                      :if="!cell.building && previewTargetPlot()?.x === cell.x && previewTargetPlot()?.y === cell.y"
+                      :src="KINGDOM_BUILDINGS[selectedBuildType()].sprite" alt=""
+                      width="24" height="24" class="object-contain h-6 w-6 opacity-50 pointer-events-none"
+                    >
+                    <span :if="!cell.building && previewTargetPlot()?.x === cell.x && previewTargetPlot()?.y === cell.y && previewSynergy().multiplier > 1" class="absolute bottom-0.5 left-0.5 px-1 font-bold text-[8px] text-stone-950 bg-emerald-400 rounded">+{{ Math.round((previewSynergy().multiplier - 1) * 100) }}%</span>
                     <span :if="cell.building" class="mt-0.5 font-bold leading-none text-[9px]">Lv.{{ cell.building.level }}</span>
                     <span :if="cell.building && cell.building.status !== 'active'" class="absolute right-0.5 top-0.5 px-1 font-bold text-[8px] text-stone-950 bg-amber-400 rounded">{{ formatEtaCountdown(cell.building.completesAt, nowMs()) }}</span>
                     <span :if="cell.building && cell.building.status !== 'active'" class="absolute inset-x-1 bottom-0.5 overflow-hidden h-1 bg-stone-800 rounded-full">
@@ -1315,12 +1482,18 @@ onDestroy(() => {
                     type="button" data-analyticshq-event="empire_upgrade" class="py-2 w-full font-bold text-stone-950 text-xs bg-amber-400 hover:bg-amber-300 border-0 rounded-xl cursor-pointer" :disabled="busy() !== ''"
                     @click="handleUpgradeSelected()"
                   >Upgrade to Lv. {{ selectedBuilding()!.level + 1 }}</button>
-                  <div :if="selectedBuilding()!.buildingType !== 'castle'" class="flex gap-2">
+                  <div :if="selectedBuilding()!.buildingType !== 'castle'" class="flex flex-wrap gap-2">
                     <button
                       type="button" class="flex-1 py-1.5 font-semibold text-xs text-stone-800 dark:text-amber-100 bg-amber-900/10 dark:bg-stone-800 border border-amber-700/30 rounded-xl cursor-pointer"
                       @click="relocatingBuildingId.set(selectedBuilding()!.id); toast.success('Click an empty grass plot on the grid to relocate this building.')"
-                    >Relocate</button>
+                    >Relocate {{ colony()!.age >= 2 ? `(${10 * selectedBuilding()!.level}P/${8 * selectedBuilding()!.level}S)` : '(Free)' }}</button>
                     <button
+                      :if="colony()!.activeBuilds >= colony()!.builderSlots"
+                      type="button" class="flex-1 py-1.5 font-semibold text-xs text-amber-950 dark:text-amber-100 bg-amber-500/20 border border-amber-600/40 rounded-xl cursor-pointer"
+                      @click="handleQueueNextAction({ kind: 'upgrade', buildingId: selectedBuilding()!.id })"
+                    >Queue Next</button>
+                    <button
+                      :if="canDemolishBuilding(selectedBuilding()!)"
                       type="button" class="flex-1 py-1.5 font-semibold text-xs text-red-900 dark:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/35 rounded-xl cursor-pointer"
                       :disabled="busy() !== ''"
                       @click="handleDemolishSelected()"
@@ -1338,13 +1511,13 @@ onDestroy(() => {
                     :key="b.type"
                     type="button"
                     class="p-2.5 text-left border rounded-xl disabled:opacity-50 transition cursor-pointer"
-                    :disabled="colony()!.age < b.minAge"
+                    :disabled="colony()!.age < b.minAge || countBuildingsOfType(b.type) >= b.maxCount"
                     :class="selectedBuildType() === b.type ? 'bg-amber-400/25 border-amber-500' : 'bg-amber-900/5 dark:bg-stone-950/60 border-amber-700/20'"
                     @click="selectedBuildType.set(b.type)"
                   >
                     <div class="flex gap-1 items-center justify-between">
                       <span class="font-bold text-xs truncate">{{ b.name }}</span>
-                      <span class="font-semibold text-[10px]" :class="colony()!.age < b.minAge ? 'text-red-700 dark:text-red-400' : 'text-amber-800 dark:text-amber-400'">{{ colony()!.age < b.minAge ? `🔒 Age ${b.minAge}` : `${countBuildingsOfType(b.type)}/${b.maxCount}` }}</span>
+                      <span class="font-semibold text-[10px]" :class="colony()!.age < b.minAge ? 'text-red-700 dark:text-red-400' : countBuildingsOfType(b.type) >= b.maxCount ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-800 dark:text-amber-400'">{{ colony()!.age < b.minAge ? `🔒 Age ${b.minAge}` : countBuildingsOfType(b.type) >= b.maxCount ? 'MAX' : `${countBuildingsOfType(b.type)}/${b.maxCount}` }}</span>
                     </div>
                     <p class="m-0 mt-0.5 font-semibold text-[10px] text-amber-900/85 dark:text-amber-300/85">{{ buildPlanSummary(b.type) }}</p>
                     <p class="m-0 mt-0.5 line-clamp-2 text-[10px] text-stone-600 dark:text-stone-400">{{ b.synergyLabel || b.description }}</p>
@@ -1491,7 +1664,7 @@ onDestroy(() => {
                     />
                     <line
                       :for="m in (world()?.activeMarches ?? [])" :key="'mv-' + m.id"
-                      :x1="mapCoordX(colony()!.worldX)" :y1="mapCoordY(colony()!.worldY)"
+                      :x1="marchOriginX(m.sourceKingdomId)" :y1="marchOriginY(m.sourceKingdomId)"
                       :x2="mapCoordX(m.targetX)" :y2="mapCoordY(m.targetY)"
                       :stroke="m.kind === 'rally_attack' ? '#fb923c' : m.kind === 'reinforce' ? '#34d399' : '#f87171'"
                       stroke-width="1.5" stroke-dasharray="4 3"
@@ -1531,7 +1704,15 @@ onDestroy(() => {
                   <span class="font-bold font-serif text-sm">Marching Force Preset:</span>
                   <span class="px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200 bg-amber-500/15 rounded-full">⚔️ Est. Power {{ fmtNum(estRaidPower()) }} · 📦 Cargo {{ fmtNum(estRaidCargo()) }}</span>
                 </div>
-                <div class="flex flex-wrap gap-1.5 text-[11px]">
+                <div class="flex flex-wrap gap-1.5 text-[11px] items-center">
+                  <label class="inline-flex gap-1 items-center font-semibold">Stance
+                    <select class="px-2 py-1 text-[11px] bg-amber-50 dark:bg-stone-950 border border-amber-700/30 rounded" :value="raidStance()" @change="raidStance.set($event.target.value)">
+                      <option value="balanced">Balanced</option>
+                      <option value="phalanx">Phalanx (Spears+)</option>
+                      <option value="volley-screen">Volley Screen (Archers+)</option>
+                      <option value="siege-breach">Siege Breach (Towers+)</option>
+                    </select>
+                  </label>
                   <button type="button" class="px-2 py-1 font-bold text-stone-950 bg-amber-400 border-0 rounded cursor-pointer" @click="applyRaidPreset('max')">Max Available</button>
                   <button type="button" class="px-2 py-1 font-semibold bg-amber-900/10 dark:bg-stone-800 border border-amber-700/25 rounded cursor-pointer" @click="applyRaidPreset('balanced')">Balanced</button>
                   <button type="button" class="px-2 py-1 font-semibold bg-amber-900/10 dark:bg-stone-800 border border-amber-700/25 rounded cursor-pointer" @click="applyRaidPreset('cargo')">Max Cargo</button>
@@ -1707,10 +1888,11 @@ onDestroy(() => {
                   <h2 class="m-0 font-bold font-serif text-2xl">Fleets, Divine Blessings &amp; Battle Chronicles</h2>
                   <p class="m-0 text-amber-100/85 text-xs">Command Harbor Voyages, invoke patron blessings, review stationed guild allies, and share illustrated Battle Chronicles.</p>
                 </div>
-                <div class="space-y-0.5 text-right text-xs">
+                <div class="space-y-1 text-right text-xs">
                   <div>Wins <strong>{{ colony()!.raidsWon }}</strong> · Defended <strong>{{ colony()!.raidsDefended }}</strong>
                   </div>
                   <div :if="(empire()?.marches.stationedAllies.length ?? 0) > 0" class="font-bold text-emerald-300">🛡️ {{ empire()!.marches.stationedAllies.length }} Guild Ally Garrison(s) Stationed</div>
+                  <button type="button" class="mt-1 px-3 py-1.5 font-bold text-stone-950 text-[11px] bg-amber-400 hover:bg-amber-300 border-0 rounded-lg cursor-pointer" :disabled="busy() !== ''" @click="handlePeacefulPvESiege()">🛡️ Test Your Walls (Daily PvE Siege)</button>
                 </div>
               </div>
             </div>
@@ -1730,7 +1912,12 @@ onDestroy(() => {
                     </div>
                   </div>
                   <div :if="(empire()?.colonies.length ?? 0) > 1" class="pt-3 space-y-2 border-t border-amber-700/20">
-                    <p class="m-0 font-bold text-xs text-sky-900 dark:text-sky-300">⛵ Inter-Colony Cargo Ship (400 Cap · Uses Caravan Cargo)</p>
+                    <p class="m-0 font-bold text-xs text-sky-900 dark:text-sky-300">⛵ Inter-Colony Cargo Ship (400 Cap)</p>
+                    <div class="flex flex-wrap gap-2 text-[11px]">
+                      <label>Planks <input type="number" min="0" max="400" class="ml-1 px-1.5 py-0.5 w-14 bg-amber-50 dark:bg-stone-950 border border-amber-700/30 rounded" :value="caravanPlanks()" @input="setNumberSignal(caravanPlanks, $event.target.value, 400)"></label>
+                      <label>Stone <input type="number" min="0" max="400" class="ml-1 px-1.5 py-0.5 w-14 bg-amber-50 dark:bg-stone-950 border border-amber-700/30 rounded" :value="caravanStone()" @input="setNumberSignal(caravanStone, $event.target.value, 400)"></label>
+                      <label>Gold <input type="number" min="0" max="100" class="ml-1 px-1.5 py-0.5 w-12 bg-amber-50 dark:bg-stone-950 border border-amber-700/30 rounded" :value="caravanGold()" @input="setNumberSignal(caravanGold, $event.target.value, 100)"></label>
+                    </div>
                     <div class="flex gap-2">
                       <select class="flex-1 px-2 py-1.5 text-xs bg-amber-50 dark:bg-stone-950 border border-amber-700/30 rounded-lg" :value="transferTargetColonyId()" @change="transferTargetColonyId.set(Number($event.target.value) || 0)">
                         <option :for="col in empire()!.colonies.filter(c => c.id !== colony()!.id)" :key="col.id" :value="col.id">{{ col.name }} ({{ col.civilization }})</option>
@@ -1833,6 +2020,7 @@ onDestroy(() => {
                           </p>
                         </div>
                         <div class="flex flex-wrap gap-1.5">
+                          <button :if="!rep.read" type="button" class="px-2.5 py-1 font-semibold text-[11px] bg-amber-400/25 border border-amber-500/45 rounded-lg cursor-pointer" @click.stop="handleMarkReportRead(rep)">Mark Read</button>
                           <button type="button" class="px-2.5 py-1 font-semibold text-[11px] bg-amber-900/15 dark:bg-stone-800 border border-amber-700/30 rounded-lg cursor-pointer" @click.stop="replayBattleRounds(rep.id, rep.rounds.length)">▶ Replay</button>
                           <button type="button" class="px-2.5 py-1 font-semibold text-[11px] bg-amber-900/15 dark:bg-stone-800 border border-amber-700/30 rounded-lg cursor-pointer" @click.stop="handleShareChronicle(rep)">Share PNG</button>
                           <button
@@ -1872,7 +2060,15 @@ onDestroy(() => {
                 <h2 class="m-0 font-bold font-serif text-2xl">The Imperial Academy</h2>
                 <p class="m-0 text-stone-600 text-xs dark:text-stone-400">Permanent research running parallel to construction, culminating in Infinite Mastery Ranks.</p>
               </div>
-              <span :if="empire()?.research.active" class="px-3 py-1.5 font-bold text-xs bg-amber-400/20 border border-amber-500 rounded-xl">Researching {{ empire()!.research.active!.techId }} · {{ formatEtaCountdown(empire()!.research.active!.completesAt, nowMs()) }}</span>
+              <div :if="empire()?.research.active" class="flex flex-wrap gap-2 items-center px-3 py-2 text-xs bg-amber-400/20 border border-amber-500 rounded-xl">
+                <div class="space-y-1">
+                  <span class="font-bold block">Researching {{ techDisplayName(empire()!.research.active!.techId) }} (Lv. {{ empire()!.research.active!.level + 1 }}) · {{ formatEtaCountdown(empire()!.research.active!.completesAt, nowMs()) }} ({{ researchProgressPct() }}%)</span>
+                  <div class="overflow-hidden h-1.5 w-48 bg-stone-300 dark:bg-stone-800 rounded-full">
+                    <div class="h-full bg-amber-500 rounded-full transition-all" :style="`width: ${researchProgressPct()}%`"></div>
+                  </div>
+                </div>
+                <button type="button" class="px-2.5 py-1 font-bold text-stone-950 text-[11px] bg-amber-400 border-0 rounded-lg cursor-pointer" :disabled="(empire()?.empireHasteMinutes ?? colony()!.hasteMinutesBank) < 5" @click="handleHasteResearch(15)">Haste 15m</button>
+              </div>
             </div>
 
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -1914,12 +2110,20 @@ onDestroy(() => {
                   </div>
                   <h2 class="m-0 font-bold font-serif text-2xl">{{ colony()!.wonder.name }}</h2>
                   <p class="m-0 text-stone-700 text-xs dark:text-stone-300">{{ colony()!.wonder.tagline }}</p>
-                  <button type="button" class="px-4 py-2 font-bold text-stone-950 text-xs bg-amber-400 hover:bg-amber-300 border-0 rounded-xl cursor-pointer" @click="handleBuildOrUpgradeWonder()">
-                    {{ wonderBuilding() ? (wonderBuilding()!.status !== 'active' ? `Haste Wonder (${formatEtaCountdown(wonderBuilding()!.completesAt, nowMs())})` : `Upgrade Wonder to Stage ${wonderBuilding()!.level + 1}`) : 'Lay Great Wonder Foundation (Age IV)' }}
-                  </button>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" class="px-4 py-2 font-bold text-stone-950 text-xs bg-amber-400 hover:bg-amber-300 border-0 rounded-xl cursor-pointer" @click="handleBuildOrUpgradeWonder()">
+                      {{ wonderBuilding() ? (wonderBuilding()!.status !== 'active' ? `Haste Wonder (${formatEtaCountdown(wonderBuilding()!.completesAt, nowMs())})` : `Upgrade Wonder to Stage ${wonderBuilding()!.level + 1}`) : 'Lay Great Wonder Foundation (Age IV)' }}
+                    </button>
+                    <button
+                      :if="colony()!.slotIndex === 0 && (wonderBuilding()?.level ?? 0) >= 5 * (colony()!.ascensionLevel + 1)"
+                      type="button"
+                      class="px-4 py-2 font-bold text-amber-50 text-xs bg-violet-700 hover:bg-violet-600 border-0 rounded-xl cursor-pointer"
+                      @click="handleAscendEmpire()"
+                    >⭐ Pantheon Ascension (+5% Output)</button>
+                  </div>
 
                   <div class="pt-3 space-y-2.5 border-amber-700/20 border-t">
-                    <p class="m-0 font-bold text-amber-900 text-xs dark:text-amber-300">Overseas Colonies ({{ empire()!.colonies.length }} / 6) · Unlock at Age IV</p>
+                    <p class="m-0 font-bold text-amber-900 text-xs dark:text-amber-300">Overseas Colonies ({{ empire()!.colonies.length }} / 6) · Unlock at Castle Lv.10 &amp; Great Wonder Stage {{ empire()!.colonies.length }}</p>
                     <div :if="colony()!.age >= 4 && empire()!.colonies.length < 6" class="grid gap-2 sm:grid-cols-3">
                       <input
                         type="text" maxlength="48" placeholder="Colony Name"
@@ -1975,9 +2179,9 @@ onDestroy(() => {
                       <button type="button" data-analyticshq-event="guild_donate" class="px-3 py-2 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-xl cursor-pointer" @click="handleDonate('gold', 5)">+5 Gold</button>
                     </div>
 
-                    <!-- Guild Diplomacy Pact Controls -->
+                    <!-- Guild Diplomacy Pact Controls & Live Pact List -->
                     <div class="pt-3 space-y-2 border-amber-700/20 border-t">
-                      <p class="m-0 font-bold text-xs">Guild Diplomacy Pacts (Allied blocks raids · Rival unlocks Guild War)</p>
+                      <p class="m-0 font-bold text-xs">Guild Diplomacy Pacts (Allied blocks raids · Rival unlocks 2× Guild War)</p>
                       <div class="flex flex-wrap gap-2">
                         <input
                           type="text" maxlength="5" placeholder="[TAG]"
@@ -1989,6 +2193,46 @@ onDestroy(() => {
                           <option value="rival">⚔️ Rival Guild</option>
                         </select>
                         <button type="button" class="px-3 py-1.5 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-lg cursor-pointer" @click="handleSaveDiplomacy()">Set Stance</button>
+                      </div>
+                      <div :if="empire()!.guildCitadel!.diplomacy?.length" class="flex flex-wrap gap-1.5 pt-1">
+                        <div :for="dip in (empire()!.guildCitadel!.diplomacy ?? [])" :key="dip.guildTag" class="inline-flex gap-1.5 items-center px-2 py-1 text-[11px] bg-amber-900/10 dark:bg-stone-950/70 border border-amber-700/25 rounded-lg">
+                          <strong class="font-mono">[{{ dip.guildTag }}]</strong>
+                          <span class="uppercase">{{ dip.pendingFrom ? `Pending (${dip.pendingFrom})` : dip.stance }}</span>
+                          <button
+                            :if="dip.pendingFrom && dip.pendingFrom !== empire()!.guildCitadel!.guildTag"
+                            type="button"
+                            class="px-1.5 py-0.5 font-bold text-[10px] text-stone-950 bg-emerald-400 border-0 rounded cursor-pointer"
+                            @click="handleSaveDiplomacy(dip.guildTag, 'allied')"
+                          >Accept</button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Live Guild Chat & Officer Governance (O7) -->
+                    <div :if="guildChat()" class="pt-3 space-y-2 border-amber-700/20 border-t">
+                      <div class="flex items-center justify-between">
+                        <p class="m-0 font-bold text-xs">💬 [{{ guildChat()!.guildTag }}] Guild Hall Chat · Your Role: <span class="uppercase text-amber-700 dark:text-amber-300">{{ guildChat()!.role }}</span></p>
+                        <button type="button" class="px-2 py-0.5 text-[10px] font-semibold bg-amber-900/10 dark:bg-stone-800 border border-amber-700/25 rounded cursor-pointer" @click="refreshGuildChat()">Refresh</button>
+                      </div>
+                      <div class="overflow-y-auto max-h-36 p-2 space-y-1 text-xs bg-amber-900/5 dark:bg-stone-950/70 border border-amber-700/20 rounded-xl">
+                        <p :if="!guildChat()!.messages.length" class="m-0 text-stone-500">No messages yet. Coordinate rallies and diplomacy here!</p>
+                        <p :for="msg in guildChat()!.messages" :key="msg.id" class="m-0" :class="msg.kind === 'banner' ? 'font-bold text-amber-800 dark:text-amber-300' : ''">
+                          <strong>{{ msg.authorName }}:</strong> {{ msg.body }}
+                        </p>
+                      </div>
+                      <div class="flex gap-2">
+                        <input
+                          type="text" maxlength="320" placeholder="Message your guildmates..."
+                          class="flex-1 px-2.5 py-1.5 text-xs bg-amber-50 dark:bg-stone-950 border border-amber-700/35 rounded-lg"
+                          :value="guildChatDraft()" @input="guildChatDraft.set($event.target.value)" @keydown.enter="handleSendGuildChat()"
+                        >
+                        <button type="button" class="px-3 py-1.5 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-lg cursor-pointer" @click="handleSendGuildChat()">Send</button>
+                      </div>
+                      <div :if="guildChat()!.role === 'founder' && guildChat()!.roster.length > 1" class="flex flex-wrap gap-1.5 pt-1 text-[11px]">
+                        <div :for="mem in guildChat()!.roster.filter(m => m.role !== 'founder')" :key="mem.userId" class="inline-flex gap-1.5 items-center px-2 py-0.5 bg-amber-900/10 dark:bg-stone-950/60 border border-amber-700/20 rounded-lg">
+                          <span>{{ mem.displayName }} ({{ mem.role }})</span>
+                          <button type="button" class="px-1.5 py-0.5 font-bold text-[10px] text-stone-950 bg-amber-400 border-0 rounded cursor-pointer" @click="handleSetGuildRole(mem.userId, mem.role === 'officer' ? 'member' : 'officer')">{{ mem.role === 'officer' ? 'Demote' : 'Officer' }}</button>
+                        </div>
                       </div>
                     </div>
                   </div>
