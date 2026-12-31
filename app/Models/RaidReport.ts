@@ -166,5 +166,26 @@ export default defineModel({
       validation: { rule: schema.boolean() },
       factory: () => false,
     },
+    scoutIntelJson: {
+      required: false,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(16384) },
+      factory: () => '',
+    },
+    attackerKampfkraft: {
+      required: true,
+      fillable: true,
+      default: 100,
+      validation: { rule: schema.number().integer().min(10).max(500) },
+      factory: () => 100,
+    },
+    defenderKampfkraft: {
+      required: true,
+      fillable: true,
+      default: 100,
+      validation: { rule: schema.number().integer().min(10).max(500) },
+      factory: () => 100,
+    },
   },
 } as const)

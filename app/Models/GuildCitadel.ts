@@ -93,5 +93,26 @@ export default defineModel({
       validation: { rule: schema.string().max(16384) },
       factory: () => '{}',
     },
+    motd: {
+      required: false,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(240) },
+      factory: () => '',
+    },
+    dailyDonationLogJson: {
+      required: false,
+      fillable: true,
+      default: '{}',
+      validation: { rule: schema.string().max(16384) },
+      factory: () => '{}',
+    },
+    lastMonumentTickAt: {
+      required: false,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(64) },
+      factory: () => '',
+    },
   },
 } as const)

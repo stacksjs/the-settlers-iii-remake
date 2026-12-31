@@ -215,5 +215,33 @@ export default defineModel({
       validation: { rule: schema.string().max(64) },
       factory: () => '',
     },
+    veteranRank: {
+      required: true,
+      fillable: true,
+      default: 1,
+      validation: { rule: schema.number().integer().min(1).max(3) },
+      factory: () => 1,
+    },
+    lastStorageCheckedAt: {
+      required: false,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(64) },
+      factory: () => '',
+    },
+    queuedActionJson: {
+      required: false,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(1024) },
+      factory: () => '',
+    },
+    lastPveSiegeDate: {
+      required: false,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(16) },
+      factory: () => '',
+    },
   },
 } as const)

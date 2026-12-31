@@ -1095,6 +1095,8 @@ export function simulateOfflineProduction(params: {
   festivalActive?: boolean
   monumentBonus?: boolean
   pantheonColonyFactions?: number
+  pantheonCharterCivs?: readonly Race[]
+  ascensionLevel?: number
   civilization?: Race
   age?: number
   elapsedSeconds: number
@@ -1103,19 +1105,27 @@ export function simulateOfflineProduction(params: {
   const tech = params.techLevels ?? {}
   const civ: Race = params.civilization ?? 'roman'
   const traits = CIVILIZATION_TRAITS[civ] ?? CIVILIZATION_TRAITS.roman
-  const { storageCap, vaultProtectedRatio, vaultFloorPerGood } = computeStorageProfile(
+  const ascension = Math.max(0, Math.floor(params.ascensionLevel ?? 0))
+  const rawStorage = computeStorageProfile(
     params.buildings,
     tech,
     civ,
     params.age ?? 1,
   )
+  const storageCap = Math.round(rawStorage.storageCap * (1 + ascension * 0.10))
+  const vaultProtectedRatio = rawStorage.vaultProtectedRatio
+  const vaultFloorPerGood = Math.round(rawStorage.vaultFloorPerGood * (1 + ascension * 0.10))
   const wonderLevel = params.buildings.find(b => b.status === 'active' && b.buildingType === 'great-wonder')?.level ?? 0
   const wonderStageBonus = wonderLevel > 1 ? Math.min(0.20, (wonderLevel - 1) * 0.02) : 0
-  const pantheonMult = 1 + Math.max(0, Math.min(3, (params.pantheonColonyFactions ?? 1) - 1)) * 0.04
+  const charterSet = new Set<Race>(params.pantheonCharterCivs ?? [civ])
+  const distinctCivs = Math.max(params.pantheonColonyFactions ?? 1, charterSet.size)
+  const pantheonMult = 1 + Math.max(0, Math.min(3, distinctCivs - 1)) * 0.04
+  const ascensionMult = 1 + ascension * 0.05
   const globalMult = (1 + (tech['carrier-roads'] ?? 0) * 0.05 + (tech['eternal-logistics'] ?? 0) * 0.01 + wonderStageBonus)
     * (params.festivalActive ? 1.15 : 1)
     * (params.monumentBonus ? 1.1 : 1)
     * pantheonMult
+    * ascensionMult
 
   const cur: KingdomStock = { ...EMPTY_STOCK() }
   for (const k of Object.keys(cur) as KingdomGood[]) {
@@ -1133,12 +1143,18 @@ export function simulateOfflineProduction(params: {
   }
 
   const buildingCivMult = (type: KingdomBuildingType): number => {
-    if (type === 'stonecutter') return traits.quarryYieldMult
-    if (type === 'coal-mine') return traits.coalYieldMult
+    const romanAura = charterSet.size > 1 && charterSet.has('roman') ? 1.06 : 1
+    const egyptAura = charterSet.size > 1 && charterSet.has('egyptian') ? 1.06 : 1
+    const asianAura = charterSet.size > 1 && charterSet.has('asian') ? 1.06 : 1
+    const amazonAura = charterSet.size > 1 && charterSet.has('amazon') ? 1.06 : 1
+    if (type === 'sawmill') return romanAura
+    if (type === 'stonecutter') return traits.quarryYieldMult * romanAura
+    if (type === 'coal-mine') return traits.coalYieldMult * asianAura
+    if (type === 'iron-smelter' || type === 'weaponsmith') return asianAura
     if (type === 'gold-smelter') {
-      return traits.goldSmelterYieldMult * (civ === 'egyptian' && wonderLevel > 0 ? 1.15 : civ === 'amazon' && wonderLevel > 0 ? 1.1 : 1)
+      return traits.goldSmelterYieldMult * egyptAura * (civ === 'egyptian' && wonderLevel > 0 ? 1.15 : civ === 'amazon' && wonderLevel > 0 ? 1.1 : 1)
     }
-    if (type === 'large-temple') return traits.mannaYieldMult * (civ === 'amazon' && wonderLevel > 0 ? 1.25 : 1)
+    if (type === 'large-temple') return traits.mannaYieldMult * amazonAura * (civ === 'amazon' && wonderLevel > 0 ? 1.25 : 1)
     return 1
   }
 

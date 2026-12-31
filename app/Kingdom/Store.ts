@@ -1,5 +1,6 @@
 import type {} from '../Events'
 import { randomUUID } from 'node:crypto'
+import process from 'node:process'
 import { cache } from '@stacksjs/cache'
 import { cacheKey } from '@stacksjs/cache/key'
 import { config } from '@stacksjs/config'
@@ -16,6 +17,7 @@ import {
   resolveSettlersRaid,
   TEMPLE_BLESSINGS,
   validateRaidEligibility,
+  type RaidStance,
   type TempleBlessingId,
 } from '../../resources/game/kingdom-combat'
 import {
@@ -51,8 +53,9 @@ import {
 } from '../../resources/game/kingdom-sim'
 import { currentSeasonFor } from '../../resources/game/seasons'
 import { utcIsoWeekKey } from '../../resources/game/daily-contracts'
+import { utcDateKey } from '../../resources/game/daily-challenge'
 import { ensureEngagementBroadcastHub } from '../Engagement/BroadcastHub'
-import { dispatchUserPush, updateKingdomLiveActivity } from '../Engagement/PushDispatcher'
+import { dispatchUserPush, encryptPushField, updateKingdomLiveActivity } from '../Engagement/PushDispatcher'
 import { isInPlayerQuietHours } from '../Engagement/Sequences'
 import {
   awardSeasonRenown,
@@ -67,6 +70,7 @@ import {
 } from '../Engagement/Store'
 import { engagementTemplates } from '../Engagement/Templates'
 import { RoomError } from '../Multiplayer/Room'
+import { getGuildMemberRole, postGuildSystemBanner } from '../Social/Store'
 
 const VALID_RACES = new Set<Race>(['roman', 'egyptian', 'asian', 'amazon'])
 const REGION_BIOMES = ['heartland', 'riverlands', 'highlands', 'oasis', 'twin-fjords', 'volcanic-ring'] as const
@@ -325,8 +329,14 @@ export function ensureKingdomTables(): void {
   for (const alter of [
     'ALTER TABLE "kingdoms" ADD COLUMN "veteran_rank" INTEGER NOT NULL DEFAULT 1',
     'ALTER TABLE "kingdoms" ADD COLUMN "last_storage_checked_at" TEXT NOT NULL DEFAULT \'\'',
+    'ALTER TABLE "kingdoms" ADD COLUMN "queued_action_json" TEXT NOT NULL DEFAULT \'\'',
+    'ALTER TABLE "kingdoms" ADD COLUMN "last_pve_siege_date" TEXT NOT NULL DEFAULT \'\'',
     'ALTER TABLE "world_marches" ADD COLUMN "rally_contributions_json" TEXT NOT NULL DEFAULT \'[]\'',
     'ALTER TABLE "world_marches" ADD COLUMN "rally_closes_at" TEXT NOT NULL DEFAULT \'\'',
+    'ALTER TABLE "world_marches" ADD COLUMN "stance" TEXT NOT NULL DEFAULT \'balanced\'',
+    'ALTER TABLE "guild_citadels" ADD COLUMN "motd" TEXT NOT NULL DEFAULT \'\'',
+    'ALTER TABLE "guild_citadels" ADD COLUMN "daily_donation_log_json" TEXT NOT NULL DEFAULT \'{}\'',
+    'ALTER TABLE "guild_citadels" ADD COLUMN "last_monument_tick_at" TEXT NOT NULL DEFAULT \'\'',
     'ALTER TABLE "guild_diplomacies" ADD COLUMN "pending_from_guild" TEXT NOT NULL DEFAULT \'\'',
     'ALTER TABLE "guild_diplomacies" ADD COLUMN "accepted_at" TEXT NOT NULL DEFAULT \'\'',
     'ALTER TABLE "raid_reports" ADD COLUMN "scout_intel_json" TEXT NOT NULL DEFAULT \'\'',
@@ -552,16 +562,20 @@ function createWorldRegion(spiralIndex: number): RawRegion {
   return region
 }
 
-/** Allocates an open world coordinate `(wx, wy)` inside an infinite outward spiral of regions (auto-expanding at >=75% occupancy). */
-function allocateWorldCoordinates(): { region: RawRegion, worldX: number, worldY: number } {
+/** Allocates an open world coordinate `(wx, wy)` inside an infinite outward spiral of regions (supporting optional neighbor referral region). */
+function allocateWorldCoordinates(preferredRegionId?: number): { region: RawRegion, worldX: number, worldY: number } {
   ensureKingdomTables()
   let regions = db.unsafe('SELECT * FROM "world_regions" ORDER BY "spiral_index" ASC').execute() as unknown as RawRegion[]
   if (!regions.length) {
     regions = [createWorldRegion(0)]
   }
 
+  // O14: Honor preferredRegionId (neighbor referral) if it still has open slots
+  let target = preferredRegionId
+    ? regions.find(r => r.id === preferredRegionId && r.settlement_count < r.max_settlements)
+    : undefined
   // Pick first region below 75% occupancy; if all active regions exceed 75%, spawn the next spiral region automatically!
-  let target = regions.find(r => r.settlement_count < Math.floor(r.max_settlements * 0.75))
+  if (!target) target = regions.find(r => r.settlement_count < Math.floor(r.max_settlements * 0.75))
   if (!target) {
     const nextIdx = (regions[regions.length - 1]?.spiral_index ?? -1) + 1
     target = createWorldRegion(nextIdx)
@@ -682,12 +696,20 @@ export function reconcileKingdomNow(kingdomId: number, now: Date = new Date()) {
 
   const lastMs = Date.parse(k.last_simulated_at)
   const elapsedSeconds = Number.isFinite(lastMs) ? Math.max(0, Math.floor((now.getTime() - lastMs) / 1000)) : 0
-  let pantheonColonyFactions = 1
+  let pantheonCharterCivs: Race[] = [k.civilization as Race]
   try {
-    const civRows = db.unsafe('SELECT COUNT(DISTINCT "civilization") AS cnt FROM "kingdoms" WHERE "user_id" = ?', [k.user_id]).execute() as unknown as { cnt?: number }[]
-    pantheonColonyFactions = Math.max(1, Number(civRows[0]?.cnt ?? 1))
+    const civRows = db.unsafe('SELECT DISTINCT "civilization" FROM "kingdoms" WHERE "user_id" = ?', [k.user_id]).execute() as unknown as { civilization?: string }[]
+    const list = civRows.map(r => r.civilization as Race).filter(c => VALID_RACES.has(c))
+    if (list.length) pantheonCharterCivs = list
   }
   catch { /* ignore */ }
+  const homeAscension = (() => {
+    try {
+      const aRows = db.unsafe('SELECT MAX("ascension_level") AS asc_lv FROM "kingdoms" WHERE "user_id" = ? AND "slot_index" = 0', [k.user_id]).execute() as unknown as { asc_lv?: number }[]
+      return Math.max(0, Number(aRows[0]?.asc_lv ?? k.ascension_level ?? 0))
+    }
+    catch { return Number(k.ascension_level ?? 0) }
+  })()
   const sim = simulateOfflineProduction({
     stock: parseStock(k.stock_json),
     buildings,
@@ -695,13 +717,15 @@ export function reconcileKingdomNow(kingdomId: number, now: Date = new Date()) {
     techLevels,
     festivalActive,
     monumentBonus,
-    pantheonColonyFactions,
+    pantheonColonyFactions: pantheonCharterCivs.length,
+    pantheonCharterCivs,
+    ascensionLevel: homeAscension,
     civilization: k.civilization as Race,
     age: k.age,
     elapsedSeconds,
   })
 
-  // Auto-advance Capital Age & Builder Slots based on real settlement milestones
+  // Auto-advance Capital Age & Builder Slots based on real settlement milestones (Ascension II grants +1 Builder Slot!)
   const activeCount = buildings.filter(b => b.status === 'active').length
   const totalLevels = buildings.filter(b => b.status === 'active').reduce((sum, b) => sum + b.level, 0)
   const wonder = buildings.find(b => b.buildingType === 'great-wonder' && b.status === 'active')
@@ -712,27 +736,96 @@ export function reconcileKingdomNow(kingdomId: number, now: Date = new Date()) {
   else if (totalLevels >= 14) nextAge = Math.max(nextAge, 3)
   else if (activeCount >= 5 || totalLevels >= 7) nextAge = Math.max(nextAge, 2)
 
+  // K11: Award server-only 'wonder-architect' Royal Deed on Great Wonder Stage 1+ completion
+  if (wonder && wonder.level >= 1) {
+    void syncPlayerDeeds({ id: k.user_id, name: meta.name }, { 'wonder-architect': nowIso }, 'empire', { trustedServer: true }).catch(() => {})
+  }
+
   const nextGrid = gridSizeForAge(nextAge)
-  const nextBuilderSlots = residenceLv >= 5 ? 3 : k.builder_slots
+  const baseSlots = residenceLv >= 5 ? 3 : 2
+  const nextBuilderSlots = Math.max(k.builder_slots, baseSlots + (homeAscension >= 2 ? 1 : 0))
   const garrison = parseGarrison(k.garrison_json)
   const powerScore = computeKingdomPower(buildings, garrison, techLevels, nextAge)
 
   // Clear expired blessing
   const activeBlessing = (k.blessing_expires_at && Date.parse(k.blessing_expires_at) > now.getTime()) ? k.active_blessing : 'none'
 
-  // Persist exact fractional stock so frequent active clicks never truncate slow resource production
+  // Persist exact fractional stock with optimistic CAS (L17) so concurrent ticks never clobber stock mutations
   const exactStockJson = JSON.stringify(sim.exactStock)
-  db.unsafe(
+  const casRes = db.unsafe(
     `UPDATE "kingdoms"
      SET "stock_json" = ?, "age" = ?, "grid_size" = ?, "builder_slots" = ?, "power_score" = ?, "active_blessing" = ?, "last_simulated_at" = ?, "updated_at" = ?
-     WHERE "id" = ?`,
-    [exactStockJson, nextAge, nextGrid, nextBuilderSlots, powerScore, activeBlessing, nowIso, nowIso, kingdomId],
+     WHERE "id" = ? AND "last_simulated_at" = ? AND "updated_at" = ?`,
+    [exactStockJson, nextAge, nextGrid, nextBuilderSlots, powerScore, activeBlessing, nowIso, nowIso, kingdomId, k.last_simulated_at, k.updated_at],
   ).execute()
+  if (mutationCount(casRes) === 0) {
+    // Re-read fresh row if another request updated it concurrently
+    const freshK = (db.unsafe('SELECT * FROM "kingdoms" WHERE "id" = ? LIMIT 1', [kingdomId]).execute() as unknown as RawKingdom[])[0] ?? k
+    return { kingdom: freshK, buildings, techLevels, sim }
+  }
+
+  // O5: Auto-start free 1-slot Next Queue action when a Builder Slot opens up
+  const rawQueued = String((k as unknown as { queued_action_json?: string }).queued_action_json || '')
+  if (rawQueued) {
+    try {
+      const q = JSON.parse(rawQueued) as { kind?: string, buildingId?: number, techId?: string }
+      const busyBuilds = buildings.filter(b => b.status !== 'active').length
+      if (q.kind === 'upgrade' && q.buildingId && busyBuilds < nextBuilderSlots) {
+        const qb = buildings.find(b => b.id === q.buildingId && b.status === 'active')
+        if (qb) {
+          const plan = buildingUpgradePlan(qb.buildingType, qb.level + 1, k.civilization as Race)
+          let canPay = true
+          for (const [gk, gv] of Object.entries(plan.cost)) {
+            if (Math.floor(sim.exactStock[gk as KingdomGood] ?? 0) < Math.round(Number(gv ?? 0))) { canPay = false; break }
+          }
+          if (canPay) {
+            const nextSt = assertAndDeductCost(sim.exactStock, plan.cost)
+            const compAt = new Date(now.getTime() + plan.durationSeconds * 1000).toISOString()
+            db.unsafe('UPDATE "kingdoms" SET "stock_json" = ?, "queued_action_json" = \'\', "updated_at" = ? WHERE "id" = ?', [JSON.stringify(nextSt), nowIso, kingdomId]).execute()
+            db.unsafe('UPDATE "kingdom_buildings" SET "status" = \'upgrading\', "started_at" = ?, "completes_at" = ?, "updated_at" = ? WHERE "id" = ?', [nowIso, compAt, nowIso, qb.id]).execute()
+            qb.status = 'upgrading'
+            qb.startedAt = nowIso
+            qb.completesAt = compAt
+            Object.assign(sim.exactStock, nextSt)
+            scheduleDelayedKingdomJob('KingdomTimerCompleteJob', { userId: k.user_id, kingdomId, kind: 'building', entityId: qb.id, expectedCompletesAt: compAt }, plan.durationSeconds)
+          }
+        }
+      }
+      else if (q.kind === 'research' && q.techId) {
+        const activeRes = db.unsafe('SELECT "id" FROM "kingdom_researches" WHERE "user_id" = ? AND "status" = \'researching\' LIMIT 1', [k.user_id]).execute() as unknown as { id: number }[]
+        if (!activeRes[0]) {
+          const spec = IMPERIAL_TECH_TREE.find(t => t.id === q.techId)
+          const curLv = techLevels[q.techId] ?? 0
+          if (spec && nextAge >= spec.minAge && (spec.maxLevel === 0 || curLv < spec.maxLevel)) {
+            const plan = researchUpgradePlan(q.techId, curLv + 1, k.civilization as Race, wonder?.level ?? 0)
+            let canPay = true
+            for (const [gk, gv] of Object.entries(plan.cost)) {
+              if (Math.floor(sim.exactStock[gk as KingdomGood] ?? 0) < Math.round(Number(gv ?? 0))) { canPay = false; break }
+            }
+            if (canPay) {
+              const nextSt = assertAndDeductCost(sim.exactStock, plan.cost)
+              const compAt = new Date(now.getTime() + plan.durationSeconds * 1000).toISOString()
+              db.unsafe('UPDATE "kingdoms" SET "stock_json" = ?, "queued_action_json" = \'\', "updated_at" = ? WHERE "id" = ?', [JSON.stringify(nextSt), nowIso, kingdomId]).execute()
+              db.unsafe(
+                `INSERT INTO "kingdom_researches" ("user_id", "tech_id", "level", "status", "started_at", "completes_at", "created_at", "updated_at")
+                 VALUES (?, ?, ?, 'researching', ?, ?, ?, ?)
+                 ON CONFLICT("user_id", "tech_id") DO UPDATE SET
+                   "status" = 'researching', "started_at" = excluded."started_at", "completes_at" = excluded."completes_at", "updated_at" = excluded."updated_at"`,
+                [k.user_id, q.techId, curLv, nowIso, compAt, nowIso, nowIso],
+              ).execute()
+              Object.assign(sim.exactStock, nextSt)
+            }
+          }
+        }
+      }
+    }
+    catch { /* ignore malformed queue JSON */ }
+  }
 
   return {
     kingdom: {
       ...k,
-      stock_json: exactStockJson,
+      stock_json: JSON.stringify(sim.exactStock),
       age: nextAge,
       grid_size: nextGrid,
       builder_slots: nextBuilderSlots,
@@ -843,7 +936,7 @@ registerEmpireEngagementHooks({
 
 export async function foundKingdomFor(
   player: { id: number, name: string },
-  fields: { name?: unknown, civilization?: unknown, slotIndex?: unknown },
+  fields: { name?: unknown, civilization?: unknown, slotIndex?: unknown, referrerHandle?: unknown, preferredRegionId?: unknown },
 ) {
   ensureKingdomTables()
   const rawSlot = Number(fields.slotIndex ?? 0)
@@ -852,6 +945,26 @@ export async function foundKingdomFor(
   const civilization: Race = VALID_RACES.has(civRaw) ? civRaw : 'roman'
   const cleanName = String(fields.name ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 64)
     || (slotIndex === 0 ? `${player.name}'s Capital` : `${civilization.toUpperCase()} Colony #${slotIndex}`)
+
+  // O14: Resolve Neighbor Region Referral (?ref=<handle>) so invited friends land in the same World Region
+  let preferredRegionId = sanitizeFiniteInt(fields.preferredRegionId ?? 0, 0, 100_000) || undefined
+  let referrerUserId = 0
+  if (!preferredRegionId && typeof fields.referrerHandle === 'string' && fields.referrerHandle.trim()) {
+    try {
+      const refHandle = fields.referrerHandle.trim().toLowerCase()
+      const refRows = db.unsafe(
+        `SELECT p."user_id", k."region_id" FROM "player_profiles" p
+         JOIN "kingdoms" k ON k."user_id" = p."user_id" AND k."slot_index" = 0
+         WHERE LOWER(p."handle") = ? LIMIT 1`,
+        [refHandle],
+      ).execute() as unknown as { user_id: number, region_id: number }[]
+      if (refRows[0] && Number(refRows[0].user_id) !== player.id) {
+        preferredRegionId = Number(refRows[0].region_id)
+        referrerUserId = Number(refRows[0].user_id)
+      }
+    }
+    catch { /* ignore invalid referrer */ }
+  }
 
   const existingSlot = db.unsafe('SELECT "id" FROM "kingdoms" WHERE "user_id" = ? AND "slot_index" = ? LIMIT 1', [player.id, slotIndex]).execute() as unknown as { id: number }[]
   if (existingSlot[0]) throw new RoomError('You already control a settlement in that empire slot.', 409)
@@ -885,12 +998,12 @@ export async function foundKingdomFor(
     // Retry coordinate allocation on rare concurrent unique-slot collision
     let inserted = false
     for (let attempt = 0; attempt < 5 && !inserted; attempt++) {
-      const alloc = allocateWorldCoordinates()
+      const alloc = allocateWorldCoordinates(preferredRegionId)
       regionId = alloc.region.id
       try {
         await db.unsafe(
           `INSERT INTO "kingdoms" ("user_id", "slot_index", "region_id", "world_x", "world_y", "name", "civilization", "age", "ascension_level", "grid_size", "builder_slots", "stock_json", "garrison_json", "wounded_json", "onboarding_json", "pending_crates_json", "novice_shield_until", "honor_points", "power_score", "haste_minutes_bank", "last_simulated_at", "created_at", "updated_at")
-           VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 8, 2, ?, ?, '{}', ?, ?, ?, 100, 220, 15, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, 8, 2, ?, ?, '{}', ?, ?, ?, 100, 220, 15, ?, ?, ?)`,
           [
             player.id,
             slotIndex,
@@ -899,7 +1012,6 @@ export async function foundKingdomFor(
             alloc.worldY,
             cleanName,
             civilization,
-            slotIndex,
             JSON.stringify(STARTER_STOCK()),
             JSON.stringify(STARTER_GARRISON()),
             JSON.stringify(['deed-1-found']),
@@ -929,6 +1041,25 @@ export async function foundKingdomFor(
   })
 
   await flushRegionCache(regionId)
+  // O14: Companion Supply Crates when a referred neighbor settles in your World Region
+  if (slotIndex === 0 && referrerUserId > 0) {
+    grantEmpireSupplyCrate(referrerUserId, {
+      source: `referral:${player.id}`,
+      label: `Neighbor Companion Crate (${player.name})`,
+      planks: 120,
+      stone: 100,
+      gold: 12,
+      hasteMinutes: 20,
+    })
+    grantEmpireSupplyCrate(player.id, {
+      source: `referred-welcome:${referrerUserId}`,
+      label: 'Frontier Neighbor Welcome Crate',
+      planks: 120,
+      stone: 100,
+      gold: 12,
+      hasteMinutes: 20,
+    })
+  }
   awardSeasonRenown(player.id, slotIndex === 0 ? 50 : 180, 'kingdom-founded')
   const distinctCivs = db.unsafe('SELECT COUNT(DISTINCT "civilization") AS cnt FROM "kingdoms" WHERE "user_id" = ?', [player.id]).execute() as unknown as { cnt?: number }[]
   const deedsToGrant: Record<string, string> = {}
@@ -971,8 +1102,10 @@ export async function getKingdomStateFor(player: { id: number, name: string }) {
       activeEra: { id: season.eraId, name: season.name, subtitle: season.subtitle, plate: season.plate },
       onboarding: { completedStepIds: [], nextStep: FOUNDING_GOVERNOR_DEEDS[0]!, allDone: false },
       colonies: [],
+      empireHasteMinutes: 0,
+      pantheonAuras: [] as Race[],
       research: { active: null, levels: {} },
-      marches: { outgoing: [], incoming: [], stationedAllies: [] },
+      marches: { outgoing: [], incoming: [], stationedAllies: [], guildRallies: [] },
       unreadReportsCount: 0,
       guildCitadel: null,
     }
@@ -991,6 +1124,9 @@ export async function getKingdomStateFor(player: { id: number, name: string }) {
         nextUpgrade: buildingUpgradePlan(b.buildingType, b.level + 1, k.civilization as Race),
       }
     })
+    const harborLv = rec.buildings.find(b => b.buildingType === 'harbor' && b.status === 'active')?.level ?? 0
+    const rawQ = String((k as unknown as { queued_action_json?: string }).queued_action_json || '')
+    const queuedAction = rawQ ? parseJson<{ kind: string, buildingId?: number, techId?: string } | null>(rawQ, null) : null
     return {
       id: Number(k.id),
       slotIndex: Number(k.slot_index),
@@ -1012,6 +1148,10 @@ export async function getKingdomStateFor(player: { id: number, name: string }) {
       storageCap: rec.sim.storageCap,
       vaultFloorPerGood: rec.sim.vaultFloorPerGood,
       storageFullGoods: rec.sim.storageFullGoods,
+      starvedGoods: rec.sim.starvedGoods,
+      garrisonCap: computeGarrisonCap(rec.buildings),
+      marchSlotLimit: computeMarchSlotLimit(rec.techLevels, harborLv),
+      queuedAction,
       garrison: parseGarrison(k.garrison_json),
       wounded: parseGarrison(k.wounded_json),
       activeBlessing: k.active_blessing as TempleBlessingId,
@@ -1028,6 +1168,9 @@ export async function getKingdomStateFor(player: { id: number, name: string }) {
       buildings,
     }
   })
+
+  const empireHasteMinutes = colonies.reduce((sum, c) => sum + c.hasteMinutesBank, 0)
+  const pantheonAuras = [...new Set(colonies.map(c => c.civilization))]
 
   const home = rows[0]!
   const completedStepIds = parseJson<string[]>(home.onboarding_json, [])
@@ -1064,12 +1207,24 @@ export async function getKingdomStateFor(player: { id: number, name: string }) {
 
   const meta = safeUserMeta(player.id)
   const guildCitadel = meta.guildTag ? ensureGuildCitadel(meta.guildTag) : null
+  // K9: Query active guild rallies formed by guildmates so players can actually see & click "Join Rally"!
+  const guildRallies: RawMarch[] = meta.guildTag
+    ? (db.unsafe(
+        `SELECT m.* FROM "world_marches" m
+         JOIN "player_profiles" p ON p."user_id" = m."user_id"
+         WHERE m."kind" = 'rally_attack' AND m."status" = 'rallying' AND UPPER(TRIM(p."guild_tag")) = ?
+         ORDER BY m."arrives_at" ASC LIMIT 12`,
+        [meta.guildTag],
+      ).execute() as unknown as RawMarch[])
+    : []
 
   return {
     empireFounded: true,
     activeEra: { id: season.eraId, name: season.name, subtitle: season.subtitle, plate: season.plate },
     onboarding: { completedStepIds, nextStep, allDone: !nextStep },
     colonies,
+    empireHasteMinutes,
+    pantheonAuras,
     research: {
       active: activeRes[0] ? { techId: activeRes[0].tech_id, level: Number(activeRes[0].level), startedAt: activeRes[0].started_at, completesAt: activeRes[0].completes_at } : null,
       levels,
@@ -1078,6 +1233,7 @@ export async function getKingdomStateFor(player: { id: number, name: string }) {
       outgoing: outgoing.map(formatMarchView),
       incoming: incoming.map(formatMarchView),
       stationedAllies: stationed.map(formatMarchView),
+      guildRallies: guildRallies.map(formatMarchView),
     },
     unreadReportsCount: Number(unreadRep[0]?.cnt ?? 0),
     guildCitadel,
@@ -1208,7 +1364,8 @@ export async function constructBuilding(
     durationSeconds = plan.durationSeconds
     const nextStock = assertAndDeductCost(rec.sim.exactStock, plan.cost)
     completesAt = new Date(now.getTime() + durationSeconds * 1000).toISOString()
-    const liveToken = typeof fields.liveActivityToken === 'string' ? fields.liveActivityToken.trim().slice(0, 512) : ''
+    const rawLiveToken = typeof fields.liveActivityToken === 'string' ? fields.liveActivityToken.trim().slice(0, 512) : ''
+    const liveToken = rawLiveToken && /^[A-Za-z0-9._-]{16,512}$/.test(rawLiveToken) ? encryptPushField(rawLiveToken) : ''
 
     db.unsafe('UPDATE "kingdoms" SET "stock_json" = ?, "updated_at" = ? WHERE "id" = ?', [JSON.stringify(nextStock), nowIso, kingdomId]).execute()
     db.unsafe(
@@ -1286,16 +1443,27 @@ export async function applyBuildingHaste(player: { id: number, name: string }, k
 
   await transaction(async () => {
     const rec = reconcileKingdomNow(kingdomId, now)
-    const k = rec.kingdom
-    if (k.haste_minutes_bank < mins) {
-      throw new RoomError(`Need ${mins}m Builder Haste (banked: ${k.haste_minutes_bank}m). Win Daily Trials or Daily Contracts to earn more!`, 422)
-    }
     const target = rec.buildings.find(b => b.id === buildingId)
     if (!target || target.status === 'active') throw new RoomError('Choose an active construction or upgrade to accelerate.', 422)
 
+    // O2: Shared empire-wide Haste pool across all colonies (deduct from this colony first, then homeland/other colonies)
+    const allCols = await db.unsafe('SELECT "id", "haste_minutes_bank" FROM "kingdoms" WHERE "user_id" = ? ORDER BY CASE WHEN "id" = ? THEN 0 ELSE 1 END, "slot_index" ASC', [player.id, kingdomId]).execute() as unknown as { id: number, haste_minutes_bank: number }[]
+    const totalPool = allCols.reduce((s, c) => s + Math.max(0, Number(c.haste_minutes_bank ?? 0)), 0)
+    if (totalPool < mins) {
+      throw new RoomError(`Need ${mins}m Builder Haste (empire bank: ${totalPool}m). Win Daily Trials or Daily Contracts to earn more!`, 422)
+    }
+    let remainDeduct = mins
+    for (const c of allCols) {
+      if (remainDeduct <= 0) break
+      const take = Math.min(remainDeduct, Math.max(0, Number(c.haste_minutes_bank ?? 0)))
+      if (take > 0) {
+        await db.unsafe('UPDATE "kingdoms" SET "haste_minutes_bank" = "haste_minutes_bank" - ?, "updated_at" = ? WHERE "id" = ?', [take, nowIso, c.id]).execute()
+        remainDeduct -= take
+      }
+    }
+
     const nextCompleteMs = Math.max(now.getTime(), Date.parse(target.completesAt) - mins * 60_000)
     remainingSec = Math.max(0, Math.ceil((nextCompleteMs - now.getTime()) / 1000))
-    await db.unsafe('UPDATE "kingdoms" SET "haste_minutes_bank" = "haste_minutes_bank" - ?, "updated_at" = ? WHERE "id" = ?', [mins, nowIso, kingdomId]).execute()
     await db.unsafe('UPDATE "kingdom_buildings" SET "completes_at" = ?, "updated_at" = ? WHERE "id" = ?', [new Date(nextCompleteMs).toISOString(), nowIso, buildingId]).execute()
     reconcileKingdomNow(kingdomId, now)
     if (remainingSec === 0) {
@@ -1335,8 +1503,22 @@ export async function openSupplyCrate(player: { id: number, name: string }, king
 
   await transaction(async () => {
     const rec = reconcileKingdomNow(kingdomId, now)
-    const crates = parseJson<SupplyCrate[]>(rec.kingdom.pending_crates_json, [])
-    const idx = crates.findIndex(c => c.id === crateId)
+    let crateOwnerId = kingdomId
+    let crates = parseJson<SupplyCrate[]>(rec.kingdom.pending_crates_json, [])
+    let idx = crates.findIndex(c => c.id === crateId)
+    // O2: Allow opening Homeland Capital crates directly into any Overseas Colony!
+    if (idx < 0 && rec.kingdom.slot_index > 0) {
+      const homeRows = await db.unsafe('SELECT "id", "pending_crates_json" FROM "kingdoms" WHERE "user_id" = ? AND "slot_index" = 0 LIMIT 1', [player.id]).execute() as unknown as { id: number, pending_crates_json: string }[]
+      if (homeRows[0]) {
+        const homeCrates = parseJson<SupplyCrate[]>(homeRows[0].pending_crates_json, [])
+        const hIdx = homeCrates.findIndex(c => c.id === crateId)
+        if (hIdx >= 0) {
+          crateOwnerId = Number(homeRows[0].id)
+          crates = homeCrates
+          idx = hIdx
+        }
+      }
+    }
     if (idx < 0) throw new RoomError('Supply crate not found.', 404)
     opened = crates[idx]!
     const remaining = crates.filter(c => c.id !== crateId)
@@ -1348,10 +1530,19 @@ export async function openSupplyCrate(player: { id: number, name: string }, king
     if (opened.coal) stock.coal += Math.max(0, Number(opened.coal))
     if (opened.manna) stock.manna += Math.max(0, Number(opened.manna))
     if (opened.relicShards) stock.relicShards += Math.max(0, Number(opened.relicShards))
-    await db.unsafe(
-      'UPDATE "kingdoms" SET "stock_json" = ?, "haste_minutes_bank" = "haste_minutes_bank" + ?, "pending_crates_json" = ?, "updated_at" = ? WHERE "id" = ?',
-      [JSON.stringify(stock), Math.max(0, Number(opened.hasteMinutes || 0)), JSON.stringify(remaining), nowIso, kingdomId],
-    ).execute()
+    if (crateOwnerId === kingdomId) {
+      await db.unsafe(
+        'UPDATE "kingdoms" SET "stock_json" = ?, "haste_minutes_bank" = "haste_minutes_bank" + ?, "pending_crates_json" = ?, "updated_at" = ? WHERE "id" = ?',
+        [JSON.stringify(stock), Math.max(0, Number(opened.hasteMinutes || 0)), JSON.stringify(remaining), nowIso, kingdomId],
+      ).execute()
+    }
+    else {
+      await db.unsafe('UPDATE "kingdoms" SET "pending_crates_json" = ?, "updated_at" = ? WHERE "id" = ?', [JSON.stringify(remaining), nowIso, crateOwnerId]).execute()
+      await db.unsafe(
+        'UPDATE "kingdoms" SET "stock_json" = ?, "haste_minutes_bank" = "haste_minutes_bank" + ?, "updated_at" = ? WHERE "id" = ?',
+        [JSON.stringify(stock), Math.max(0, Number(opened.hasteMinutes || 0)), nowIso, kingdomId],
+      ).execute()
+    }
     awardOnboardingStep(rec.kingdom, 'deed-7-classic-bridge')
   })
 
@@ -1362,13 +1553,214 @@ export async function collectHarvest(player: { id: number, name: string }, kingd
   requireOwnedKingdom(player.id, kingdomId)
   const rec = reconcileKingdomNow(kingdomId, new Date())
   const planksDelta = Number(rec.sim.producedDelta.planks ?? 0)
-  if (planksDelta > 0) {
-    await syncContractProgress(player, { kingdomPlanksHarvested: planksDelta }, undefined, { trustedServer: true })
+  const stoneDelta = Number(rec.sim.producedDelta.stone ?? 0)
+  if (planksDelta > 0 || stoneDelta > 0) {
+    await syncContractProgress(
+      player,
+      {
+        ...(planksDelta > 0 ? { kingdomPlanksHarvested: planksDelta } : {}),
+        ...(stoneDelta > 0 ? { kingdomStoneHarvested: stoneDelta } : {}),
+      },
+      undefined,
+      { trustedServer: true },
+    )
   }
   return {
     producedDelta: rec.sim.producedDelta,
     state: await getKingdomStateFor(player),
   }
+}
+
+/** O5: Apply earned empire-wide Haste minutes to accelerate active Imperial Academy research. */
+export async function applyResearchHaste(player: { id: number, name: string }, minutesRequested = 15) {
+  ensureKingdomTables()
+  const mins = sanitizeFiniteInt(minutesRequested, 5, 120)
+  const now = new Date()
+  const nowIso = now.toISOString()
+
+  await transaction(async () => {
+    const active = await db.unsafe(
+      'SELECT "id", "tech_id", "completes_at" FROM "kingdom_researches" WHERE "user_id" = ? AND "status" = \'researching\' LIMIT 1',
+      [player.id],
+    ).execute() as unknown as { id: number, tech_id: string, completes_at: string }[]
+    const cur = active[0]
+    if (!cur) throw new RoomError('No Imperial Academy research is currently in progress.', 422)
+
+    const allCols = await db.unsafe('SELECT "id", "haste_minutes_bank" FROM "kingdoms" WHERE "user_id" = ? ORDER BY "slot_index" ASC', [player.id]).execute() as unknown as { id: number, haste_minutes_bank: number }[]
+    const totalPool = allCols.reduce((s, c) => s + Math.max(0, Number(c.haste_minutes_bank ?? 0)), 0)
+    if (totalPool < mins) {
+      throw new RoomError(`Need ${mins}m Haste (empire bank: ${totalPool}m).`, 422)
+    }
+    let remain = mins
+    for (const c of allCols) {
+      if (remain <= 0) break
+      const take = Math.min(remain, Math.max(0, Number(c.haste_minutes_bank ?? 0)))
+      if (take > 0) {
+        await db.unsafe('UPDATE "kingdoms" SET "haste_minutes_bank" = "haste_minutes_bank" - ?, "updated_at" = ? WHERE "id" = ?', [take, nowIso, c.id]).execute()
+        remain -= take
+      }
+    }
+    const nextCompMs = Math.max(now.getTime(), Date.parse(cur.completes_at) - mins * 60_000)
+    await db.unsafe('UPDATE "kingdom_researches" SET "completes_at" = ?, "updated_at" = ? WHERE "id" = ?', [new Date(nextCompMs).toISOString(), nowIso, cur.id]).execute()
+    getTechLevels(player.id, nowIso)
+  })
+
+  return getKingdomStateFor(player)
+}
+
+/** O5: Free 1-slot "Next Queue" allowing players to queue 1 upcoming building upgrade or tech research overnight. */
+export async function queueNextEmpireAction(
+  player: { id: number, name: string },
+  kingdomId: number,
+  action: { kind: 'upgrade' | 'research' | 'clear', buildingId?: number, techId?: string },
+) {
+  requireOwnedKingdom(player.id, kingdomId)
+  const nowIso = new Date().toISOString()
+  if (action.kind === 'clear') {
+    await db.unsafe('UPDATE "kingdoms" SET "queued_action_json" = \'\', "updated_at" = ? WHERE "id" = ?', [nowIso, kingdomId]).execute()
+    return getKingdomStateFor(player)
+  }
+  if (action.kind === 'upgrade') {
+    const bId = sanitizeFiniteInt(action.buildingId ?? 0, 1, 10_000_000)
+    const rows = db.unsafe('SELECT "id" FROM "kingdom_buildings" WHERE "id" = ? AND "kingdom_id" = ? LIMIT 1', [bId, kingdomId]).execute() as unknown as { id: number }[]
+    if (!rows[0]) throw new RoomError('Building not found in this Capital.', 404)
+    await db.unsafe('UPDATE "kingdoms" SET "queued_action_json" = ?, "updated_at" = ? WHERE "id" = ?', [JSON.stringify({ kind: 'upgrade', buildingId: bId }), nowIso, kingdomId]).execute()
+    return getKingdomStateFor(player)
+  }
+  const techId = String(action.techId || '').trim()
+  if (!IMPERIAL_TECH_TREE.some(t => t.id === techId)) throw new RoomError('Unknown Academy technology.', 422)
+  await db.unsafe('UPDATE "kingdoms" SET "queued_action_json" = ?, "updated_at" = ? WHERE "id" = ?', [JSON.stringify({ kind: 'research', techId }), nowIso, kingdomId]).execute()
+  return getKingdomStateFor(player)
+}
+
+/** O3: Non-destructive Pantheon Ascension prestige (+5% all-colony output, +10% cap, +1 Builder Slot at Ascension II). */
+export async function ascendEmpireFor(player: { id: number, name: string }, kingdomId: number) {
+  const k = requireOwnedKingdom(player.id, kingdomId)
+  if (k.slot_index !== 0) throw new RoomError('Pantheon Ascension must be enacted from your Homeland Capital.', 422)
+  const now = new Date()
+  const nowIso = now.toISOString()
+  let nextAscension = 0
+
+  await transaction(async () => {
+    const rec = reconcileKingdomNow(k.id, now)
+    const curAsc = Math.max(0, Number(rec.kingdom.ascension_level ?? 0))
+    const reqWonderStage = 5 * (curAsc + 1)
+    const reqShards = 20 * (curAsc + 1)
+    const wonder = rec.buildings.find(b => b.buildingType === 'great-wonder' && b.status === 'active')
+    if (!wonder || wonder.level < reqWonderStage) {
+      throw new RoomError(`Complete Great Wonder Stage ${reqWonderStage} to enact Pantheon Ascension ${curAsc + 1}.`, 422)
+    }
+    const nextStock = assertAndDeductCost(rec.sim.exactStock, { relicShards: reqShards })
+    nextAscension = curAsc + 1
+    await db.unsafe(
+      'UPDATE "kingdoms" SET "stock_json" = ?, "ascension_level" = ?, "updated_at" = ? WHERE "id" = ?',
+      [JSON.stringify(nextStock), nextAscension, nowIso, k.id],
+    ).execute()
+    reconcileKingdomNow(k.id, now)
+  })
+
+  await flushRegionCache(k.region_id)
+  awardSeasonRenown(player.id, 300, `pantheon-ascension:${nextAscension}`)
+  return { ascended: true, ascensionLevel: nextAscension, state: await getKingdomStateFor(player) }
+}
+
+/** O4: Daily opt-in Peaceful Governor PvE Defense Siege ("Test Your Walls: Ashen Corsair Siege") with zero plunder risk! */
+export async function launchPeacefulPvESiege(player: { id: number, name: string }, kingdomId: number) {
+  const k = requireOwnedKingdom(player.id, kingdomId)
+  const now = new Date()
+  const nowIso = now.toISOString()
+  const todayKey = utcDateKey(now)
+  let resultSummary: ReturnType<typeof resolveSettlersRaid> | null = null
+  let reportId = 0
+
+  await transaction(async () => {
+    const rec = reconcileKingdomNow(k.id, now)
+    const lastDate = String((rec.kingdom as unknown as { last_pve_siege_date?: string }).last_pve_siege_date || '')
+    if (lastDate === todayKey) {
+      throw new RoomError('You already repelled today\'s Ashen Corsair Siege. Another wave gathers at 00:00 UTC!', 429)
+    }
+    const waveScale = Math.max(1, rec.kingdom.age)
+    const corsairUnits: GarrisonComposition = {
+      swordsmen: 5 * waveScale,
+      archers: 4 * waveScale,
+      spearmen: 3 * waveScale,
+      priests: waveScale >= 3 ? 1 : 0,
+      siege: waveScale >= 4 ? 1 : 0,
+      donkeys: 0,
+      ships: 0,
+    }
+    const watchtowerLevels = rec.buildings.filter(b => b.buildingType === 'watchtower' && b.status === 'active').reduce((s, b) => s + b.level, 0)
+    const castleLevel = rec.buildings.find(b => b.buildingType === 'castle' && b.status === 'active')?.level ?? 0
+    const healerTentLevel = rec.buildings.filter(b => b.buildingType === 'healer-tent' && b.status === 'active').reduce((s, b) => s + b.level, 0)
+    const defGarrison = parseGarrison(rec.kingdom.garrison_json)
+
+    const result = resolveSettlersRaid({
+      seed: k.id * 919 + Number(todayKey.replace(/-/g, '')),
+      attacker: {
+        civilization: 'asian',
+        units: corsairUnits,
+        goldBars: waveScale * 4,
+      },
+      defender: {
+        civilization: rec.kingdom.civilization as Race,
+        units: defGarrison,
+        goldBars: rec.sim.nextStock.gold,
+        steelTechLevel: rec.techLevels['tempered-steel'] ?? 0,
+        healerTechLevel: rec.techLevels['field-healers'] ?? 0,
+        healerTentLevel,
+        watchtowerLevels,
+        castleLevel,
+        veteranRank: Number((rec.kingdom as unknown as { veteran_rank?: number }).veteran_rank ?? 1),
+        blessing: rec.kingdom.active_blessing as TempleBlessingId,
+      },
+      defenderStock: EMPTY_STOCK(),
+      defenderVaultFloor: 999_999, // Zero plunder risk!
+      attackerAge: waveScale,
+      defenderAge: rec.kingdom.age,
+      isPvE: true,
+    })
+    resultSummary = result
+    // Zero permanent troop deaths on Peaceful Defense Drill: half of simulated casualties go to Healer Tent, rest hold!
+    const nextWounded = parseGarrison(rec.kingdom.wounded_json)
+    const nextGarrison = { ...defGarrison }
+    for (const u of ['swordsmen', 'archers', 'spearmen', 'priests'] as const) {
+      const drillWounded = Math.min(nextGarrison[u], Math.ceil(result.defenderWounded[u] * 0.5))
+      nextGarrison[u] -= drillWounded
+      nextWounded[u] += drillWounded
+    }
+    const nextStock = { ...rec.sim.exactStock }
+    const wonDefense = result.winner === 'defender'
+    if (wonDefense) {
+      nextStock.planks += 80 * waveScale
+      nextStock.stone += 60 * waveScale
+      nextStock.gold += 6 * waveScale
+      nextStock.relicShards += 1
+    }
+    await db.unsafe(
+      `UPDATE "kingdoms"
+       SET "stock_json" = ?, "garrison_json" = ?, "wounded_json" = ?, "last_pve_siege_date" = ?,
+           "raids_defended" = "raids_defended" + ?, "honor_points" = "honor_points" + ?, "updated_at" = ?
+       WHERE "id" = ?`,
+      [JSON.stringify(nextStock), JSON.stringify(nextGarrison), JSON.stringify(nextWounded), todayKey, wonDefense ? 1 : 0, wonDefense ? 15 : 5, nowIso, k.id],
+    ).execute()
+
+    const ins = await db.unsafe(
+      `INSERT INTO "raid_reports" ("march_id", "kind", "attacker_user_id", "defender_user_id", "attacker_kingdom_id", "defender_kingdom_id", "attacker_name", "defender_name", "winner", "seed", "rounds_json", "loot_json", "attacker_losses_json", "defender_losses_json", "defender_wounded_json", "honor_delta", "attacker_kampfkraft", "defender_kampfkraft", "read_by_attacker", "created_at", "updated_at")
+       VALUES (0, 'pve_defense', 0, ?, 0, ?, 'Ashen Corsair Armada', ?, ?, ?, ?, '{}', ?, ?, ?, ?, ?, ?, 1, ?, ?)
+       RETURNING "id"`,
+      [
+        player.id, k.id, rec.kingdom.name, result.winner, k.id * 919,
+        JSON.stringify(result.rounds), JSON.stringify(result.attackerLosses), JSON.stringify(EMPTY_GARRISON()), JSON.stringify(result.defenderWounded),
+        wonDefense ? 15 : 5, result.attackerKampfkraftPct, result.defenderKampfkraftPct, nowIso, nowIso,
+      ],
+    ).execute() as unknown as { id: number }[]
+    reportId = Number(ins[0]?.id ?? 0)
+  })
+
+  if (resultSummary && (resultSummary as ReturnType<typeof resolveSettlersRaid>).winner === 'defender') {
+    awardSeasonRenown(player.id, 45, 'pve-defense-victory')
+  }
+  return { ok: true, reportId, result: resultSummary, state: await getKingdomStateFor(player) }
 }
 
 export async function startAcademyResearch(player: { id: number, name: string }, kingdomId: number, techId: string) {
@@ -1537,7 +1929,7 @@ export async function activateTempleBlessing(player: { id: number, name: string 
 }
 
 export async function activateMannaPeaceShield(player: { id: number, name: string }, kingdomId: number) {
-  requireOwnedKingdom(player.id, kingdomId)
+  const k = requireOwnedKingdom(player.id, kingdomId)
   const now = new Date()
   const nowIso = now.toISOString()
   await transaction(async () => {
@@ -1551,6 +1943,7 @@ export async function activateMannaPeaceShield(player: { id: number, name: strin
       [JSON.stringify(nextStock), until, nowIso, kingdomId],
     ).execute()
   })
+  await flushRegionCache(k.region_id)
   return getKingdomStateFor(player)
 }
 
@@ -1574,7 +1967,106 @@ export async function togglePeacefulGovernorMode(player: { id: number, name: str
     'UPDATE "kingdoms" SET "peaceful_mode" = ?, "peaceful_toggle_at" = ?, "updated_at" = ? WHERE "user_id" = ?',
     [enabled ? 1 : 0, now.toISOString(), now.toISOString(), player.id],
   ).execute()
+  const regionRows = db.unsafe('SELECT DISTINCT "region_id" FROM "kingdoms" WHERE "user_id" = ?', [player.id]).execute() as unknown as { region_id: number }[]
+  for (const r of regionRows) await flushRegionCache(Number(r.region_id))
   return getKingdomStateFor(player)
+}
+
+/** Shared atomic weekly Guild War points helper (K12): initializes missing citadels & rolls week keys atomically. */
+function addGuildWeeklyCampaignPoints(guildTagRaw: string, points: number, now: Date = new Date()): void {
+  const cleanTag = guildTagRaw.trim().toUpperCase().slice(0, 5)
+  const pts = Math.max(0, Math.round(points))
+  if (!cleanTag || pts <= 0) return
+  ensureGuildCitadel(cleanTag)
+  const weekKey = utcIsoWeekKey(now)
+  const nowIso = now.toISOString()
+  db.unsafe(
+    `UPDATE "guild_citadels"
+     SET "weekly_campaign_points" = CASE WHEN "weekly_campaign_week_key" = ? THEN "weekly_campaign_points" + ? ELSE ? END,
+         "weekly_campaign_week_key" = ?,
+         "updated_at" = ?
+     WHERE "guild_tag" = ?`,
+    [weekKey, pts, pts, weekKey, nowIso, cleanTag],
+  ).execute()
+}
+
+function areRivalGuilds(tagA: string, tagB: string): boolean {
+  if (!tagA || !tagB || tagA === tagB) return false
+  const [ga, gb] = [tagA, tagB].sort()
+  const rows = db.unsafe('SELECT "stance" FROM "guild_diplomacies" WHERE "guild_a" = ? AND "guild_b" = ? LIMIT 1', [ga, gb]).execute() as unknown as { stance?: string }[]
+  return rows[0]?.stance === 'rival'
+}
+
+/** K9 + L12: Splits survivors & loot back to the rally leader AND every Guild Rally contributor, returning all created/updated return march IDs. */
+async function splitAndReturnRallyMarch(params: {
+  marchId: number
+  fresh: RawMarch
+  survivors: GarrisonComposition
+  committedTotalUnits: GarrisonComposition
+  loot: Partial<KingdomStock>
+  targetKingdomId: number
+  targetX: number
+  targetY: number
+  returnSec: number
+  now: Date
+}): Promise<Array<{ marchId: number, arrivesAt: string, delaySec: number }>> {
+  const { marchId, fresh, survivors, committedTotalUnits, loot, targetKingdomId, targetX, targetY, returnSec, now } = params
+  const nowIso = now.toISOString()
+  const returnArrivesAt = new Date(now.getTime() + returnSec * 1000).toISOString()
+  const scheduled: Array<{ marchId: number, arrivesAt: string, delaySec: number }> = []
+  const rallyContribs = parseJson<Array<{ userId: number, sourceKingdomId: number, units: GarrisonComposition }>>(
+    String((fresh as unknown as { rally_contributions_json?: string }).rally_contributions_json || '[]'),
+    [],
+  )
+
+  if (fresh.kind === 'rally_attack' && rallyContribs.length > 0) {
+    const leaderSurvivors = { ...survivors }
+    const leaderLoot: Partial<KingdomStock> = { ...loot }
+    const totalCommitted = Math.max(1, committedTotalUnits.swordsmen + committedTotalUnits.archers + committedTotalUnits.spearmen + committedTotalUnits.priests + committedTotalUnits.siege)
+    const totalSurvived = survivors.swordsmen + survivors.archers + survivors.spearmen + survivors.priests + survivors.siege
+    const survivorRate = Math.max(0, Math.min(1, totalSurvived / totalCommitted))
+    for (const contrib of rallyContribs) {
+      const cUnits = EMPTY_GARRISON()
+      let cTotal = 0
+      for (const k of ['swordsmen', 'archers', 'spearmen', 'priests', 'siege'] as const) {
+        const sent = Math.max(0, Number(contrib.units[k] || 0))
+        cTotal += sent
+        const back = Math.min(leaderSurvivors[k], Math.round(sent * survivorRate))
+        cUnits[k] = back
+        leaderSurvivors[k] = Math.max(0, leaderSurvivors[k] - back)
+      }
+      const share = cTotal / totalCommitted
+      const cLoot: Partial<KingdomStock> = {}
+      for (const [gk, gv] of Object.entries(loot)) {
+        const take = Math.min(Number(leaderLoot[gk as KingdomGood] || 0), Math.floor(Number(gv || 0) * share))
+        if (take > 0) {
+          cLoot[gk as KingdomGood] = take
+          leaderLoot[gk as KingdomGood] = Math.max(0, Number(leaderLoot[gk as KingdomGood] || 0) - take)
+        }
+      }
+      const ins = await db.unsafe(
+        `INSERT INTO "world_marches" ("user_id", "source_kingdom_id", "target_kingdom_id", "target_landmark_id", "target_x", "target_y", "kind", "units_json", "cargo_json", "departs_at", "arrives_at", "status", "created_at", "updated_at")
+         VALUES (?, ?, ?, 0, ?, ?, 'return', ?, ?, ?, ?, 'returning', ?, ?)
+         RETURNING "id"`,
+        [contrib.userId, contrib.sourceKingdomId, targetKingdomId, targetX, targetY, JSON.stringify(cUnits), JSON.stringify(cLoot), nowIso, returnArrivesAt, nowIso, nowIso],
+      ).execute() as unknown as { id: number }[]
+      const cid = Number(ins[0]?.id ?? 0)
+      if (cid > 0) scheduled.push({ marchId: cid, arrivesAt: returnArrivesAt, delaySec: returnSec })
+    }
+    await db.unsafe(
+      'UPDATE "world_marches" SET "status" = \'returning\', "kind" = \'return\', "units_json" = ?, "cargo_json" = ?, "rally_contributions_json" = \'[]\', "departs_at" = ?, "arrives_at" = ?, "updated_at" = ? WHERE "id" = ?',
+      [JSON.stringify(leaderSurvivors), JSON.stringify(leaderLoot), nowIso, returnArrivesAt, nowIso, marchId],
+    ).execute()
+    scheduled.push({ marchId, arrivesAt: returnArrivesAt, delaySec: returnSec })
+    return scheduled
+  }
+
+  await db.unsafe(
+    'UPDATE "world_marches" SET "status" = \'returning\', "kind" = \'return\', "units_json" = ?, "cargo_json" = ?, "departs_at" = ?, "arrives_at" = ?, "updated_at" = ? WHERE "id" = ?',
+    [JSON.stringify(survivors), JSON.stringify(loot), nowIso, returnArrivesAt, nowIso, marchId],
+  ).execute()
+  scheduled.push({ marchId, arrivesAt: returnArrivesAt, delaySec: returnSec })
+  return scheduled
 }
 
 export async function dispatchWorldMarch(
@@ -1591,6 +2083,9 @@ export async function dispatchWorldMarch(
   let travelSec = 120
   let arrivesAt = nowIso
   let raidNotify: { defenderUserId: number, kingdomName: string, minutes: number } | null = null
+  let rallyNotify: { guildTag: string, targetName: string } | null = null
+  const rawStance = String(fields.stance ?? 'balanced')
+  const stance: RaidStance = (['balanced', 'phalanx', 'volley-screen', 'siege-breach'] as const).includes(rawStance as RaidStance) ? (rawStance as RaidStance) : 'balanced'
 
   await transaction(async () => {
     const rec = reconcileKingdomNow(sourceKingdomId, now)
@@ -1623,6 +2118,7 @@ export async function dispatchWorldMarch(
     let targetY = src.world_y + 2
     let routeId = ''
     let rallyId = ''
+    let rallyClosesAt = ''
     let initialStatus: 'marching' | 'rallying' = 'marching'
     let cargo: Partial<KingdomStock> = {}
     let nextStock = { ...rec.sim.exactStock }
@@ -1637,12 +2133,14 @@ export async function dispatchWorldMarch(
       }
       if (garrison.ships < route.minShips) throw new RoomError(`Requires ${route.minShips} vessel(s) in harbor.`, 422)
       nextStock = assertAndDeductCost(nextStock, route.rationCost)
+      sendUnits.swordsmen = 0; sendUnits.archers = 0; sendUnits.spearmen = 0; sendUnits.priests = 0; sendUnits.siege = 0; sendUnits.donkeys = 0
       sendUnits.ships = route.minShips
       const harborAdj = buildingAdjacencyMultiplier(harbor, rec.buildings).multiplier
       const expMult = (1 + speedLv * 0.06) * civTraits.expeditionSpeedMult * harborAdj * (src.civilization === 'asian' && wonderLv > 0 ? 1.2 : 1)
       travelSec = Math.max(60, Math.round(route.durationSeconds / expMult))
     }
     else if (kind === 'scout') {
+      sendUnits.swordsmen = 0; sendUnits.archers = 0; sendUnits.spearmen = 0; sendUnits.priests = 0; sendUnits.siege = 0; sendUnits.donkeys = 0; sendUnits.ships = 0
       if (targetKingdomId > 0) {
         const def = (await db.unsafe('SELECT * FROM "kingdoms" WHERE "id" = ? LIMIT 1', [targetKingdomId]).execute() as unknown as RawKingdom[])[0]
         if (!def) throw new RoomError('Target empire not found.', 404)
@@ -1674,6 +2172,7 @@ export async function dispatchWorldMarch(
         const myTag = safeUserMeta(player.id).guildTag
         if (!myTag) throw new RoomError('Join or set a Guild [TAG] to sound a Guild Rally Horn.', 422)
         rallyId = `rally-${myTag}-${Date.now().toString(36)}`
+        rallyClosesAt = new Date(now.getTime() + 300_000).toISOString()
         initialStatus = 'rallying'
       }
 
@@ -1695,7 +2194,10 @@ export async function dispatchWorldMarch(
         targetX = lm.world_x
         targetY = lm.world_y
         travelSec = Math.max(60, Math.round(marchTravelSeconds(worldDistance(src.world_x, src.world_y, targetX, targetY), 'landmark_capture', speedLv) / civTraits.marchSpeedMult))
-        if (isRally) travelSec += 300 // 5m Guild Rally horn window
+        if (isRally) {
+          travelSec += 300
+          rallyNotify = { guildTag: myTag, targetName: lm.name }
+        }
       }
       else {
         const isRevenge = kind === 'revenge_raid'
@@ -1748,6 +2250,10 @@ export async function dispatchWorldMarch(
           'SELECT "created_at" FROM "raid_reports" WHERE "attacker_user_id" = ? AND "defender_user_id" = ? AND "kind" IN (\'raid\', \'rally_attack\', \'live_siege\') ORDER BY "id" DESC LIMIT 1',
           [player.id, def.user_id],
         ).execute() as unknown as { created_at: string }[]
+        const rivalWar = areRivalGuilds(atkTag, defTag)
+        const effectiveLastRaidAt = rivalWar && lastPair[0]?.created_at && (now.getTime() - Date.parse(lastPair[0].created_at) >= 6 * 3_600_000)
+          ? undefined
+          : lastPair[0]?.created_at
 
         const elig = validateRaidEligibility({
           attackerUserId: player.id,
@@ -1758,7 +2264,7 @@ export async function dispatchWorldMarch(
           defenderPeacefulMode: Boolean(def.peaceful_mode),
           defenderNoviceShieldUntil: def.novice_shield_until,
           defenderPeaceShieldUntil: def.peace_shield_until,
-          lastRaidByAttackerAt: lastPair[0]?.created_at,
+          lastRaidByAttackerAt: effectiveLastRaidAt,
           isRevengeRaid: isRevenge,
           attackerGuildTag: atkTag,
           defenderGuildTag: defTag,
@@ -1776,7 +2282,10 @@ export async function dispatchWorldMarch(
         targetX = def.world_x
         targetY = def.world_y
         travelSec = Math.max(60, Math.round(marchTravelSeconds(worldDistance(src.world_x, src.world_y, targetX, targetY), isRevenge ? 'revenge_raid' : 'raid', speedLv) / civTraits.marchSpeedMult))
-        if (isRally) travelSec += 300
+        if (isRally) {
+          travelSec += 300
+          rallyNotify = { guildTag: atkTag, targetName: def.name }
+        }
         raidNotify = { defenderUserId: def.user_id, kingdomName: def.name, minutes: Math.max(1, Math.ceil(travelSec / 60)) }
       }
     }
@@ -1814,6 +2323,7 @@ export async function dispatchWorldMarch(
         const adjMult = buildingAdjacencyMultiplier(bInst, rec.buildings).multiplier
         if (isNaval) {
           if (garrison.ships < 1) throw new RoomError('Build at least 1 Ship before sending a Naval Cargo Transfer.', 422)
+          sendUnits.swordsmen = 0; sendUnits.archers = 0; sendUnits.spearmen = 0; sendUnits.priests = 0; sendUnits.siege = 0; sendUnits.donkeys = 0
           const shipsUsed = Math.max(1, Math.min(garrison.ships, sendUnits.ships || 1))
           sendUnits.ships = shipsUsed
           const maxCargo = Math.round(shipsUsed * 400 * adjMult)
@@ -1821,7 +2331,7 @@ export async function dispatchWorldMarch(
           const sanitizedCargo: Partial<KingdomStock> = {}
           let totalCargo = 0
           for (const [gk, rawV] of Object.entries(rawCargo)) {
-            if (gk === 'relicShards' || !(gk in nextStock)) throw new RoomError(`Resource "${gk}" cannot be shipped by cargo fleet.`, 422)
+            if ((gk === 'relicShards' && target.user_id !== player.id) || !(gk in nextStock)) throw new RoomError(`Resource "${gk}" cannot be shipped by cargo fleet.`, 422)
             const num = Number(rawV)
             if (!Number.isFinite(num) || num < 0) throw new RoomError(`Cargo amount for ${gk} must be a positive number.`, 422)
             const cleanQty = Math.floor(num)
@@ -1837,6 +2347,7 @@ export async function dispatchWorldMarch(
         }
         else {
           if (garrison.donkeys < 1) throw new RoomError('Train at least 1 Donkey before sending a Trade Caravan.', 422)
+          sendUnits.swordsmen = 0; sendUnits.archers = 0; sendUnits.spearmen = 0; sendUnits.priests = 0; sendUnits.siege = 0; sendUnits.ships = 0
           const donkeysUsed = Math.max(1, Math.min(garrison.donkeys, sendUnits.donkeys || 1))
           sendUnits.donkeys = donkeysUsed
           const maxCargo = Math.round(donkeysUsed * 120 * adjMult)
@@ -1844,7 +2355,7 @@ export async function dispatchWorldMarch(
           const sanitizedCargo: Partial<KingdomStock> = {}
           let totalCargo = 0
           for (const [gk, rawV] of Object.entries(rawCargo)) {
-            if (!(gk in nextStock)) throw new RoomError(`Invalid cargo resource "${gk}".`, 422)
+            if ((gk === 'relicShards' && target.user_id !== player.id) || !(gk in nextStock)) throw new RoomError(`Resource "${gk}" cannot be sent via cross-account Trade Caravan.`, 422)
             const num = Number(rawV)
             if (!Number.isFinite(num) || num < 0) throw new RoomError(`Cargo amount for ${gk} must be a positive number.`, 422)
             const cleanQty = Math.floor(num)
@@ -1872,16 +2383,18 @@ export async function dispatchWorldMarch(
       garrison[key] = Math.max(0, garrison[key] - sendUnits[key])
     }
     arrivesAt = new Date(now.getTime() + travelSec * 1000).toISOString()
-    const liveToken = typeof fields.liveActivityToken === 'string' ? fields.liveActivityToken.trim().slice(0, 512) : ''
+    const rawLiveToken = typeof fields.liveActivityToken === 'string' ? fields.liveActivityToken.trim().slice(0, 512) : ''
+    const liveToken = rawLiveToken && /^[A-Za-z0-9._-]{16,512}$/.test(rawLiveToken) ? encryptPushField(rawLiveToken) : ''
 
     await db.unsafe(
       'UPDATE "kingdoms" SET "stock_json" = ?, "garrison_json" = ?, "updated_at" = ? WHERE "id" = ?',
       [JSON.stringify(nextStock), JSON.stringify(garrison), nowIso, src.id],
     ).execute()
 
-    await db.unsafe(
-      `INSERT INTO "world_marches" ("user_id", "source_kingdom_id", "target_kingdom_id", "target_landmark_id", "target_x", "target_y", "kind", "route_id", "rally_id", "units_json", "cargo_json", "blessing_id", "departs_at", "arrives_at", "status", "revenge_for_report_id", "live_activity_token", "created_at", "updated_at")
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    const inserted = await db.unsafe(
+      `INSERT INTO "world_marches" ("user_id", "source_kingdom_id", "target_kingdom_id", "target_landmark_id", "target_x", "target_y", "kind", "route_id", "rally_id", "rally_closes_at", "stance", "units_json", "cargo_json", "blessing_id", "departs_at", "arrives_at", "status", "revenge_for_report_id", "live_activity_token", "created_at", "updated_at")
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       RETURNING "id"`,
       [
         player.id,
         src.id,
@@ -1892,6 +2405,8 @@ export async function dispatchWorldMarch(
         kind,
         routeId,
         rallyId,
+        rallyClosesAt,
+        stance,
         JSON.stringify(sendUnits),
         JSON.stringify(cargo),
         src.active_blessing,
@@ -1903,8 +2418,7 @@ export async function dispatchWorldMarch(
         nowIso,
         nowIso,
       ],
-    ).execute()
-    const inserted = await db.unsafe('SELECT "id" FROM "world_marches" WHERE "user_id" = ? ORDER BY "id" DESC LIMIT 1', [player.id]).execute() as unknown as { id: number }[]
+    ).execute() as unknown as { id: number }[]
     marchId = Number(inserted[0]?.id ?? 0)
     // Award onboarding steps AFTER final stock write so rewards are never overwritten
     if (kind === 'naval_expedition') awardOnboardingStep(src, 'deed-8-harbor')
@@ -1922,6 +2436,22 @@ export async function dispatchWorldMarch(
       minutes: outgoingRaidNotify.minutes,
       arrivesAt,
     })
+  }
+  const outgoingRally = rallyNotify as { guildTag: string, targetName: string } | null
+  if (outgoingRally && outgoingRally.guildTag) {
+    try {
+      const members = await db.unsafe('SELECT "user_id" FROM "player_profiles" WHERE UPPER(TRIM("guild_tag")) = ?', [outgoingRally.guildTag]).execute() as unknown as { user_id: number }[]
+      dispatch('guild:rally-forming', {
+        guildTag: outgoingRally.guildTag,
+        leaderUserId: player.id,
+        leaderName: player.name,
+        targetName: outgoingRally.targetName,
+        marchId,
+        memberUserIds: members.map(m => Number(m.user_id)),
+      })
+      postGuildSystemBanner(outgoingRally.guildTag, `📯 ${player.name} sounded the War Horn! Guild Rally #${marchId} forming against ${outgoingRally.targetName} (5m window).`)
+    }
+    catch { /* non-blocking */ }
   }
 
   scheduleDelayedKingdomJob('ResolveMarchJob', {
@@ -2028,19 +2558,33 @@ export async function resolveWorldMarch(marchId: number, now: Date = new Date())
     if ((fresh.kind === 'trade_caravan' || fresh.kind === 'naval_transfer') && fresh.target_kingdom_id > 0) {
       const targetRec = reconcileKingdomNow(fresh.target_kingdom_id, now)
       const stock = { ...targetRec.sim.exactStock }
+      const overflowCargo: Partial<KingdomStock> = {}
       for (const [gk, gv] of Object.entries(cargo)) {
-        const cleanAdd = Number(gv)
+        const cleanAdd = Math.round(Number(gv))
         if (Number.isFinite(cleanAdd) && cleanAdd > 0 && gk in stock) {
           const cap = storageCapForGood(targetRec.sim.storageCap, gk as KingdomGood)
-          stock[gk as KingdomGood] = Math.min(cap, stock[gk as KingdomGood] + Math.round(cleanAdd))
+          const headroom = Math.max(0, Math.floor(cap - stock[gk as KingdomGood]))
+          const delivered = Math.min(cleanAdd, headroom)
+          const overflow = cleanAdd - delivered
+          if (delivered > 0) stock[gk as KingdomGood] += delivered
+          if (overflow > 0) overflowCargo[gk as KingdomGood] = overflow
         }
       }
       await db.unsafe('UPDATE "kingdoms" SET "stock_json" = ?, "updated_at" = ? WHERE "id" = ?', [JSON.stringify(stock), nowIso, fresh.target_kingdom_id]).execute()
       const returnSec = Math.max(30, Math.round(marchTravelSeconds(worldDistance(src.world_x, src.world_y, targetRec.kingdom.world_x, targetRec.kingdom.world_y), 'return', 0) * 0.5))
+      const returnArrivesAt = new Date(now.getTime() + returnSec * 1000).toISOString()
       await db.unsafe(
-        'UPDATE "world_marches" SET "status" = \'returning\', "kind" = \'return\', "cargo_json" = \'{}\', "departs_at" = ?, "arrives_at" = ?, "updated_at" = ? WHERE "id" = ?',
-        [nowIso, new Date(now.getTime() + returnSec * 1000).toISOString(), nowIso, marchId],
+        'UPDATE "world_marches" SET "status" = \'returning\', "kind" = \'return\', "cargo_json" = ?, "departs_at" = ?, "arrives_at" = ?, "updated_at" = ? WHERE "id" = ?',
+        [JSON.stringify(overflowCargo), nowIso, returnArrivesAt, nowIso, marchId],
       ).execute()
+      const srcUid = src.user_id
+      const isCaravan = fresh.kind === 'trade_caravan'
+      postCommitTasks.push(async () => {
+        scheduleDelayedKingdomJob('ResolveMarchJob', { marchId, expectedArrivesAt: returnArrivesAt }, returnSec)
+        if (isCaravan) {
+          await syncContractProgress({ id: srcUid, name: safeUserMeta(srcUid).name }, { kingdomExpeditionsCompleted: 1 }, undefined, { trustedServer: true })
+        }
+      })
       return
     }
 
@@ -2132,6 +2676,7 @@ export async function resolveWorldMarch(marchId: number, now: Date = new Date())
         return
       }
       const lmStock: KingdomStock = { ...EMPTY_STOCK(), planks: 220 * lm.tier, stone: 180 * lm.tier, gold: 18 * lm.tier, iron: 60 * lm.tier }
+      const marchStance = String((fresh as unknown as { stance?: string }).stance || 'balanced') as RaidStance
       const result = resolveSettlersRaid({
         seed: lm.seed + marchId,
         attacker: {
@@ -2142,6 +2687,7 @@ export async function resolveWorldMarch(marchId: number, now: Date = new Date())
           siegeTechLevel: srcRec.techLevels['eternal-warfare'] ?? 0,
           wonderLevel: srcRec.buildings.find(b => b.buildingType === 'great-wonder' && b.status === 'active')?.level ?? 0,
           blessing: fresh.blessing_id as TempleBlessingId,
+          stance: marchStance,
         },
         defender: {
           units: parseGarrison(lm.garrison_json),
@@ -2209,10 +2755,10 @@ export async function resolveWorldMarch(marchId: number, now: Date = new Date())
           if (lmKind !== 'barbarian_camp') deeds['oasis-lord'] = nowIso
           await syncPlayerDeeds({ id: atkUid, name: atkNm }, deeds, 'empire', { trustedServer: true })
           if (atkMeta.guildTag) {
-            await db.unsafe(
-              'UPDATE "guild_citadels" SET "weekly_campaign_points" = "weekly_campaign_points" + 40, "updated_at" = ? WHERE "guild_tag" = ?',
-              [nowIso, atkMeta.guildTag],
-            ).execute()
+            addGuildWeeklyCampaignPoints(atkMeta.guildTag, 40, now)
+            if (lmKind === 'regional_monument' || lmKind === 'world_wonder') {
+              postGuildSystemBanner(atkMeta.guildTag, `🏛 ${atkNm} captured ${lm.name} (+40 Guild War pts)!`)
+            }
           }
           await flushRegionCache(lmRegionId)
         })
@@ -2230,10 +2776,21 @@ export async function resolveWorldMarch(marchId: number, now: Date = new Date())
       ).execute()
 
       const returnSec = Math.max(30, Math.round(marchTravelSeconds(worldDistance(src.world_x, src.world_y, lm.world_x, lm.world_y), 'return', srcRec.techLevels['cartography-sails'] ?? 0) * 0.5))
-      await db.unsafe(
-        'UPDATE "world_marches" SET "status" = \'returning\', "kind" = \'return\', "units_json" = ?, "cargo_json" = ?, "departs_at" = ?, "arrives_at" = ?, "updated_at" = ? WHERE "id" = ?',
-        [JSON.stringify(result.attackerSurvivors), JSON.stringify(lootWithRelics), nowIso, new Date(now.getTime() + returnSec * 1000).toISOString(), nowIso, marchId],
-      ).execute()
+      const scheduledReturns = await splitAndReturnRallyMarch({
+        marchId,
+        fresh,
+        survivors: result.attackerSurvivors,
+        committedTotalUnits: units,
+        loot: lootWithRelics,
+        targetKingdomId: 0,
+        targetX: lm.world_x,
+        targetY: lm.world_y,
+        returnSec,
+        now,
+      })
+      postCommitTasks.push(async () => {
+        for (const r of scheduledReturns) scheduleDelayedKingdomJob('ResolveMarchJob', { marchId: r.marchId, expectedArrivesAt: r.arrivesAt }, r.delaySec)
+      })
       return
     }
 
@@ -2254,13 +2811,22 @@ export async function resolveWorldMarch(marchId: number, now: Date = new Date())
 
       if (shieldedAtImpact) {
         const returnSec = Math.max(30, Math.round(marchTravelSeconds(worldDistance(src.world_x, src.world_y, def.world_x, def.world_y), 'return', srcRec.techLevels['cartography-sails'] ?? 0) * 0.5))
-        await db.unsafe(
-          'UPDATE "world_marches" SET "status" = \'returning\', "kind" = \'return\', "cargo_json" = \'{}\', "departs_at" = ?, "arrives_at" = ?, "updated_at" = ? WHERE "id" = ?',
-          [nowIso, new Date(now.getTime() + returnSec * 1000).toISOString(), nowIso, marchId],
-        ).execute()
+        const scheduledReturns = await splitAndReturnRallyMarch({
+          marchId,
+          fresh,
+          survivors: units,
+          committedTotalUnits: units,
+          loot: {},
+          targetKingdomId: def.id,
+          targetX: def.world_x,
+          targetY: def.world_y,
+          returnSec,
+          now,
+        })
         const atkUid = src.user_id
         const defName = def.name
         postCommitTasks.push(async () => {
+          for (const r of scheduledReturns) scheduleDelayedKingdomJob('ResolveMarchJob', { marchId: r.marchId, expectedArrivesAt: r.arrivesAt }, r.delaySec)
           ensureEngagementBroadcastHub()
           await useDatabase().send({
             userId: atkUid,
@@ -2300,6 +2866,7 @@ export async function resolveWorldMarch(marchId: number, now: Date = new Date())
       const atkVetRank = Number((src as unknown as { veteran_rank?: number }).veteran_rank ?? 1)
       const defVetRank = Number((def as unknown as { veteran_rank?: number }).veteran_rank ?? 1)
 
+      const marchStance = String((fresh as unknown as { stance?: string }).stance || 'balanced') as RaidStance
       const result = resolveSettlersRaid({
         seed: marchId * 7919 + def.id,
         attacker: {
@@ -2312,6 +2879,7 @@ export async function resolveWorldMarch(marchId: number, now: Date = new Date())
           barracksAdjBonus: atkBarracksB ? buildingAdjacencyMultiplier(atkBarracksB, srcRec.buildings).multiplier - 1 : 0,
           veteranRank: atkVetRank,
           blessing: fresh.blessing_id as TempleBlessingId,
+          stance: marchStance,
         },
         defender: {
           civilization: def.civilization as Race,
@@ -2403,70 +2971,37 @@ export async function resolveWorldMarch(marchId: number, now: Date = new Date())
 
       const atkMeta = safeUserMeta(src.user_id)
       const defMeta = safeUserMeta(def.user_id)
-      await db.unsafe(
+      const repRows = await db.unsafe(
         `INSERT INTO "raid_reports" ("march_id", "kind", "attacker_user_id", "defender_user_id", "attacker_kingdom_id", "defender_kingdom_id", "attacker_name", "defender_name", "winner", "seed", "rounds_json", "loot_json", "attacker_losses_json", "defender_losses_json", "defender_wounded_json", "honor_delta", "shield_granted_until", "revenge_expires_at", "attacker_kampfkraft", "defender_kampfkraft", "created_at", "updated_at")
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         RETURNING "id"`,
         [
           marchId, fresh.kind, src.user_id, def.user_id, src.id, def.id, atkMeta.name, defMeta.name,
           result.winner, marchId * 7919 + def.id, JSON.stringify(result.rounds), JSON.stringify(result.loot),
           JSON.stringify(result.attackerLosses), JSON.stringify(result.defenderLosses), JSON.stringify(result.defenderWounded),
           result.honorDeltaAttacker, shieldUntil, revengeExpires, result.attackerKampfkraftPct, result.defenderKampfkraftPct, nowIso, nowIso,
         ],
-      ).execute()
-      const repRow = await db.unsafe('SELECT "id" FROM "raid_reports" WHERE "march_id" = ? ORDER BY "id" DESC LIMIT 1', [marchId]).execute() as unknown as { id: number }[]
-      createdReportId = Number(repRow[0]?.id ?? 0)
+      ).execute() as unknown as { id: number }[]
+      createdReportId = Number(repRows[0]?.id ?? 0)
 
-      // Distribute rally survivors & loot proportionally back to each Guild Rally contributor (closes troop theft exploit!)
-      const rallyContribs = parseJson<Array<{ userId: number, sourceKingdomId: number, units: GarrisonComposition }>>(
-        String((fresh as unknown as { rally_contributions_json?: string }).rally_contributions_json || '[]'),
-        [],
-      )
       const returnSec = Math.max(45, marchTravelSeconds(worldDistance(src.world_x, src.world_y, def.world_x, def.world_y), 'return', srcRec.techLevels['cartography-sails'] ?? 0))
-      const returnArrivesAt = new Date(now.getTime() + returnSec * 1000).toISOString()
-
-      if (fresh.kind === 'rally_attack' && rallyContribs.length > 0) {
-        const leaderSurvivors = { ...result.attackerSurvivors }
-        const leaderLoot: Partial<KingdomStock> = { ...lootWithSpoils }
-        const totalCommitted = Math.max(1, units.swordsmen + units.archers + units.spearmen + units.priests + units.siege)
-        const survivorRate = Math.max(0, Math.min(1,
-          (result.attackerSurvivors.swordsmen + result.attackerSurvivors.archers + result.attackerSurvivors.spearmen + result.attackerSurvivors.priests + result.attackerSurvivors.siege) / totalCommitted,
-        ))
-        for (const contrib of rallyContribs) {
-          const cUnits = EMPTY_GARRISON()
-          let cTotal = 0
-          for (const k of ['swordsmen', 'archers', 'spearmen', 'priests', 'siege'] as const) {
-            const sent = Math.max(0, Number(contrib.units[k] || 0))
-            cTotal += sent
-            const back = Math.min(leaderSurvivors[k], Math.round(sent * survivorRate))
-            cUnits[k] = back
-            leaderSurvivors[k] = Math.max(0, leaderSurvivors[k] - back)
-          }
-          const share = cTotal / totalCommitted
-          const cLoot: Partial<KingdomStock> = {}
-          for (const [gk, gv] of Object.entries(lootWithSpoils)) {
-            const take = Math.min(Number(leaderLoot[gk as KingdomGood] || 0), Math.floor(Number(gv || 0) * share))
-            if (take > 0) {
-              cLoot[gk as KingdomGood] = take
-              leaderLoot[gk as KingdomGood] = Math.max(0, Number(leaderLoot[gk as KingdomGood] || 0) - take)
-            }
-          }
-          await db.unsafe(
-            `INSERT INTO "world_marches" ("user_id", "source_kingdom_id", "target_kingdom_id", "target_landmark_id", "target_x", "target_y", "kind", "units_json", "cargo_json", "departs_at", "arrives_at", "status", "created_at", "updated_at")
-             VALUES (?, ?, ?, 0, ?, ?, 'return', ?, ?, ?, ?, 'returning', ?, ?)`,
-            [contrib.userId, contrib.sourceKingdomId, def.id, def.world_x, def.world_y, JSON.stringify(cUnits), JSON.stringify(cLoot), nowIso, returnArrivesAt, nowIso, nowIso],
-          ).execute()
-        }
-        await db.unsafe(
-          'UPDATE "world_marches" SET "status" = \'returning\', "kind" = \'return\', "units_json" = ?, "cargo_json" = ?, "rally_contributions_json" = \'[]\', "departs_at" = ?, "arrives_at" = ?, "updated_at" = ? WHERE "id" = ?',
-          [JSON.stringify(leaderSurvivors), JSON.stringify(leaderLoot), nowIso, returnArrivesAt, nowIso, marchId],
-        ).execute()
-      }
-      else {
-        await db.unsafe(
-          'UPDATE "world_marches" SET "status" = \'returning\', "kind" = \'return\', "units_json" = ?, "cargo_json" = ?, "departs_at" = ?, "arrives_at" = ?, "updated_at" = ? WHERE "id" = ?',
-          [JSON.stringify(result.attackerSurvivors), JSON.stringify(lootWithSpoils), nowIso, returnArrivesAt, nowIso, marchId],
-        ).execute()
-      }
+      const scheduledReturns = await splitAndReturnRallyMarch({
+        marchId,
+        fresh,
+        survivors: result.attackerSurvivors,
+        committedTotalUnits: units,
+        loot: lootWithSpoils,
+        targetKingdomId: def.id,
+        targetX: def.world_x,
+        targetY: def.world_y,
+        returnSec,
+        now,
+      })
+      const defRegionId = def.region_id
+      postCommitTasks.push(async () => {
+        for (const r of scheduledReturns) scheduleDelayedKingdomJob('ResolveMarchJob', { marchId: r.marchId, expectedArrivesAt: r.arrivesAt }, r.delaySec)
+        if (result.grantPeaceShieldHours > 0) await flushRegionCache(defRegionId)
+      })
 
       if (result.winner === 'attacker') {
         awardSeasonRenown(src.user_id, result.warSpoils.renown || 55, 'pvp-raid-win')
@@ -2475,16 +3010,14 @@ export async function resolveWorldMarch(marchId: number, now: Date = new Date())
         const atkUid = src.user_id
         const atkNm = atkMeta.name
         const wasRevenge = fresh.kind === 'revenge_raid'
+        const isRivalRaid = areRivalGuilds(atkMeta.guildTag, defMeta.guildTag)
         postCommitTasks.push(async () => {
           await syncContractProgress({ id: atkUid, name: atkNm }, { kingdomRaidsCompleted: 1 }, undefined, { trustedServer: true })
           const deeds: Record<string, string> = { 'first-raid-victory': nowIso }
           if (wasRevenge) deeds['revenge-served'] = nowIso
           await syncPlayerDeeds({ id: atkUid, name: atkNm }, deeds, 'empire', { trustedServer: true })
           if (atkMeta.guildTag) {
-            await db.unsafe(
-              'UPDATE "guild_citadels" SET "weekly_campaign_points" = "weekly_campaign_points" + 25, "updated_at" = ? WHERE "guild_tag" = ?',
-              [nowIso, atkMeta.guildTag],
-            ).execute()
+            addGuildWeeklyCampaignPoints(atkMeta.guildTag, isRivalRaid ? 50 : 25, now)
           }
         })
       }
@@ -2563,9 +3096,37 @@ export async function reconcileDueWorldMarches(now: Date = new Date()): Promise<
 
   let storageAlerts = 0
   const dayAgoIso = new Date(now.getTime() - 24 * 3_600_000).toISOString()
-  // Order by last_storage_checked_at ASC so capitals #41+ rotate fairly and are never starved!
+  // L14: Prune stale/expired live_siege_sessions older than 24h
+  try {
+    await db.unsafe('DELETE FROM "live_siege_sessions" WHERE "expires_at" < ?', [dayAgoIso]).execute()
+  }
+  catch { /* ignore */ }
+
+  // O6: Award hourly Guild War points for holding Regional Monuments (+15/hr) & Sunken Sanctuaries (+40/hr)
+  try {
+    const hourKey = nowIso.slice(0, 13)
+    const monRows = await db.unsafe(
+      'SELECT UPPER(TRIM("owner_guild_tag")) AS tag, "kind" FROM "world_landmarks" WHERE "owner_guild_tag" != \'\' AND "kind" IN (\'regional_monument\', \'world_wonder\')',
+    ).execute() as unknown as Array<{ tag: string, kind: string }>
+    const ptsByGuild = new Map<string, number>()
+    for (const r of monRows) {
+      if (!r.tag) continue
+      ptsByGuild.set(r.tag, (ptsByGuild.get(r.tag) ?? 0) + (r.kind === 'world_wonder' ? 40 : 15))
+    }
+    for (const [tag, pts] of ptsByGuild.entries()) {
+      ensureGuildCitadel(tag)
+      const tickClaim = await db.unsafe(
+        'UPDATE "guild_citadels" SET "last_monument_tick_at" = ? WHERE "guild_tag" = ? AND COALESCE("last_monument_tick_at", \'\') != ?',
+        [hourKey, tag, hourKey],
+      ).execute()
+      if (mutationCount(tickClaim) > 0) addGuildWeeklyCampaignPoints(tag, pts, now)
+    }
+  }
+  catch { /* ignore */ }
+
+  // L13: Monitor BOTH Homeland Capitals AND Overseas Colonies (slot_index >= 0), rotating fairly by last_storage_checked_at ASC
   const checkKingdoms = await db.unsafe(
-    'SELECT "id", "user_id", "name", "last_storage_alert_at" FROM "kingdoms" WHERE "slot_index" = 0 AND ("last_storage_alert_at" = \'\' OR "last_storage_alert_at" <= ?) ORDER BY COALESCE("last_storage_checked_at", \'\') ASC LIMIT 40',
+    'SELECT "id", "user_id", "name", "last_storage_alert_at" FROM "kingdoms" WHERE ("last_storage_alert_at" = \'\' OR "last_storage_alert_at" <= ?) ORDER BY COALESCE("last_storage_checked_at", \'\') ASC LIMIT 40',
     [dayAgoIso],
   ).execute() as unknown as { id: number, user_id: number, name: string, last_storage_alert_at: string }[]
 
@@ -2744,12 +3305,24 @@ export async function getWorldViewport(player: { id: number, name: string }, rxP
     yieldGood: lm.yield_good,
     yieldPerHour: Number(lm.yield_per_hour),
     shielded: Boolean(lm.shield_until && Date.parse(lm.shield_until) > now.getTime()),
+    respawnsAt: lm.respawns_at && Date.parse(lm.respawns_at) > now.getTime() ? lm.respawns_at : null,
   }))
 
   const activeMarches = (db.unsafe(
     'SELECT * FROM "world_marches" WHERE "user_id" = ? AND "status" IN (\'marching\', \'returning\', \'rallying\') ORDER BY "arrives_at" ASC LIMIT 20',
     [player.id],
   ).execute() as unknown as RawMarch[]).map(formatMarchView)
+
+  // K9: Expose guildmates' active rallies in the World Viewport so allies can spot & join them!
+  const guildRallies = myTag
+    ? (db.unsafe(
+        `SELECT m.* FROM "world_marches" m
+         JOIN "player_profiles" p ON p."user_id" = m."user_id"
+         WHERE m."kind" = 'rally_attack' AND m."status" = 'rallying' AND UPPER(TRIM(p."guild_tag")) = ?
+         ORDER BY m."arrives_at" ASC LIMIT 12`,
+        [myTag],
+      ).execute() as unknown as RawMarch[]).map(formatMarchView)
+    : []
 
   return {
     region: {
@@ -2768,6 +3341,7 @@ export async function getWorldViewport(player: { id: number, name: string }, rxP
     kingdoms,
     landmarks,
     activeMarches,
+    guildRallies,
   }
 }
 
@@ -2897,16 +3471,37 @@ export function ensureGuildCitadel(guildTagRaw: string) {
   const targetGold = stage * 40
   const progress = parseJson<{ planks?: number, stone?: number, gold?: number }>(String(row.progress_json || '{}'), {})
   const festivalEndsAt = String(row.festival_ends_at || '')
+  // K18: Include full two-way diplomacy list (Allies, Rivals, Incoming & Outgoing Alliance proposals)
+  const dipRows = db.unsafe(
+    'SELECT "guild_a", "guild_b", "stance", COALESCE("pending_from_guild", \'\') AS "pending_from_guild", COALESCE("accepted_at", \'\') AS "accepted_at" FROM "guild_diplomacies" WHERE "guild_a" = ? OR "guild_b" = ? ORDER BY "updated_at" DESC LIMIT 30',
+    [guildTag, guildTag],
+  ).execute() as unknown as Array<{ guild_a: string, guild_b: string, stance: string, pending_from_guild: string, accepted_at: string }>
+  const diplomacy = dipRows
+    .filter(d => d.stance !== 'neutral')
+    .map(d => {
+      const otherGuild = d.guild_a === guildTag ? d.guild_b : d.guild_a
+      const pending = d.stance === 'allied' && !d.accepted_at && Boolean(d.pending_from_guild)
+      return {
+        otherGuild,
+        stance: d.stance as 'allied' | 'rival',
+        pending,
+        incomingProposal: pending && d.pending_from_guild !== guildTag,
+        outgoingProposal: pending && d.pending_from_guild === guildTag,
+        accepted: d.stance === 'allied' && Boolean(d.accepted_at),
+      }
+    })
   return {
     guildTag,
     wonderName: String(row.wonder_name),
     wonderStage: stage,
+    motd: String(row.motd || ''),
     progress: { planks: Number(progress.planks ?? 0), stone: Number(progress.stone ?? 0), gold: Number(progress.gold ?? 0) },
     targets: { planks: targetPlanks, stone: targetStone, gold: targetGold },
     festivalActive: Boolean(festivalEndsAt && Date.parse(festivalEndsAt) > Date.now()),
     festivalEndsAt: festivalEndsAt || null,
-    weeklyCampaignPoints: Number(row.weekly_campaign_points ?? 0),
+    weeklyCampaignPoints: String(row.weekly_campaign_week_key || '') === weekKey ? Number(row.weekly_campaign_points ?? 0) : 0,
     contributors: parseJson<Record<string, number>>(String(row.contributors_json || '{}'), {}),
+    diplomacy,
   }
 }
 
@@ -2931,8 +3526,16 @@ export async function donateToGuildCitadel(player: { id: number, name: string },
     await db.unsafe('UPDATE "kingdoms" SET "stock_json" = ?, "updated_at" = ? WHERE "id" = ?', [JSON.stringify(nextStock), nowIso, kingdomId]).execute()
 
     const citadel = ensureGuildCitadel(meta.guildTag)!
-    const rawRow = (await db.unsafe('SELECT "weekly_campaign_week_key" FROM "guild_citadels" WHERE "guild_tag" = ? LIMIT 1', [meta.guildTag]).execute() as unknown as { weekly_campaign_week_key?: string }[])[0]
+    const rawRow = (await db.unsafe('SELECT "weekly_campaign_week_key", COALESCE("daily_donation_log_json", \'{}\') AS "daily_donation_log_json" FROM "guild_citadels" WHERE "guild_tag" = ? LIMIT 1', [meta.guildTag]).execute() as unknown as { weekly_campaign_week_key?: string, daily_donation_log_json?: string }[])[0]
     const sameWeek = rawRow?.weekly_campaign_week_key === currentWeek
+    // O6: Cap donation War Points at 400 pts/member/day so raids & monuments decide Weekly Guild Wars
+    const todayKey = utcDateKey(now)
+    const donLog = parseJson<Record<string, { date: string, pts: number }>>(String(rawRow?.daily_donation_log_json || '{}'), {})
+    const uKey = String(player.id)
+    const usedToday = donLog[uKey]?.date === todayKey ? Number(donLog[uKey]!.pts || 0) : 0
+    const warPtsGranted = Math.max(0, Math.min(weightedPts, 400 - usedToday))
+    donLog[uKey] = { date: todayKey, pts: usedToday + warPtsGranted }
+
     const nextProg = { ...citadel.progress }
     if (good === 'planks' || good === 'stone' || good === 'gold') {
       nextProg[good] = (nextProg[good] ?? 0) + qty
@@ -2955,9 +3558,9 @@ export async function donateToGuildCitadel(player: { id: number, name: string },
       `UPDATE "guild_citadels"
        SET "wonder_stage" = ?, "progress_json" = ?, "festival_ends_at" = ?,
            "weekly_campaign_points" = CASE WHEN ? = 1 THEN "weekly_campaign_points" + ? ELSE ? END,
-           "weekly_campaign_week_key" = ?, "contributors_json" = ?, "updated_at" = ?
+           "weekly_campaign_week_key" = ?, "contributors_json" = ?, "daily_donation_log_json" = ?, "updated_at" = ?
        WHERE "guild_tag" = ?`,
-      [nextStage, JSON.stringify(nextProg), festivalEndsAt, sameWeek ? 1 : 0, weightedPts, weightedPts, currentWeek, JSON.stringify(sortedContribs), nowIso, meta.guildTag],
+      [nextStage, JSON.stringify(nextProg), festivalEndsAt, sameWeek ? 1 : 0, warPtsGranted, warPtsGranted, currentWeek, JSON.stringify(sortedContribs), JSON.stringify(donLog), nowIso, meta.guildTag],
     ).execute()
     awardOnboardingStep(rec.kingdom, 'deed-11-guild')
   })
@@ -3060,6 +3663,11 @@ export function buildLiveSiegeForTarget(player: { id: number, name: string }, ta
     'INSERT INTO "live_siege_sessions" ("token", "user_id", "kingdom_id", "target_type", "target_id", "seed", "started_at", "expires_at", "consumed_at") VALUES (?, ?, ?, \'kingdom\', ?, ?, ?, ?, \'\')',
     [sessionToken, player.id, myK.id, def.id, seed, nowIso, expiresAt],
   ).execute()
+  // O8: Translate real defender Watchtowers, Veteran Rank, and Gold Bars into Live Siege RTS config!
+  const defBuildings = getKingdomBuildings(def.id)
+  const defWtLevels = defBuildings.filter(b => b.buildingType === 'watchtower' && b.status === 'active').reduce((s, b) => s + b.level, 0)
+  const defStock = parseStock(def.stock_json)
+  const defVetRank = Number((def as unknown as { veteran_rank?: number }).veteran_rank ?? 1)
   return {
     sessionToken,
     kingdomId: myK.id,
@@ -3072,6 +3680,10 @@ export function buildLiveSiegeForTarget(player: { id: number, name: string }, ta
       defenderCiv: def.civilization as Race,
       defenderName: def.name,
       defenderAge: def.age,
+      defenderWatchtowers: defWtLevels,
+      defenderVeteranRank: defVetRank,
+      defenderGoldBars: defStock.gold,
+      attackerHardcore: Number((myK as unknown as { veteran_rank?: number }).veteran_rank ?? 1) >= 3,
     }),
   }
 }
@@ -3089,25 +3701,48 @@ export async function completeLiveSiegeBattle(
 
   const now = new Date()
   const nowIso = now.toISOString()
+  const cleanScore = sanitizeFiniteInt(fields.score, 0, 500_000)
+  const cleanDuration = sanitizeFiniteInt(fields.durationSeconds, 0, 864_000)
   const winner: 'attacker' | 'defender' = fields.outcome === 'won' ? 'attacker' : 'defender'
+  if (winner === 'attacker' && cleanDuration < 45) {
+    throw new RoomError('Live Siege battle duration is below minimum plausible combat time (45s).', 422)
+  }
   const atkMeta = safeUserMeta(player.id)
   let reportId = 0
   let loot: Partial<KingdomStock> = {}
   let shieldGrantedUntil = ''
   let regionToFlush = 0
+  let liveRaidEvent: { reportId: number, attackerUserId: number, defenderUserId: number, attackerName: string, defenderName: string, winner: 'attacker' | 'defender', summary: string } | null = null
 
   await transaction(async () => {
-    // Require & atomically consume a single-use live_siege_sessions row (closes infinite landmark/renown printing exploit!)
+    // K14: Verify kingdom_id, single-use token, and real server elapsed time (>= 45s in non-test environments)
     const token = String(fields.sessionToken || '').trim()
     if (!token) {
       throw new RoomError('Missing Live Siege session token. Launch a siege from the World Atlas first.', 422)
     }
+    const sessRows = await db.unsafe(
+      'SELECT "started_at", "kingdom_id" FROM "live_siege_sessions" WHERE "token" = ? AND "user_id" = ? AND "target_type" = ? AND "target_id" = ? AND "consumed_at" = \'\' AND "expires_at" > ? LIMIT 1',
+      [token, player.id, fields.targetType, fields.targetId, nowIso],
+    ).execute() as unknown as { started_at?: string, kingdom_id?: number }[]
+    const sess = sessRows[0]
+    if (!sess) {
+      throw new RoomError('Invalid, expired, or already-claimed Live Siege session. Launch a fresh siege from the World Atlas.', 409)
+    }
+    if (Number(sess.kingdom_id) !== Number(myK.id)) {
+      throw new RoomError('Live Siege session does not match the attacking Capital.', 403)
+    }
+    const isTestEnv = String(process.env.NODE_ENV || '').toLowerCase() === 'test'
+    if (!isTestEnv && winner === 'attacker' && sess.started_at) {
+      const elapsedMs = now.getTime() - Date.parse(sess.started_at)
+      if (Number.isFinite(elapsedMs) && elapsedMs < 45_000) {
+        throw new RoomError('Live Siege finished faster than real-time battle minimum (45s).', 422)
+      }
+    }
     const claim = await db.unsafe(
-      'UPDATE "live_siege_sessions" SET "consumed_at" = ? WHERE "token" = ? AND "user_id" = ? AND "target_type" = ? AND "target_id" = ? AND "consumed_at" = \'\' AND "expires_at" > ?',
-      [nowIso, token, player.id, fields.targetType, fields.targetId, nowIso],
+      'UPDATE "live_siege_sessions" SET "consumed_at" = ? WHERE "token" = ? AND "user_id" = ? AND "kingdom_id" = ? AND "target_type" = ? AND "target_id" = ? AND "consumed_at" = \'\' AND "expires_at" > ?',
+      [nowIso, token, player.id, myK.id, fields.targetType, fields.targetId, nowIso],
     ).execute()
-    const sessionClaimed = mutationCount(claim) > 0
-    if (!sessionClaimed) {
+    if (mutationCount(claim) <= 0) {
       throw new RoomError('Invalid, expired, or already-claimed Live Siege session. Launch a fresh siege from the World Atlas.', 409)
     }
 
@@ -3134,11 +3769,15 @@ export async function completeLiveSiegeBattle(
           relicShards: Math.max(2, lm.tier),
         }
         for (const [gk, gv] of Object.entries(loot)) {
-          if (gv && gk in srcStock) srcStock[gk as KingdomGood] += gv
+          if (gv && gk in srcStock) {
+            const cap = storageCapForGood(srcRec.sim.storageCap, gk as KingdomGood)
+            srcStock[gk as KingdomGood] = Math.min(cap, srcStock[gk as KingdomGood] + gv)
+          }
         }
         await db.unsafe('UPDATE "kingdoms" SET "stock_json" = ?, "raids_won" = "raids_won" + 1, "honor_points" = "honor_points" + 20, "updated_at" = ? WHERE "id" = ?', [JSON.stringify(srcStock), nowIso, myK.id]).execute()
         if (lm.kind === 'barbarian_camp') {
           await db.unsafe('UPDATE "world_landmarks" SET "respawns_at" = ?, "updated_at" = ? WHERE "id" = ?', [new Date(now.getTime() + 3 * 3_600_000).toISOString(), nowIso, lm.id]).execute()
+          regionToFlush = lm.region_id
         }
         else {
           await db.unsafe(
@@ -3153,13 +3792,16 @@ export async function completeLiveSiegeBattle(
           }
           regionToFlush = lm.region_id
         }
+        if (atkMeta.guildTag) addGuildWeeklyCampaignPoints(atkMeta.guildTag, 40, now)
       }
-      const rounds = [{ round: 1, phase: 'live-siege', summary: `Live Settlers III Siege at ${lm.name}: ${winner === 'attacker' ? 'Commander Victory (+20% Spoils!)' : 'Repelled by garrison'} (${fields.score.toLocaleString('en-US')} pts, ${Math.round(fields.durationSeconds)}s).`, attackerPower: fields.score, defenderPower: lm.tier * 500 }]
-      await db.unsafe(
+      const rounds = [{ round: 1, phase: 'live-siege', summary: `Live Settlers III Siege at ${lm.name}: ${winner === 'attacker' ? 'Commander Victory (+20% Spoils!)' : 'Repelled by garrison'} (${cleanScore.toLocaleString('en-US')} pts, ${cleanDuration}s).`, attackerPower: cleanScore, defenderPower: lm.tier * 500 }]
+      const repIns = await db.unsafe(
         `INSERT INTO "raid_reports" ("march_id", "kind", "attacker_user_id", "defender_user_id", "attacker_kingdom_id", "defender_kingdom_id", "target_landmark_id", "attacker_name", "defender_name", "winner", "seed", "rounds_json", "loot_json", "honor_delta", "created_at", "updated_at")
-         VALUES (0, 'live_siege', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (0, 'live_siege', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         RETURNING "id"`,
         [player.id, lm.owner_user_id, myK.id, lm.owner_kingdom_id, lm.id, atkMeta.name, lm.name, winner, lm.seed, JSON.stringify(rounds), JSON.stringify(loot), winner === 'attacker' ? 20 : -5, nowIso, nowIso],
-      ).execute()
+      ).execute() as unknown as { id: number }[]
+      reportId = Number(repIns[0]?.id ?? 0)
     }
     else {
       // Deadlock-safe ascending ID reconciliation
@@ -3211,28 +3853,49 @@ export async function completeLiveSiegeBattle(
           const taken = Math.min(240, Math.floor(avail * 0.25))
           if (taken > 0) {
             defStock[good] = Math.max(0, defStock[good] - taken)
-            srcStock[good] += Math.round(taken * 1.2)
-            loot[good] = Math.round(taken * 1.2)
+            const bonus = Math.round(taken * 1.2)
+            const cap = storageCapForGood(srcRec.sim.storageCap, good)
+            srcStock[good] = Math.min(cap, srcStock[good] + bonus)
+            loot[good] = bonus
           }
         }
-        srcStock.relicShards += 2
+        srcStock.relicShards = Math.min(storageCapForGood(srcRec.sim.storageCap, 'relicShards'), srcStock.relicShards + 2)
         shieldUntil = new Date(now.getTime() + 12 * 3_600_000).toISOString()
         shieldGrantedUntil = shieldUntil
-        await db.unsafe('UPDATE "kingdoms" SET "stock_json" = ?, "peace_shield_until" = ?, "updated_at" = ? WHERE "id" = ?', [JSON.stringify(defStock), shieldUntil, nowIso, def.id]).execute()
+        regionToFlush = def.region_id
+        await db.unsafe('UPDATE "kingdoms" SET "stock_json" = ?, "peace_shield_until" = ?, "honor_points" = MAX(0, "honor_points" - 8), "updated_at" = ? WHERE "id" = ?', [JSON.stringify(defStock), shieldUntil, nowIso, def.id]).execute()
         await db.unsafe('UPDATE "kingdoms" SET "stock_json" = ?, "raids_won" = "raids_won" + 1, "honor_points" = "honor_points" + 35, "updated_at" = ? WHERE "id" = ?', [JSON.stringify(srcStock), nowIso, myK.id]).execute()
+        if (atkMeta.guildTag) {
+          addGuildWeeklyCampaignPoints(atkMeta.guildTag, areRivalGuilds(atkMeta.guildTag, defMeta.guildTag) ? 60 : 35, now)
+        }
       }
-      const rounds = [{ round: 1, phase: 'live-siege', summary: `Live Settlers III Siege of ${def.name}: ${winner === 'attacker' ? 'Commander Victory (+20% Live Spoils, 12h Peace Shield granted!)' : 'Citadel Held'} (${fields.score.toLocaleString('en-US')} pts).`, attackerPower: fields.score, defenderPower: def.power_score }]
-      await db.unsafe(
+      else {
+        await db.unsafe('UPDATE "kingdoms" SET "raids_defended" = "raids_defended" + 1, "honor_points" = "honor_points" + 25, "updated_at" = ? WHERE "id" = ?', [nowIso, def.id]).execute()
+        await db.unsafe('UPDATE "kingdoms" SET "honor_points" = MAX(0, "honor_points" - 10), "updated_at" = ? WHERE "id" = ?', [nowIso, myK.id]).execute()
+      }
+      const summaryText = `Live Settlers III Siege of ${def.name}: ${winner === 'attacker' ? 'Commander Victory (+20% Live Spoils, 12h Peace Shield granted!)' : 'Citadel Held'} (${cleanScore.toLocaleString('en-US')} pts).`
+      const rounds = [{ round: 1, phase: 'live-siege', summary: summaryText, attackerPower: cleanScore, defenderPower: def.power_score }]
+      const repIns = await db.unsafe(
         `INSERT INTO "raid_reports" ("march_id", "kind", "attacker_user_id", "defender_user_id", "attacker_kingdom_id", "defender_kingdom_id", "attacker_name", "defender_name", "winner", "seed", "rounds_json", "loot_json", "honor_delta", "shield_granted_until", "revenge_expires_at", "created_at", "updated_at")
-         VALUES (0, 'live_siege', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (0, 'live_siege', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         RETURNING "id"`,
         [player.id, def.user_id, myK.id, def.id, atkMeta.name, defMeta.name, winner, def.id * 4099, JSON.stringify(rounds), JSON.stringify(loot), winner === 'attacker' ? 35 : -10, shieldUntil, revengeExpires, nowIso, nowIso],
-      ).execute()
+      ).execute() as unknown as { id: number }[]
+      reportId = Number(repIns[0]?.id ?? 0)
+      liveRaidEvent = {
+        reportId,
+        attackerUserId: player.id,
+        defenderUserId: def.user_id,
+        attackerName: atkMeta.name,
+        defenderName: defMeta.name,
+        winner,
+        summary: summaryText,
+      }
     }
-    const rRow = await db.unsafe('SELECT "id" FROM "raid_reports" WHERE "attacker_user_id" = ? ORDER BY "id" DESC LIMIT 1', [player.id]).execute() as unknown as { id: number }[]
-    reportId = Number(rRow[0]?.id ?? 0)
   })
 
   if (regionToFlush > 0) await flushRegionCache(regionToFlush)
+  if (liveRaidEvent) dispatch('kingdom:raid-resolved', liveRaidEvent)
   if (winner === 'attacker') {
     awardSeasonRenown(player.id, 75, 'live-siege-win')
     incrementCommunityGoal('raids_won', 1)
@@ -3301,7 +3964,7 @@ export async function joinGuildRallyMarch(
   return getKingdomStateFor(player)
 }
 
-/** Two-way mutual Guild Diplomacy (allied requires acceptance by BOTH guilds; neutral/rival take effect immediately). */
+/** Two-way mutual Guild Diplomacy (founder/officer-gated; allied requires acceptance by BOTH guilds; notifies target guild!). */
 export async function setGuildDiplomacyStance(
   player: { id: number, name: string },
   fields: { targetGuildTag: string, stance: 'allied' | 'neutral' | 'rival' },
@@ -3311,6 +3974,11 @@ export async function setGuildDiplomacyStance(
   const otherTag = String(fields.targetGuildTag || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5)
   if (!myTag) throw new RoomError('Set a Guild [TAG] on your profile first.', 422)
   if (!otherTag || otherTag === myTag) throw new RoomError('Choose another guild [TAG] for diplomacy.', 422)
+  // K13 + O7: Gate diplomacy to Guild Founder or Officer
+  const role = getGuildMemberRole(myTag, player.id)
+  if (role !== 'founder' && role !== 'officer') {
+    throw new RoomError('Only a Guild Founder or Officer may declare alliances or rivalries.', 403)
+  }
   const [ga, gb] = [myTag, otherTag].sort()
   const nowIso = new Date().toISOString()
 
@@ -3343,10 +4011,47 @@ export async function setGuildDiplomacyStance(
        "updated_at" = excluded."updated_at"`,
     [ga, gb, fields.stance, pendingFrom, acceptedAt, player.id, nowIso],
   ).execute()
+
+  // K18 + O7: Notify target guild via Royal Herald inbox+push and post diplomacy banner to Guild Chat
+  try {
+    const targetMembers = await db.unsafe('SELECT "user_id" FROM "player_profiles" WHERE UPPER(TRIM("guild_tag")) = ? LIMIT 50', [otherTag]).execute() as unknown as { user_id: number }[]
+    const title = fields.stance === 'rival'
+      ? `⚔ [${myTag}] declared Rivalry against [${otherTag}]!`
+      : acceptedAt
+        ? `🤝 Alliance Sealed between [${myTag}] and [${otherTag}]!`
+        : pendingFrom
+          ? `📜 [${myTag}] proposed a Guild Alliance with [${otherTag}]`
+          : `🕊 [${myTag}] set relations with [${otherTag}] to Neutral`
+    const body = fields.stance === 'rival'
+      ? 'Raids between rival guilds earn 2× Frontier War Points with a 6h cooldown.'
+      : acceptedAt
+        ? 'Your guilds now enjoy mutual raid immunity and allied reinforcement access!'
+        : pendingFrom
+          ? 'Open the Guild Wonder tab to accept or decline the Alliance proposal.'
+          : 'Previous alliance or rivalry terms have ended.'
+    postGuildSystemBanner(myTag, title)
+    postGuildSystemBanner(otherTag, title)
+    ensureEngagementBroadcastHub()
+    for (const m of targetMembers) {
+      const uid = Number(m.user_id)
+      if (!uid) continue
+      await useDatabase().send({
+        userId: uid,
+        type: 'guild.diplomacy',
+        data: { title, body, url: '/kingdom?tab=wonder' },
+        idempotencyKey: `guild-dip:${ga}:${gb}:${fields.stance}:${nowIso.slice(0, 16)}:${uid}`,
+      })
+      if (fields.stance === 'rival' || pendingFrom || acceptedAt) {
+        await dispatchUserPush(uid, 'guild_events', { title, body, url: '/kingdom?tab=wonder', tag: `guild-dip-${ga}-${gb}` }).catch(() => {})
+      }
+    }
+  }
+  catch { /* non-blocking */ }
+
   return { ok: true, guildA: ga, guildB: gb, stance: fields.stance, pending: Boolean(pendingFrom), accepted: Boolean(acceptedAt) }
 }
 
-/** Demolishes a non-essential Capital building for a 50% Lv.1 resource refund so players can redesign layouts. */
+/** Demolishes a non-essential active Capital building for a 50% Lv.1 resource refund and recalculates power & slots. */
 export async function demolishBuilding(player: { id: number, name: string }, kingdomId: number, buildingId: number) {
   const k = requireOwnedKingdom(player.id, kingdomId)
   const now = new Date()
@@ -3356,6 +4061,7 @@ export async function demolishBuilding(player: { id: number, name: string }, kin
     const rec = reconcileKingdomNow(k.id, now)
     const target = rec.buildings.find(b => b.id === buildingId)
     if (!target) throw new RoomError('Building not found in this Capital.', 404)
+    if (target.status !== 'active') throw new RoomError('Wait for construction or upgrade to finish before demolishing.', 422)
     if (target.buildingType === 'castle' || target.buildingType === 'great-wonder') {
       throw new RoomError('Your Castle and Great Wonder cannot be demolished.', 422)
     }
@@ -3372,13 +4078,17 @@ export async function demolishBuilding(player: { id: number, name: string }, kin
       }
     }
     await db.unsafe('DELETE FROM "kingdom_buildings" WHERE "id" = ? AND "kingdom_id" = ?', [buildingId, k.id]).execute()
-    await db.unsafe('UPDATE "kingdoms" SET "stock_json" = ?, "updated_at" = ? WHERE "id" = ?', [JSON.stringify(nextStock), nowIso, k.id]).execute()
+    const remaining = rec.buildings.filter(b => b.id !== buildingId)
+    const resLv = remaining.filter(b => b.buildingType === 'residence' && b.status === 'active').reduce((s, b) => s + b.level, 0)
+    const nextSlots = (resLv >= 5 ? 3 : 2) + (Number(rec.kingdom.ascension_level ?? 0) >= 2 ? 1 : 0)
+    const nextPower = computeKingdomPower(remaining, parseGarrison(rec.kingdom.garrison_json), rec.techLevels, rec.kingdom.age)
+    await db.unsafe('UPDATE "kingdoms" SET "stock_json" = ?, "builder_slots" = ?, "power_score" = ?, "updated_at" = ? WHERE "id" = ?', [JSON.stringify(nextStock), nextSlots, nextPower, nowIso, k.id]).execute()
   })
 
   return getKingdomStateFor(player)
 }
 
-/** Relocates an active building to an empty Capital plot to optimize Settlers III +15% adjacency synergies. */
+/** Relocates an active building to an empty Capital plot (422 on out-of-bounds coordinates). */
 export async function relocateBuilding(
   player: { id: number, name: string },
   kingdomId: number,
@@ -3394,8 +4104,11 @@ export async function relocateBuilding(
     const target = rec.buildings.find(b => b.id === buildingId)
     if (!target) throw new RoomError('Building not found in this Capital.', 404)
     if (target.status !== 'active') throw new RoomError('Wait for construction to finish before relocating.', 422)
-    const gx = sanitizeFiniteInt(coords.gridX, 0, rec.kingdom.grid_size - 1)
-    const gy = sanitizeFiniteInt(coords.gridY, 0, rec.kingdom.grid_size - 1)
+    const gx = Math.floor(Number(coords.gridX))
+    const gy = Math.floor(Number(coords.gridY))
+    if (!Number.isFinite(gx) || !Number.isFinite(gy) || gx < 0 || gy < 0 || gx >= rec.kingdom.grid_size || gy >= rec.kingdom.grid_size) {
+      throw new RoomError(`Coordinates (${coords.gridX}, ${coords.gridY}) are outside your ${rec.kingdom.grid_size}×${rec.kingdom.grid_size} Capital grid.`, 422)
+    }
     const occupied = rec.buildings.some(b => b.gridX === gx && b.gridY === gy)
     if (occupied) throw new RoomError(`Plot (${gx}, ${gy}) is already occupied.`, 409)
     // Free in Age I, modest Plank/Stone relocation fee in Age II+
@@ -3413,7 +4126,7 @@ export async function relocateBuilding(
   return getKingdomStateFor(player)
 }
 
-/** Promotes Capital Garrison to Settlers III Veteran Rank 2 or 3 (+15% combat power/rank) using Weapons + Manna + Gold. */
+/** Promotes Capital Garrison to Settlers III Veteran Rank 2 or 3 (+15% combat power/rank; requires active Barracks). */
 export async function promoteCapitalVeterans(player: { id: number, name: string }, kingdomId: number) {
   const k = requireOwnedKingdom(player.id, kingdomId)
   const now = new Date()
@@ -3421,6 +4134,8 @@ export async function promoteCapitalVeterans(player: { id: number, name: string 
 
   await transaction(async () => {
     const rec = reconcileKingdomNow(k.id, now)
+    const hasBarracks = rec.buildings.some(b => b.buildingType === 'barracks' && b.status === 'active')
+    if (!hasBarracks) throw new RoomError('Construct an active Barracks before promoting Capital Veterans.', 422)
     const curRank = Number((rec.kingdom as unknown as { veteran_rank?: number }).veteran_rank ?? 1)
     if (curRank >= 3) throw new RoomError('Capital garrison is already at maximum Veteran Rank 3!', 422)
     const cost = veteranPromotionCost(curRank)
@@ -3439,7 +4154,7 @@ export async function searchWorldEmpires(query: string, limit = 15) {
   ensureKingdomTables()
   const q = query.trim().toLowerCase()
   if (!q) return { results: [] }
-  const like = `%${q}%`
+  const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`
   const rows = await db.unsafe(
     `SELECT k."id", k."name", k."civilization", k."age", k."power_score", k."world_x", k."world_y",
             r."rx", r."ry", r."name" AS region_name,
@@ -3448,7 +4163,7 @@ export async function searchWorldEmpires(query: string, limit = 15) {
      JOIN "world_regions" r ON r."id" = k."region_id"
      LEFT JOIN "player_profiles" p ON p."user_id" = k."user_id"
      LEFT JOIN "users" u ON u."id" = k."user_id"
-     WHERE LOWER(k."name") LIKE ? OR LOWER(COALESCE(p."handle", '')) LIKE ? OR LOWER(COALESCE(p."display_name", '')) LIKE ? OR LOWER(COALESCE(p."guild_tag", '')) LIKE ?
+     WHERE LOWER(k."name") LIKE ? ESCAPE '\\' OR LOWER(COALESCE(p."handle", '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(p."display_name", '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(p."guild_tag", '')) LIKE ? ESCAPE '\\'
      ORDER BY k."power_score" DESC
      LIMIT ?`,
     [like, like, like, like, Math.max(1, Math.min(30, limit))],

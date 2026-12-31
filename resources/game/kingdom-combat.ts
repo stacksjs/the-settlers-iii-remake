@@ -146,6 +146,8 @@ export function validateRaidEligibility(input: RaidEligibilityInput): RaidEligib
   return { allowed: true, dropsAttackerShield: !input.isRevengeRaid }
 }
 
+export type RaidStance = 'balanced' | 'phalanx' | 'volley-screen' | 'siege-breach'
+
 export interface CombatSideInput {
   civilization?: Race
   units: GarrisonComposition
@@ -164,6 +166,7 @@ export interface CombatSideInput {
   barracksAdjBonus?: number
   veteranRank?: number
   blessing?: TempleBlessingId
+  stance?: RaidStance
 }
 
 export interface RaidCombatInput {
@@ -301,13 +304,37 @@ export function resolveSettlersRaid(input: RaidCombatInput): RaidCombatResult {
   const aegisWonderBonus = defWonderLvl > 0 ? 0.08 + romanWonderFort + Math.min(0.12, (defWonderLvl - 1) * 0.02) + (input.defender.aegisTechLevel ?? 0) * 0.025 : 0
   const fortAdjMult = 1 + Math.max(0, Math.min(0.45, (input.defender.watchtowerAdjBonus ?? 0) + (input.defender.castleAdjBonus ?? 0))) * 0.5
   const rawFortBonus = Math.min(1.05, ((input.defender.watchtowerLevels ?? 0) * 0.12 + (input.defender.castleLevel ?? 0) * 0.25) * romanFortMult * fortAdjMult + aegisWonderBonus)
-  const asianSiegeMult = atkCiv === 'asian' ? 1.25 : 1
+  const atkStance: RaidStance = input.attacker.stance ?? 'balanced'
+  const defStance: RaidStance = input.defender.stance ?? 'balanced'
+  const stanceVolleyAtk = atkStance === 'volley-screen' ? 1.14 : atkStance === 'phalanx' ? 0.96 : 1
+  const stanceVolleyDef = defStance === 'volley-screen' ? 1.12 : 1
+  const stanceSiegeAtk = atkStance === 'siege-breach' ? 1.18 : 1
+  const stancePhalanxAtk = atkStance === 'phalanx' ? 1.12 : atkStance === 'siege-breach' ? 0.95 : 1
+  const stancePhalanxDef = defStance === 'phalanx' ? 1.12 : 1
+
+  // Settlers III tactical unit counter-play triangle: Spearmen > Swordsmen > Archers > Spearmen (capped +-12%)
+  const counterAdvantage = (mine: GarrisonComposition, theirs: GarrisonComposition): number => {
+    const myTotal = Math.max(1, mine.swordsmen + mine.archers + mine.spearmen)
+    const theirTotal = Math.max(1, theirs.swordsmen + theirs.archers + theirs.spearmen)
+    const spShare = mine.spearmen / myTotal
+    const swShare = mine.swordsmen / myTotal
+    const arShare = mine.archers / myTotal
+    const tSp = theirs.spearmen / theirTotal
+    const tSw = theirs.swordsmen / theirTotal
+    const tAr = theirs.archers / theirTotal
+    const edge = (spShare * tSw + swShare * tAr + arShare * tSp) - (swShare * tSp + arShare * tSw + spShare * tAr)
+    return 1 + Math.max(-0.12, Math.min(0.12, edge * 0.45))
+  }
+  const atkCounterMult = counterAdvantage(input.attacker.units, defCombined)
+  const defCounterMult = counterAdvantage(defCombined, input.attacker.units)
+
+  const asianSiegeMult = (atkCiv === 'asian' ? 1.25 : 1) * stanceSiegeAtk
   const asianPriestFireBonus = (atkCiv === 'asian' && input.attacker.units.priests >= 1) ? 0.08 : 0
   const siegeMitigation = Math.min(rawFortBonus, input.attacker.units.siege * (0.14 + (input.attacker.siegeTechLevel ?? 0) * 0.01) * asianSiegeMult + asianPriestFireBonus)
   const effectiveFort = Math.max(0, rawFortBonus - siegeMitigation)
 
-  const atkArcherMult = (atkCiv === 'amazon' ? 1.2 : 1) * (atkCiv === 'egyptian' && input.attacker.units.priests >= 1 ? 1.1 : 1)
-  const defArcherMult = (defCiv === 'amazon' ? 1.2 : 1) * (defCiv === 'egyptian' && defCombined.priests >= 1 ? 1.1 : 1)
+  const atkArcherMult = (atkCiv === 'amazon' ? 1.2 : 1) * (atkCiv === 'egyptian' && input.attacker.units.priests >= 1 ? 1.1 : 1) * stanceVolleyAtk
+  const defArcherMult = (defCiv === 'amazon' ? 1.2 : 1) * (defCiv === 'egyptian' && defCombined.priests >= 1 ? 1.1 : 1) * stanceVolleyDef
   const atkSwordMult = atkCiv === 'roman' ? 1.15 : 1
   const defSwordMult = (defCiv === 'roman' ? 1.15 : 1) * (atkCiv === 'roman' && input.attacker.units.priests >= 1 ? 0.92 : 1)
   const miracleNote = input.attacker.units.priests >= 1
@@ -354,8 +381,8 @@ export function resolveSettlersRaid(input: RaidCombatInput): RaidCombatResult {
   const defMomentum = 1 + Math.max(-0.12, Math.min(0.12, ((earlyDef - earlyAtk) / earlyTotal) * 0.24))
 
   // Round 3: Main Legion Clash (Swordsmen lead the melee frontline; Spearmen hold counter-rank; Archers support)
-  const r3Atk = Math.round((input.attacker.units.swordsmen * 22 * atkSwordMult + input.attacker.units.spearmen * 11 + input.attacker.units.archers * 6) * atkKk * atkTech * atkMomentum * seededFactor(input.seed, 5))
-  const r3Def = Math.round((defCombined.swordsmen * 22 * defSwordMult + defCombined.spearmen * 12 + defCombined.archers * 7) * defKk * defTech * defMomentum * (1 + effectiveFort) * seededFactor(input.seed, 6))
+  const r3Atk = Math.round((input.attacker.units.swordsmen * 22 * atkSwordMult + input.attacker.units.spearmen * 11 * stancePhalanxAtk + input.attacker.units.archers * 6) * atkKk * atkTech * atkMomentum * atkCounterMult * seededFactor(input.seed, 5))
+  const r3Def = Math.round((defCombined.swordsmen * 22 * defSwordMult + defCombined.spearmen * 12 * stancePhalanxDef + defCombined.archers * 7) * defKk * defTech * defMomentum * defCounterMult * (1 + effectiveFort) * seededFactor(input.seed, 6))
   rounds.push({
     round: 3,
     phase: 'melee-clash',
@@ -492,32 +519,45 @@ export function resolveSettlersRaid(input: RaidCombatInput): RaidCombatResult {
   }
 }
 
-/** Builds a deterministic live Settlers III SkirmishConfig for a Live Raid Siege or Frontier Landmark Battle. */
+/** Builds a deterministic live Settlers III SkirmishConfig backed by real Kingdom Watchtowers, Veteran Rank, and Kampfkraft. */
 export function buildLiveSiegeConfig(params: {
   seed: number
   attackerCiv: Race
   defenderCiv: Race
   defenderName: string
   defenderAge: number
+  defenderWatchtowers?: number
+  defenderVeteranRank?: number
+  defenderGoldBars?: number
+  attackerHardcore?: boolean
 }): SkirmishConfig {
   const templates = ['highlands', 'riverlands', 'oasis', 'mirror', 'volcanic-ring'] as const
   const template = templates[Math.abs(params.seed) % templates.length]!
+  const fortified = (params.defenderWatchtowers ?? 0) >= 3 || (params.defenderVeteranRank ?? 1) >= 3
   return {
     seed: Math.max(1000, Math.abs(params.seed)),
     template,
     size: params.defenderAge >= 3 ? 'medium' : 'small',
-    resources: 'high',
+    resources: (params.defenderGoldBars ?? 0) >= 15 ? 'high' : 'medium',
     army: 'patrol',
     victory: 'elimination',
+    combatRules: {
+      gatehouseDoors: (params.defenderWatchtowers ?? 0) >= 2,
+      pikemanArmor: true,
+      elevationBonus: true,
+      gemWealth: true,
+      factionSiegeEffects: true,
+    },
     players: [
-      { name: 'Your Legion', civilization: params.attackerCiv, controller: 'human', team: 1 },
+      { name: 'Your Legion', civilization: params.attackerCiv, controller: 'human', team: 1, ...(params.attackerHardcore ? { hardcore: true } : {}) },
       {
         name: params.defenderName || 'Frontier Garrison',
         civilization: params.defenderCiv,
         controller: 'computer',
         team: 2,
-        difficulty: params.defenderAge >= 4 ? 'hard' : 'normal',
-        personality: params.defenderAge >= 3 ? 'balanced' : 'boomer',
+        difficulty: params.defenderAge >= 4 || fortified ? 'hard' : 'normal',
+        personality: fortified ? 'unyielding' : params.defenderAge >= 3 ? 'balanced' : 'boomer',
+        ...(fortified ? { hardcore: true } : {}),
       },
     ],
   }
