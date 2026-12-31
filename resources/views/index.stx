@@ -51,8 +51,11 @@ const DEMO_SPRITES: Record<string, string> = {
   stonecutter: '/assets/settlers-original/stonecutter.png',
   'small-residence': '/assets/settlers-original/small-residence.png',
 }
-function demoBuildingSprite(type?: string | null): string {
-  return (type && DEMO_SPRITES[type]) ? DEMO_SPRITES[type]! : '/assets/settlers-original/castle.png'
+function demoBuildingSprite(type?: string | null, civ: Race = demoCiv()): string {
+  const key = (type && DEMO_SPRITES[type]) ? type : 'castle'
+  if (civ === 'egyptian' || civ === 'asian') return `/images/buildings/${civ}/${key}.webp`
+  if (civ === 'amazon') return `/assets/settlers-original/amazon/${key}.png`
+  return DEMO_SPRITES[key] ?? '/assets/settlers-original/castle.png'
 }
 // Costs come from the rules the simulation itself runs on; controller loads lazily so first paint stays light.
 const tools = kit
@@ -106,6 +109,7 @@ async function startDemo(): Promise<void> {
 function pick(kind: string): void { tool.set(kind); demoGame?.choose(kind) }
 function inspect(): void { tool.set(''); demoGame?.choose(null) }
 function centerDemo(): void { demoGame?.home() }
+function zoomDemo(factor: number): void { demoGame?.zoom(factor) }
 function toggleDemoSound(): void { void demoGame?.toggleSound() }
 const DEMO_CIVS: readonly { id: Race, label: string }[] = [
   { id: 'roman', label: 'Romans' },
@@ -449,6 +453,14 @@ let demoObserver: IntersectionObserver | null = null
 // The demo is the first thing on the page, so it starts as soon as the page does.
 onMount(() => {
   void startDemo()
+  // Preload all 4 faction advisor portraits so rapid civ switching never flashes the previous advisor.
+  if (typeof Image !== 'undefined') {
+    for (const src of ['/images/advisors/roman-herald.webp', '/images/advisors/egyptian-herald.webp', '/images/advisors/asian-herald.webp', '/images/advisors/amazon-herald.webp']) {
+      const img = new Image()
+      img.decoding = 'async'
+      img.src = src
+    }
+  }
   void fetchHighscores({ limit: 5 })
     .then(data => {
       topScores.set(data.entries)
@@ -605,8 +617,8 @@ onDestroy(() => {
               <div class="s3-field-topbar" :data-ready="demo().ready ? 'yes' : 'no'">
                 <div class="flex gap-1.5 items-center min-w-0">
                   <div class="s3-field-hud-pill">
-                    <span class="inline-flex items-center justify-center h-6 w-6 rounded-md s3-stage-emblem" aria-hidden="true"><img src="/assets/settlers-original/castle.png" alt="" width="20" height="20" decoding="async" class="h-5 w-5 s3-game-sprite"></span>
-                    <span class="hidden sm:inline font-bold font-serif text-amber-100 text-xs tracking-wide">{{ activeAdvisor().settlementTitle }}</span>
+                    <span class="inline-flex items-center justify-center shrink-0 h-6 w-6 rounded-md s3-stage-emblem" aria-hidden="true"><img :src="demoBuildingSprite('castle', demoCiv())" src="/assets/settlers-original/castle.png" alt="" width="20" height="20" decoding="async" class="h-5 w-5 s3-game-sprite"></span>
+                    <span class="hidden sm:inline font-bold font-serif text-amber-100 text-xs tracking-wide whitespace-nowrap">{{ activeAdvisor().settlementTitle }}</span>
                     <span class="inline-flex gap-1 items-center px-1.5 py-0.5 font-bold font-sans text-[9.5px] text-emerald-200 tracking-wider uppercase bg-emerald-950/90 border border-emerald-400/45 rounded-full"><span class="h-1.5 w-1.5 bg-emerald-400 rounded-full" aria-hidden="true"></span>Live</span>
                   </div>
                   <div class="hidden md:inline-flex gap-0.5 items-center p-0.5 rounded-lg s3-field-speed" role="group" aria-label="Demo civilization">
@@ -713,14 +725,15 @@ onDestroy(() => {
             </div>
             <div class="flex flex-wrap gap-1.5 items-center justify-between px-3 py-2 border-amber-500/30 border-t s3-hud-bar" role="toolbar" aria-label="Demo build tools">
               <div class="flex flex-wrap gap-1 items-center">
-                <button :for="item in tools" :key="item.id" type="button" class="inline-flex gap-1.5 items-center px-2 py-1 font-medium text-[11px] whitespace-nowrap rounded-lg disabled:opacity-40 transition" :class="tool() === item.id ? 's3-hud-btn-active text-stone-950 font-bold' : 's3-hud-btn text-amber-100'" :aria-pressed="tool() === item.id" :data-herald-recommended="(demo().ready && activeOnboardingStep().toolId === item.id && tool() !== item.id) ? 'yes' : 'no'" :disabled="!demo().ready" :title="item.label + ': ' + item.cost" @click="pick(item.id)"><img :src="item.image" alt="" width="22" height="22" decoding="async" class="shrink-0 h-[22px] w-[22px] s3-game-sprite"><span>{{ item.label }}</span></button>
+                <button :for="item in tools" :key="item.id" type="button" class="inline-flex gap-1.5 items-center px-2 py-1 font-medium text-[11px] whitespace-nowrap rounded-lg disabled:opacity-40 transition" :class="tool() === item.id ? 's3-hud-btn-active text-stone-950 font-bold' : 's3-hud-btn text-amber-100'" :aria-pressed="tool() === item.id" :data-herald-recommended="(demo().ready && activeOnboardingStep().toolId === item.id && tool() !== item.id) ? 'yes' : 'no'" :disabled="!demo().ready" :title="item.label + ': ' + item.cost" @click="pick(item.id)"><img :src="demoBuildingSprite(item.id, demoCiv())" alt="" width="22" height="22" decoding="async" class="shrink-0 h-[22px] w-[22px] s3-game-sprite"><span>{{ item.label }}</span></button>
                 <button type="button" class="inline-flex gap-1.5 items-center px-2 py-1 font-medium text-[11px] text-amber-100 whitespace-nowrap rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" @click="inspect()"><img src="/images/hud-hd/lower-signpost-active.webp" alt="" width="18" height="18" decoding="async" class="shrink-0 h-[18px] w-[18px] rounded-[3px] s3-game-sprite"><span>Inspect</span></button>
-                <button type="button" class="inline-flex items-center justify-center px-2 py-1 text-amber-200 text-xs rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" title="Center camera on castle" aria-label="Center camera on castle" @click="centerDemo()"><img src="/assets/settlers-original/castle.png" alt="" width="22" height="22" decoding="async" class="h-[22px] w-[22px] s3-game-sprite"></button>
+                <button type="button" class="inline-flex items-center justify-center px-2 py-1 text-amber-200 text-xs rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" title="Center camera on castle" aria-label="Center camera on castle" @click="centerDemo()"><img :src="demoBuildingSprite('castle', demoCiv())" src="/assets/settlers-original/castle.png" alt="" width="22" height="22" decoding="async" class="h-[22px] w-[22px] s3-game-sprite"></button>
               </div>
-              <span class="hidden xl:inline-flex gap-2 items-center text-[10.5px] text-amber-200/70">
-                <span><kbd class="s3-kbd-dark">Right-drag</kbd> Pan</span>
-                <span><kbd class="s3-kbd-dark">Enter</kbd> Build</span>
-              </span>
+              <div class="inline-flex gap-1 items-center">
+                <button type="button" class="inline-flex items-center justify-center h-7 w-7 font-bold text-amber-100 text-xs rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" title="Zoom out" aria-label="Zoom out" @click="zoomDemo(1 / 1.18)">−</button>
+                <button type="button" class="inline-flex items-center justify-center h-7 w-7 font-bold text-amber-100 text-xs rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" title="Zoom in" aria-label="Zoom in" @click="zoomDemo(1.18)">+</button>
+                <a :href="'/play?civ=' + demoCiv()" class="inline-flex gap-1 items-center px-2.5 py-1 font-bold no-underline text-[11px] text-stone-950 whitespace-nowrap rounded-lg transition s3-btn-gold" title="Open full-screen game with this civilization"><span>Full Game</span><span class="h-3 w-3 i-hugeicons-arrow-right-01" aria-hidden="true"></span></a>
+              </div>
             </div>
             <div class="flex flex-col gap-1.5 px-3.5 py-2 text-amber-100/85 text-xs border-amber-500/20 border-t s3-hud-status" aria-live="polite">
               <p id="demo-message" class="m-0 pl-2.5 font-medium leading-snug text-amber-100 border-amber-400/80 border-l-2">{{ demo().message }}</p>
