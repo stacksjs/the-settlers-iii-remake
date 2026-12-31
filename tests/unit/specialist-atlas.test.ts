@@ -92,5 +92,14 @@ describe('Wave 12 original 1998 specialist, donkey, and ship overlay atlas', () 
     expect(amzSprites.filter(s => s.key === 'amazon/specialist:waterworker:work').length).toBe(14)
     expect(amzSprites.filter(s => s.key === 'amazon/specialist:healer:work').length).toBe(12)
     expect(amzSprites.filter(s => s.key === 'amazon/specialist:priest:cast').length).toBe(30)
+    // Wave 24: 6-directional Roman & Amazon death falls, Amazon spirit ghost, tumbling catapult stone, and ferry boarding ramp
+    expect(vfxSprites.filter(s => s.key === 'vfx:ghost-amazon').length).toBe(22)
+    expect(vfxSprites.filter(s => s.key === 'torso:vfx:ghost-amazon').length).toBe(22)
+    expect(vfxSprites.filter(s => s.key === 'vfx:boulder-spin').length).toBe(12)
+    for (let d = 0; d < 6; d++) {
+      expect(vfxSprites.filter(s => s.key === `vfx:death-roman-${d}`).length).toBe(2)
+      expect(vfxSprites.filter(s => s.key === `vfx:death-amazon-${d}`).length).toBe(2)
+    }
+    expect(amzSprites.filter(s => s.key === 'ship:amazon/ferry:ramp').length).toBe(6)
   })
 })

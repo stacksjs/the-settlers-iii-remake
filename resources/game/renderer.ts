@@ -200,7 +200,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const trackedSites = new Set<number>()
   const trackedLevelingSites = new Set<number>()
   const lastSoldierHp = new Map<number, number>()
-  const lastSoldierPos = new Map<number, { vx: number, vy: number, owner: number }>()
+  const lastSoldierPos = new Map<number, { vx: number, vy: number, owner: number, dir: number }>()
   const seenSoldiers = new Set<number>()
   const drawnTargetsScratch = new Set<number>()
   const scratchView: Point = { x: 0, y: 0 }
@@ -941,8 +941,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
       }
       else if (p.kind === 'death') {
-        const deathKey = p.variant === 'amazon' ? 'vfx:death-amazon' : 'vfx:death-roman'
-        const deathHit = frameWithSource(deathKey, t < 0.45 ? 0 : 1)
+        const dir = ((p.dir ?? 0) % 6 + 6) % 6
+        const baseKey = p.variant === 'amazon' ? 'vfx:death-amazon' : 'vfx:death-roman'
+        const deathHit = frameWithSource(`${baseKey}-${dir}`, t < 0.45 ? 0 : 1) ?? frameWithSource(baseKey, t < 0.45 ? 0 : 1)
         if (deathHit?.frame.width) {
           ctx!.globalAlpha = Math.max(0.15, (1 - t) * 1.15)
           const df = deathHit.frame
@@ -958,7 +959,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
       }
       else if (p.kind === 'ghost') {
-        const ghostHit = frameWithSource('vfx:ghost', Math.floor(t * 22))
+        const ghostKey = p.variant === 'amazon' ? 'vfx:ghost-amazon' : 'vfx:ghost'
+        const ghostHit = frameWithSource(ghostKey, Math.floor(t * 22)) ?? frameWithSource('vfx:ghost', Math.floor(t * 22))
         if (ghostHit?.frame.width) {
           ctx!.globalAlpha = alpha * 0.88
           const gf = ghostHit.frame
@@ -1815,7 +1817,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           const cur = s.soldier.health
           if (visibleToMe) {
             const sv = toView(s.x, s.y, perceivedHeight(map, viewer, tile))
-            lastSoldierPos.set(s.id, { vx: sv.x, vy: sv.y, owner: s.owner })
+            lastSoldierPos.set(s.id, { vx: sv.x, vy: sv.y, owner: s.owner, dir: s.dir })
             if (prev !== undefined && cur < prev) {
               const dmgColor = frameColorblind
                 ? (s.owner === options.player ? '#d55e00' : '#56b4e9')
@@ -1830,7 +1832,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           if (!seenSoldiers.has(id) && !state.settlers.has(id)) {
             const ghostColor = pos.owner === 1 ? '#fde68a' : pos.owner === 2 ? '#bae6fd' : pos.owner === 3 ? '#bbf7d0' : '#f5d0fe'
             const civ = state.players[pos.owner - 1]?.civilization === 'amazon' ? 'amazon' : 'roman'
-            vfx.spawnGhost(pos.vx, pos.vy, ghostColor, pos.owner, civ)
+            vfx.spawnGhost(pos.vx, pos.vy, ghostColor, pos.owner, civ, pos.dir)
             lastSoldierPos.delete(id)
             lastSoldierHp.delete(id)
           }
@@ -2021,6 +2023,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     overlayProj.yMin = yMin
     overlayProj.yMax = yMax
     overlayProj.columns = columns
+    overlayProj.hasAtlasSprites = !!atlas
     const activePlacement = options.cursor && options.tool && session.context.building.has(options.tool)
       ? getCachedPlacement(session, options.player, options.tool, options.cursor)
       : null
@@ -2930,13 +2933,13 @@ export function createRenderer(canvas: HTMLCanvasElement) {
                 const dx = SHIP_PASSENGER_F[pi]! * fwdX + SHIP_PASSENGER_R[pi]! * rgtX
                 const uHit = frameWithSource(item.deckUnits[pi]!, ((dir + 3) % 6) * 12)
                 if (!uHit?.frame.width) continue
-                const pos = { x: item.view.x + dx, y: item.view.y + dy - 10 }
+                scratchView.x = item.view.x + dx; scratchView.y = item.view.y + dy - 10
                 const uMask = uHit.frame.torso && slot !== undefined ? frameByNumber(uHit.frame.torso, uHit.frame.frame) : null
                 if (uMask && slot !== undefined) {
                   const src = clothing(uMask.frame, slot, uMask.image)
-                  if (src) ctx!.drawImage(src, camera.x + (pos.x + uMask.frame.offsetX) * z, camera.y + (pos.y + uMask.frame.offsetY) * z, uMask.frame.width * z, uMask.frame.height * z)
+                  if (src) ctx!.drawImage(src, camera.x + (scratchView.x + uMask.frame.offsetX) * z, camera.y + (scratchView.y + uMask.frame.offsetY) * z, uMask.frame.width * z, uMask.frame.height * z)
                 }
-                drawFrame(uHit.frame, pos, 1, 1, uHit.image)
+                drawFrame(uHit.frame, scratchView, 1, 1, uHit.image)
               }
             }
             else if (item.deckCargo?.length) {
@@ -2946,11 +2949,19 @@ export function createRenderer(canvas: HTMLCanvasElement) {
                 const dx = SHIP_CARGO_F[ci]! * fwdX
                 const cargo = item.deckCargo[ci]!
                 const cHit = frameWithSource(`stack:${cargo.good}`, Math.max(0, Math.min(7, cargo.count - 1)))
-                if (cHit?.frame.width) drawFrame(cHit.frame, { x: item.view.x + dx, y: item.view.y + dy - 12 }, 1, 1, cHit.image)
+                if (cHit?.frame.width) {
+                  scratchView.x = item.view.x + dx; scratchView.y = item.view.y + dy - 12
+                  drawFrame(cHit.frame, scratchView, 1, 1, cHit.image)
+                }
               }
             }
           }
           drawDeckLayer(false)
+          // Draw authentic 1998 wooden boarding gangplank (DAT 46:6) when a ferry is docked/loading
+          if (item.sprite.includes('ferry') && item.action !== 'sailing') {
+            const rampHit = frameWithSource(`${item.sprite}:ramp`, item.frame)
+            if (rampHit?.frame.width) drawFrame(rampHit.frame, item.view, 1, 1, rampHit.image)
+          }
           // Overlay authentic 1998 player-colored billowing sail & mast (DAT 46:8..9) onto Amazon ships
           const sailHit = frameWithSource(`${item.sprite}:sail`, item.frame)
           if (sailHit?.frame.width) {
@@ -3151,7 +3162,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             ctx!.fillStyle = 'rgba(180, 168, 146, 0.35)'
             ctx!.beginPath(); ctx!.arc(px + 3.2 * z, py + 2.2 * z, 2.8 * z, 0, Math.PI * 2); ctx!.fill()
           }
-          const hit = frameWithSource('vfx:boulder', 0)
+          const spinFrame = frameReduceMotion ? 0 : Math.floor((frameTime * 0.018 + (item.entity ?? 0) * 3) % 12)
+          const hit = frameWithSource('vfx:boulder-spin', spinFrame) ?? frameWithSource('vfx:boulder', 0)
           if (hit?.frame.width) {
             const f = hit.frame
             ctx!.drawImage(hit.image, f.x, f.y, f.width, f.height, px - f.width * 0.5 * z, py - f.height * 0.5 * z, f.width * z, f.height * z)

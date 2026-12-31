@@ -29,6 +29,7 @@ export interface VfxParticle {
   color: string
   owner?: number
   variant?: string
+  dir?: number
 }
 
 export interface VfxPopup {
@@ -169,6 +170,7 @@ export function createVfxPool(capacity = 320, popupCapacity = 24) {
     p.color = init.color
     p.owner = init.owner
     p.variant = init.variant
+    p.dir = init.dir
   }
 
   function burst(kind: ParticleKind, vx: number, vy: number, count = 8): void {
@@ -209,9 +211,9 @@ export function createVfxPool(capacity = 320, popupCapacity = 24) {
     }
   }
 
-  function spawnGhost(vx: number, vy: number, color = '#f8fafc', owner = 0, variant?: string): void {
-    spawn({ kind: 'death', vx, vy, dx: 0, dy: 0, gravity: 0, life: 0.48, size: 6, color, owner, variant })
-    spawn({ kind: 'ghost', vx, vy: vy - 6, dx: (Math.random() - 0.5) * 4, dy: -22, gravity: -2, life: 1.8, size: 5.5, color, owner, variant })
+  function spawnGhost(vx: number, vy: number, color = '#f8fafc', owner = 0, variant?: string, dir = 0): void {
+    spawn({ kind: 'death', vx, vy, dx: 0, dy: 0, gravity: 0, life: 0.48, size: 6, color, owner, variant, dir })
+    spawn({ kind: 'ghost', vx, vy: vy - 6, dx: (Math.random() - 0.5) * 4, dy: -22, gravity: -2, life: 1.8, size: 5.5, color, owner, variant, dir })
   }
 
   function popup(vx: number, vy: number, text: string, color = '#ffe58f', life = 1.45): void {

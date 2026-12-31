@@ -59,10 +59,25 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   { key: 'siege:catapult:fire-3', file: 12, gold: 5, select: [0, 3, 6, 9, 12, 15, 18, 21] },
   { key: 'siege:catapult:fire-4', file: 12, gold: 6, select: [0, 3, 6, 9, 12, 15, 18, 21] },
   { key: 'siege:catapult:fire-5', file: 12, gold: 7, select: [0, 3, 6, 9, 12, 15, 18, 21] },
-  // Rising fallen-settler ghost (DAT 12 seq 27, player-colored shroud) & Roman/Amazon soldier death falls (DAT 12:28 & DAT 42:26)
+  // Rising fallen-settler ghosts (Roman DAT 12:27 & Amazon DAT 42:25, player-colored) & 6-directional Roman/Amazon soldier death falls (DAT 12:28..33 & DAT 42:26..31)
   { key: 'vfx:ghost', file: 12, gold: 27, select: 'all', playerColored: true },
+  { key: 'vfx:ghost-amazon', file: 42, gold: 25, select: 'all', playerColored: true },
   { key: 'vfx:death-roman', file: 12, gold: 28, select: 'all', playerColored: true },
+  { key: 'vfx:death-roman-0', file: 12, gold: 28, select: 'all', playerColored: true },
+  { key: 'vfx:death-roman-1', file: 12, gold: 29, select: 'all', playerColored: true },
+  { key: 'vfx:death-roman-2', file: 12, gold: 30, select: 'all', playerColored: true },
+  { key: 'vfx:death-roman-3', file: 12, gold: 31, select: 'all', playerColored: true },
+  { key: 'vfx:death-roman-4', file: 12, gold: 32, select: 'all', playerColored: true },
+  { key: 'vfx:death-roman-5', file: 12, gold: 33, select: 'all', playerColored: true },
   { key: 'vfx:death-amazon', file: 42, gold: 26, select: 'all', playerColored: true },
+  { key: 'vfx:death-amazon-0', file: 42, gold: 26, select: 'all', playerColored: true },
+  { key: 'vfx:death-amazon-1', file: 42, gold: 27, select: 'all', playerColored: true },
+  { key: 'vfx:death-amazon-2', file: 42, gold: 28, select: 'all', playerColored: true },
+  { key: 'vfx:death-amazon-3', file: 42, gold: 29, select: 'all', playerColored: true },
+  { key: 'vfx:death-amazon-4', file: 42, gold: 30, select: 'all', playerColored: true },
+  { key: 'vfx:death-amazon-5', file: 42, gold: 31, select: 'all', playerColored: true },
+  // Original 1998 12-frame tumbling catapult stone projectile (DAT 12:8)
+  { key: 'vfx:boulder-spin', file: 12, gold: 8, select: 'all' },
   // Original animated chimney smoke, building flames, and demolition dust (DAT 13 seq 38, 42, 43)
   { key: 'vfx:smoke', file: 13, gold: 42, select: 'all' },
   { key: 'vfx:fire', file: 13, gold: 43, select: 'all' },

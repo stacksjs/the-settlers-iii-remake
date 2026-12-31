@@ -126,13 +126,14 @@ const SPECS: readonly SequenceSpec[] = [
   { key: 'amazon/specialist:healer:work', file: 41, gold: 195, select: Array.from({ length: 12 }, (_, i) => i * 6), playerColored: true },
   { key: 'amazon/specialist:geologist:work', file: 41, gold: 39, select: 'all', playerColored: true },
   { key: 'amazon/specialist:priest:cast', file: 41, gold: 203, select: 'all', playerColored: true },
-  // Authentic 1998 Amazon ships (DAT 46: 6 directions each for Ferry & Cargo Ship + player-colored billowing sails & construction hulls)
+  // Authentic 1998 Amazon ships (DAT 46: 6 directions each for Ferry & Cargo Ship + player-colored sails, hulls & ferry boarding ramp)
   { key: 'ship:amazon/ferry', file: 46, gold: 7, select: 'all', playerColored: false },
   { key: 'ship:amazon/cargo', file: 46, gold: 3, select: 'all', playerColored: false },
   { key: 'ship:amazon/ferry:sail', file: 46, gold: 9, select: 'all', playerColored: true },
   { key: 'ship:amazon/cargo:sail', file: 46, gold: 8, select: 'all', playerColored: true },
   { key: 'ship:amazon/ferry:hull', file: 46, gold: 4, select: 'all', playerColored: false },
   { key: 'ship:amazon/cargo:hull', file: 46, gold: 2, select: 'all', playerColored: false },
+  { key: 'ship:amazon/ferry:ramp', file: 46, gold: 6, select: 'all', playerColored: false },
   // Authentic 1998 6-direction Amazon War Gong chassis (DAT 42:0) & 6-direction strike animations (DAT 42:1..6)
   { key: 'siege:war-gong', file: 42, gold: 0, select: [0, 12, 24, 36, 48, 60], playerColored: false },
   { key: 'siege:war-gong:fire-0', file: 42, gold: 1, select: [0, 5, 10, 15, 20, 25, 30, 35], playerColored: false },
