@@ -150,9 +150,17 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const ownerColor = (owner: number): string => ownerColors[owner] ?? (ownerColors[owner] = playerCSS(playerSlots, owner))
   // Clothing is looked up for every settler and border post on screen, so the key is the frame itself.
   interface Tint { frame: AtlasFrame, slot: number, surface: HTMLCanvasElement }
+  interface ComposedSprite { frame: AtlasFrame, slot: number, surface: HTMLCanvasElement, ox: number, oy: number, w: number, h: number }
   const tinted = new Set<Tint>(), tintLimit = 512
   let tintsOf = new WeakMap<AtlasFrame, Tint[]>()
-  const clearTinted = (): void => { for (const { surface } of tinted) { surface.width = 0; surface.height = 0 }; tinted.clear(); tintsOf = new WeakMap() }
+  const composed = new Set<ComposedSprite>(), composedLimit = 512
+  let composedOf = new WeakMap<AtlasFrame, ComposedSprite[]>()
+  const clearTinted = (): void => {
+    for (const { surface } of tinted) { surface.width = 0; surface.height = 0 }
+    tinted.clear(); tintsOf = new WeakMap()
+    for (const { surface } of composed) { surface.width = 0; surface.height = 0 }
+    composed.clear(); composedOf = new WeakMap()
+  }
   const overlayIcons = new Map<string, string | null>()
   function overlayIcon(key: string): string | null {
     const ov = atlas?.overlay
@@ -1483,6 +1491,51 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     return surface
   }
 
+  function composedPlayerSprite(
+    body: AtlasFrame,
+    bodyImage: CanvasImageSource,
+    mask: AtlasFrame,
+    maskImage: CanvasImageSource,
+    slot: number,
+  ): ComposedSprite | null {
+    if (!body.width || !body.height || !mask.width || !mask.height) return null
+    const list = composedOf.get(body)
+    if (list) {
+      for (let i = 0; i < list.length; i++) {
+        const entry = list[i]!
+        if (entry.slot !== slot) continue
+        if (composed.size * 2 > composedLimit) { composed.delete(entry); composed.add(entry) }
+        return entry
+      }
+    }
+    const ox = body.offsetX < mask.offsetX ? body.offsetX : mask.offsetX
+    const oy = body.offsetY < mask.offsetY ? body.offsetY : mask.offsetY
+    const right = Math.max(body.offsetX + body.width, mask.offsetX + mask.width)
+    const bottom = Math.max(body.offsetY + body.height, mask.offsetY + mask.height)
+    const w = right - ox, h = bottom - oy
+    const surface = canvas.ownerDocument.createElement('canvas')
+    surface.width = w; surface.height = h
+    const context = surface.getContext('2d')!
+    const mx = mask.offsetX - ox, my = mask.offsetY - oy
+    context.drawImage(maskImage, mask.x, mask.y, mask.width, mask.height, mx, my, mask.width, mask.height)
+    const data = context.getImageData(mx, my, mask.width, mask.height)
+    colorTorsoPixelsInPlace(data.data, slot)
+    context.putImageData(data, mx, my)
+    // The reference gives opaque body pixels precedence over the tinted torso mask.
+    context.drawImage(bodyImage, body.x, body.y, body.width, body.height, body.offsetX - ox, body.offsetY - oy, body.width, body.height)
+    if (composed.size >= composedLimit) {
+      const old: ComposedSprite = composed.values().next().value!, siblings = composedOf.get(old.frame)!
+      old.surface.width = 0; old.surface.height = 0
+      siblings.splice(siblings.indexOf(old), 1)
+      composed.delete(old)
+    }
+    const entry: ComposedSprite = { frame: body, slot, surface, ox, oy, w, h }
+    composed.add(entry)
+    if (list) list.push(entry)
+    else composedOf.set(body, [entry])
+    return entry
+  }
+
   function lookupDirect(key: string): { frames: AtlasFrame[], image: CanvasImageSource } | null {
     if (!atlas) return null
     const cached = directGroupCache.get(key)
@@ -1630,15 +1683,23 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     return effectiveSettlerSpriteKey(item.sprite, item.profession)
   }
 
-  function playerSprite(item: PaintItem, index: number): void {
-    const spriteKey = resolveSettlerSpriteKey(item)
+  function playerSprite(item: PaintItem, index: number, resolvedKey?: string): void {
+    const spriteKey = resolvedKey ?? resolveSettlerSpriteKey(item)
     const bodyHit = frameWithSource(spriteKey, index)
     if (!bodyHit) return
     const body = bodyHit.frame
     const maskHit = body.torso ? frameByNumber(body.torso, body.frame) : null
     if (maskHit) {
-      const source = clothing(maskHit.frame, playerSlots[item.owner - 1]!, maskHit.image)
-      if (source) ctx!.drawImage(source, camera.x + (item.view.x + maskHit.frame.offsetX) * camera.zoom, camera.y + (item.view.y + maskHit.frame.offsetY) * camera.zoom, maskHit.frame.width * camera.zoom, maskHit.frame.height * camera.zoom)
+      const comp = composedPlayerSprite(body, bodyHit.image, maskHit.frame, maskHit.image, playerSlots[item.owner - 1]!)
+      if (comp) {
+        const z = camera.zoom
+        const dx = camera.x + (item.view.x + comp.ox) * z, dy = camera.y + (item.view.y + comp.oy) * z
+        const dw = comp.w * z, dh = comp.h * z
+        if (dx <= width + 1 && dy <= height + 1 && dx + dw >= -1 && dy + dh >= -1) {
+          ctx!.drawImage(comp.surface, dx, dy, dw, dh)
+        }
+        return
+      }
     }
     // The reference gives opaque body pixels precedence over the mask.
     drawFrame(body, item.view, 1, 1, bodyHit.image)
@@ -2292,10 +2353,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   }
 
   let marked: ReadonlySet<number> | null = null, frameTime = 0, frameReduceMotion = false, frameStatusOverlay = false, frameSelected: number | null = null, frameAtmosphere: AtmosphereMode = 'daylight', frameColorblind = false
-  function posedIndex(item: PaintItem): number {
-    const spriteKey = item.kind === 'settler' || item.kind === 'shadow'
+  function posedIndex(item: PaintItem, resolvedKey?: string): number {
+    const spriteKey = resolvedKey ?? (item.kind === 'settler' || item.kind === 'shadow'
       ? resolveSettlerSpriteKey(item)
-      : item.sprite
+      : item.sprite)
     const len = resolveGroup(spriteKey)?.frames.length ?? 6
     if (spriteKey.endsWith(':idle-kick') || spriteKey.endsWith(':idle-sigh')) {
       return Math.floor(frameTime * 0.008 + (item.entity ?? 0) * 3) % len
@@ -2331,9 +2392,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   // reach it. Most are not, and nothing drawn at an anchor extends this far.
   const REACH = 320
   function paint(item: PaintItem, player: number): void {
-    const z = camera.zoom, reach = REACH * Math.max(1, z), anchorX = camera.x + item.view.x * z, anchorY = camera.y + item.view.y * z
+    const z = camera.zoom
+    const kind = item.kind
+    const baseReach = (kind === 'border' || kind === 'pile' || kind === 'sign') ? 40 : (kind === 'settler' || kind === 'shadow') ? 80 : REACH
+    const reach = baseReach * (z > 1 ? z : 1), anchorX = camera.x + item.view.x * z, anchorY = camera.y + item.view.y * z
     if (anchorX < -reach || anchorX > width + reach || anchorY < -reach || anchorY > height + reach) return
-    switch (item.kind) {
+    switch (kind) {
       case 'border': {
         if (borderBodyCache === undefined) {
           const hit = frameWithSource(item.sprite, item.frame)
@@ -2455,8 +2519,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       case 'shadow': {
         const spriteKey = resolveSettlerSpriteKey(item)
-        const bodyHit = frameWithSource(spriteKey, posedIndex(item)), shadowHit = bodyHit?.frame.shadow ? frameByNumber(bodyHit.frame.shadow, bodyHit.frame.frame) : null
-        if (shadowHit?.frame.width && shadowHit.frame.height) ctx!.drawImage(shadowHit.image, shadowHit.frame.x, shadowHit.frame.y, shadowHit.frame.width, shadowHit.frame.height, camera.x + (item.view.x + shadowHit.frame.offsetX) * z, camera.y + (item.view.y + shadowHit.frame.offsetY) * z, shadowHit.frame.width * z, shadowHit.frame.height * z)
+        const bodyHit = frameWithSource(spriteKey, posedIndex(item, spriteKey)), shadowHit = bodyHit?.frame.shadow ? frameByNumber(bodyHit.frame.shadow, bodyHit.frame.frame) : null
+        if (shadowHit?.frame.width && shadowHit.frame.height) {
+          const sf = shadowHit.frame
+          const sx = camera.x + (item.view.x + sf.offsetX) * z, sy = camera.y + (item.view.y + sf.offsetY) * z
+          const sw = sf.width * z, sh = sf.height * z
+          if (sx <= width + 1 && sy <= height + 1 && sx + sw >= -1 && sy + sh >= -1) {
+            ctx!.drawImage(shadowHit.image, sf.x, sf.y, sf.width, sf.height, sx, sy, sw, sh)
+          }
+        }
         return
       }
       case 'building': {
@@ -2485,8 +2556,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
                 scratchView.y = item.view.y + oy
                 const bMask = bHit.frame.torso && pSlot !== undefined ? frameByNumber(bHit.frame.torso, bHit.frame.frame) : null
                 if (bMask && pSlot !== undefined) {
-                  const src = clothing(bMask.frame, pSlot, bMask.image)
-                  if (src) ctx!.drawImage(src, camera.x + (scratchView.x + bMask.frame.offsetX) * z, camera.y + (scratchView.y + bMask.frame.offsetY) * z, bMask.frame.width * z, bMask.frame.height * z)
+                  const comp = composedPlayerSprite(bHit.frame, bHit.image, bMask.frame, bMask.image, pSlot)
+                  if (comp) {
+                    const dx = camera.x + (scratchView.x + comp.ox) * z, dy = camera.y + (scratchView.y + comp.oy) * z
+                    const dw = comp.w * z, dh = comp.h * z
+                    if (dx <= width + 1 && dy <= height + 1 && dx + dw >= -1 && dy + dh >= -1) {
+                      ctx!.drawImage(comp.surface, dx, dy, dw, dh)
+                    }
+                    continue
+                  }
                 }
                 drawFrame(bHit.frame, scratchView, 1, 1, bHit.image)
               }
@@ -2797,7 +2875,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
         // Strike sequences hold equal runs per direction. Body and clothing
         // resolve the same actual frame before either layer is painted.
-        playerSprite(item, posedIndex(item))
+        const settlerKey = resolveSettlerSpriteKey(item)
+        playerSprite(item, posedIndex(item, settlerKey), settlerKey)
         if (!frameReduceMotion && item.sprite.includes('strike:') && item.progress !== undefined && item.progress > 0.35 && item.progress < 0.72) {
           const sparkAlpha = 1 - Math.abs(item.progress - 0.53) * 5
           if (sparkAlpha > 0) {
@@ -2811,7 +2890,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
         }
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 2 * z, py - 34 * z, 4 * z, 2 * z) }
-        else if (item.action === 'working' && item.health === undefined && !resolveSettlerSpriteKey(item).endsWith(':work')) {
+        else if (item.action === 'working' && item.health === undefined && !settlerKey.endsWith(':work')) {
           if (!frameReduceMotion && item.workProgress !== undefined && (item.profession === 'woodcutter' || item.profession === 'stonecutter' || item.profession === 'digger' || item.profession === 'builder')) {
             const swing = Math.sin(item.workProgress * Math.PI * 12)
             const arcColor = item.profession === 'woodcutter' ? '#e8eef5'
