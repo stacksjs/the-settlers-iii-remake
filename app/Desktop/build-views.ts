@@ -189,9 +189,10 @@ try {
     cpSync(sourceAssets, targetAssets, {
       recursive: true,
       filter: (src) => {
-        const name = src.slice(src.lastIndexOf('/') + 1)
+        const normalized = src.replace(/\\/g, '/')
+        const name = normalized.slice(normalized.lastIndexOf('/') + 1)
         if (EXCLUDED_ASSETS.has(name)) return false
-        if (src.endsWith('/ui') || src.includes('/assets/settlers-original/ui/')) return false
+        if (normalized.endsWith('/ui') || normalized.includes('/assets/settlers-original/ui/')) return false
         if (hasWebpAtlas && /^sprites\.[a-f0-9]{64}\.png$/u.test(name)) return false
         if (hasPackedAtlasIndex && name === 'atlas-index.json') return false
         if (hasCompressedSfx && name.endsWith('.wav')) return false
@@ -216,9 +217,15 @@ try {
       cpSync(srcDir, join(targetImages, dir), {
         recursive: true,
         filter: dir === 'story'
-          ? (src) => !EXCLUDED_STORY_IMAGES.has(src.slice(src.lastIndexOf('/') + 1))
+          ? (src) => {
+              const normalized = src.replace(/\\/g, '/')
+              return !EXCLUDED_STORY_IMAGES.has(normalized.slice(normalized.lastIndexOf('/') + 1))
+            }
           : dir === 'cosmetics'
-            ? (src) => src === srcDir || DESKTOP_COSMETICS.has(src.slice(src.lastIndexOf('/') + 1))
+            ? (src) => {
+                const normalized = src.replace(/\\/g, '/')
+                return src === srcDir || DESKTOP_COSMETICS.has(normalized.slice(normalized.lastIndexOf('/') + 1))
+              }
             : undefined,
       })
     }
@@ -254,7 +261,7 @@ try {
     cpSync(sourceHeraldAudio, targetHeraldAudio, {
       recursive: true,
       // Exclude web-marketing-only council scene from the offline desktop bundle (~108 KB saved).
-      filter: (src) => !src.includes('scene.trial-of-the-gods.'),
+      filter: (src) => !src.replace(/\\/g, '/').includes('scene.trial-of-the-gods.'),
     })
     optimizeDesktopAudioMp3s(targetHeraldAudio, '32k')
   }

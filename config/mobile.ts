@@ -129,6 +129,7 @@ export default {
     darkMode: true,
     backgroundColor: '#0c0a09',
     backgroundColorDark: '#0c0a09',
+    tintColor: '#d97706',
     appIcon: 'public/images/app-icon.png',
     urlSchemes: ['settlers3'],
     capabilities: {
@@ -138,7 +139,8 @@ export default {
       clipboard: true,
       localDatabase: true,
       deepLinks: true,
-      pushNotifications: true,
+      // Opt-in via ANDROID_PUSH_ENABLED=true once google-services.json is configured
+      pushNotifications: envVars.ANDROID_PUSH_ENABLED === 'true',
     },
   },
 } satisfies MobileConfig

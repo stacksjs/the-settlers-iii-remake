@@ -106,6 +106,7 @@ export default {
     publisher: 'Stacks.js',
     homepage: 'https://settlers-remake.app',
     icon: 'public/images/macos-app-icon.png',
+    urlSchemes: ['settlers3'],
     window: {
       title: 'The Settlers III Remake',
       width: 1280,
@@ -146,6 +147,17 @@ export default {
     macos: {
       category: 'public.app-category.strategy-games',
       minimumSystemVersion: '13.0',
+    },
+    windows: {
+      msi: true,
+      zip: true,
+    },
+    linux: {
+      packageName: 'the-settlers-iii-remake',
+      appImage: true,
+      deb: true,
+      rpm: true,
+      categories: ['Game', 'StrategyGame'],
     },
   },
 } satisfies DesktopConfig
