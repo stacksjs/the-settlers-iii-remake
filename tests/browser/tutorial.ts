@@ -168,7 +168,8 @@ const steps = [
   verify('.advisor p', 'Chantier ouvert'),
   verify('.inspector', 'Zone de travail'),
   verify('.inspector', 'rayon de 7 cases'),
-  verify('.inspector .building-status', 'matériaux'),
+  // Waiting for materials or already moving them, depending on the tick the game was paused on.
+  verify('.inspector .building-status', 'atériaux'),
   verify('.tutorial-tip', 'scierie'),
   click('.building-choice', 'Scierie'),
   click('.place-suggested', 'Scierie'),
