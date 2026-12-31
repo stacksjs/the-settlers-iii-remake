@@ -450,12 +450,14 @@ export function createTerrainView(document: Document) {
     // of raster texels (e.g. 100% at DPR 1 or 2, 50% at DPR 1, 200% at DPR 1),
     // every chunk aligns on the exact same destination grid — draw directly into
     // the toroidal ring view without staging or full-canvas scroll copies.
+    // Test origin alignment BEFORE settled()'s 0.01px tie-break offset so exact
+    // integer zooms at DPR 1 (scale=2, zoom=1) still hit the ring-scroll fast path.
     const rawFactor = (zoom * ratio) / scale
     const intFactor = Math.round(rawFactor)
     const invRaw = scale / (zoom * ratio)
     const invFactor = Math.round(invRaw)
-    const oxRaw = camX * ratio, oyRaw = camY * ratio
-    const alignedOrigin = Math.abs(oxRaw - Math.round(oxRaw)) < 1e-6 && Math.abs(oyRaw - Math.round(oyRaw)) < 1e-6
+    const oxUnsettled = camera.x * ratio, oyUnsettled = camera.y * ratio
+    const alignedOrigin = Math.abs(oxUnsettled - Math.round(oxUnsettled)) < 1e-6 && Math.abs(oyUnsettled - Math.round(oyUnsettled)) < 1e-6
     if (alignedOrigin && ((intFactor >= 1 && Math.abs(rawFactor - intFactor) < 1e-9)
       || (invFactor >= 2 && Math.abs(invRaw - invFactor) < 1e-9 && Number.isInteger(scale)))) {
       const vw = view.width, vh = view.height
@@ -829,9 +831,9 @@ export function createTerrainView(document: Document) {
         grounds = nextGrounds
         nextGrounds = prevGrounds
         const at = composed ? { x: composed.x + shiftX / ratio, y: composed.y + shiftY / ratio, zoom } : { x: camX, y: camY, zoom }
-        const settledX = settled(at.x, zoom, ratio) * ratio
-        const settledY = settled(at.y, zoom, ratio) * ratio
-        const useRingScroll = isExactScale && Math.abs(settledX - Math.round(settledX)) < 1e-6 && Math.abs(settledY - Math.round(settledY)) < 1e-6
+        const atX = at.x * ratio
+        const atY = at.y * ratio
+        const useRingScroll = isExactScale && Math.abs(atX - Math.round(atX)) < 1e-6 && Math.abs(atY - Math.round(atY)) < 1e-6
         let whole = !composed || (!useRingScroll && (viewRingX !== 0 || viewRingY !== 0))
         if (!whole) {
           let area = Math.abs(shiftX) * height + Math.abs(shiftY) * width

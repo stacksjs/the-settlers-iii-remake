@@ -2027,6 +2027,19 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   }
 
   let revealMask: Uint8Array | null = null
+  let paddedStaticBase = ''
+  let paddedStaticSession: Session | null = null
+  let paddedYMin = 0, paddedYMax = -1
+  let paddedXPad = 0
+  let paddedCamX = 0, paddedCamY = 0, paddedZoom = 0, paddedW = 0, paddedH = 0
+  let paddedStaticKey = ''
+  const paddedColRange: [number, number] = [0, 0]
+  const paddedColumns = (y: number): [number, number] => {
+    paddedColRange[0] = Math.floor(((-paddedCamX) / paddedZoom + y * 8) / 16) - 2 - paddedXPad
+    paddedColRange[1] = Math.ceil(((paddedW - paddedCamX) / paddedZoom + y * 8) / 16) + 2 + paddedXPad
+    return paddedColRange
+  }
+
   function draw(session: Session, options: DrawOptions): void {
     const { state, rules } = session, { map } = state, viewer = state.players[options.player - 1]!
     const revealAll = !!options.revealAll
@@ -2076,14 +2089,40 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const motionKey = options.reduceMotion || !options.motion ? '' : `${options.motion.previous.tick}:${Math.round(options.motion.fraction * 1000)}`
     const visInterval = Math.max(1, session.rules.visibility.interval)
     const visBucket = Math.floor((state.tick - 1) / visInterval)
-    const staticSceneKey = `${options.player}:${visBucket}:${state.navigation}:${state.events.length}:${options.revealAll ? 1 : 0}:${yMin}:${yMax}:${x0TopSaved}:${x1TopSaved}:${x0Bot}:${x1Bot}`
+    const staticBase = `${options.player}:${visBucket}:${state.navigation}:${state.events.length}:${options.revealAll ? 1 : 0}`
+    // Pad the cached static tile band by a modest tile margin so continuous camera
+    // panning reuses cached trees/stones/crops/borders for ~15–25 frames per rebuild
+    // instead of rescanning the entire viewport on every pan step.
+    let needStaticRepad = paddedStaticSession !== session || paddedStaticBase !== staticBase || paddedZoom !== z || paddedW !== width || paddedH !== height || yMin < paddedYMin || yMax > paddedYMax
+    if (!needStaticRepad) {
+      const [p0Top, p1Top] = paddedColumns(yMin)
+      const [p0Bot, p1Bot] = paddedColumns(yMax)
+      if (x0TopSaved < p0Top || x1TopSaved > p1Top || x0Bot < p0Bot || x1Bot > p1Bot) needStaticRepad = true
+    }
+    if (needStaticRepad) {
+      const padY = z >= 0.75 ? 14 : 0
+      paddedStaticSession = session
+      paddedStaticBase = staticBase
+      paddedCamX = camera.x
+      paddedCamY = camera.y
+      paddedZoom = z
+      paddedW = width
+      paddedH = height
+      paddedXPad = z >= 0.75 ? 18 : 0
+      paddedYMin = Math.max(0, yMin - padY)
+      paddedYMax = Math.min(map.height - 1, yMax + padY)
+      const [p0Top, p1Top] = paddedColumns(paddedYMin)
+      const [p0Bot, p1Bot] = paddedColumns(paddedYMax)
+      paddedStaticKey = `${staticBase}:${paddedYMin}:${paddedYMax}:${p0Top}:${p1Top}:${p0Bot}:${p1Bot}`
+    }
+    const staticSceneKey = paddedStaticKey
     const sceneKey = `${staticSceneKey}:${state.tick}:${state.nextId}:${options.reduceMotion ? 1 : 0}:${motionKey}`
     let items: ReturnType<typeof scene>
     if (cachedSceneSession === session && cachedSceneKey === sceneKey) {
       items = cachedSceneItems
     }
     else {
-      items = scene(session, { player: options.player, revealAll: options.revealAll, rows: [yMin, yMax], columns, motion: options.motion, reduceMotion: options.reduceMotion, staticCacheKey: staticSceneKey })
+      items = scene(session, { player: options.player, revealAll: options.revealAll, rows: [paddedYMin, paddedYMax], columns: paddedColumns, motion: options.motion, reduceMotion: options.reduceMotion, staticCacheKey: staticSceneKey })
       cachedSceneSession = session
       cachedSceneKey = sceneKey
       cachedSceneItems = items
@@ -2093,6 +2132,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       cachedSceneSession = null
       cachedSceneKey = ''
       cachedSceneItems = []
+      paddedStaticSession = null
       cachedBuildingScanSession = null
       cachedBuildingScanKey = ''
       cachedLevelingAndRally = { leveling: [], rallyBarracks: [] }
@@ -2392,7 +2432,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const selB = state.buildings.get(options.selected)
       if (selB) drawSelectedOrLeveling(selB)
     }
-    for (const item of items) {
+    const cullXMin = -140 * z, cullXMax = width + 140 * z, cullYMin = -180 * z, cullYMax = height + 180 * z
+    const camXCur = camera.x, camYCur = camera.y
+    for (let ii = 0; ii < items.length; ii++) {
+      const item = items[ii]!
+      const sx = camXCur + item.view.x * z, sy = camYCur + item.view.y * z
+      if (sx < cullXMin || sx > cullXMax || sy < cullYMin || sy > cullYMax) continue
       paint(item, options.player)
       // Timber scaffolding frame on active building-phase construction sites proportional to progress.
       if (item.kind === 'site' && item.progress !== undefined && item.progress > 0.08 && item.progress < 0.96) {
@@ -4175,7 +4220,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       cloudShadowSprite = undefined; duskTorchSprite = undefined; rainTorchSprite = undefined
       revealMask = null; atlas = null
     },
-    invalidate() { ownerColors = []; clearTinted(); borderTintedCache = []; terrain.clear() },
+    invalidate() { ownerColors = []; clearTinted(); borderTintedCache = []; paddedStaticSession = null; cachedSceneSession = null; terrain.clear() },
     exportPostcardDataUrl(meta: { title: string, civilization: string, time: string, population: number, score?: number }): string | null {
       if (canvas.width <= 0 || canvas.height <= 0) return null
       try {
