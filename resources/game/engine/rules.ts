@@ -235,7 +235,26 @@ export class RulesError extends Error {
 const required = ['tickRate', 'goods', 'terrain', 'objects', 'professions', 'movement', 'logistics', 'population', 'demolition', 'territory', 'visibility', 'survey'] as const
 
 /** Rejects missing, dangling or contradictory definitions before a session can use them. */
+/** Recursively freezes an immutable rules profile so identity/validation caches stay guaranteed safe. */
+export function deepFreezeRules<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value)
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) deepFreezeRules(value[i])
+    }
+    else {
+      const obj = value as Record<string, unknown>
+      for (const k in obj) deepFreezeRules(obj[k])
+    }
+  }
+  return value
+}
+
+const validatedFrozenRules = new WeakSet<RulesProfile>()
+const frozenRulesIdentity = new WeakMap<RulesProfile, { id: string, version: string, digest: string }>()
+
 export function validateRules(rules: RulesProfile): RulesProfile {
+  if (Object.isFrozen(rules) && validatedFrozenRules.has(rules)) return rules
   const problems: string[] = []
   const positive = (value: unknown, label: string, zero = false): void => {
     const minimum = zero ? 0 : 1
@@ -285,11 +304,29 @@ export function validateRules(rules: RulesProfile): RulesProfile {
   }
   for (const id of ['carrier', 'builder', 'digger']) if (!professions.has(id)) problems.push(`profession ${id} is required`)
   for (const b of rules.buildings) {
-    const label = `building ${b.id}`, cells = new Set(b.footprint.map(([x, y]) => `${x},${y}`))
+    const label = `building ${b.id}`, cells = new Set<number>()
+    for (let i = 0; i < b.footprint.length; i++) {
+      const pt = b.footprint[i]!
+      cells.add(((pt[0] + 128) << 8) | (pt[1] + 128))
+    }
     if (!cells.size || cells.size !== b.footprint.length) problems.push(`${label} footprint must list each tile once`)
-    if (b.protected.some(([x, y]) => cells.has(`${x},${y}`)) || b.piles.some(p => cells.has(`${p.at[0]},${p.at[1]}`)) || b.builders.some(([x, y]) => cells.has(`${x},${y}`))) problems.push(`${label} protected tiles, piles and builder spots must lie outside the footprint`)
+    let overlap = false
+    for (let i = 0; i < b.protected.length && !overlap; i++) if (cells.has(((b.protected[i]![0] + 128) << 8) | (b.protected[i]![1] + 128))) overlap = true
+    for (let i = 0; i < b.piles.length && !overlap; i++) if (cells.has(((b.piles[i]!.at[0] + 128) << 8) | (b.piles[i]!.at[1] + 128))) overlap = true
+    for (let i = 0; i < b.builders.length && !overlap; i++) if (cells.has(((b.builders[i]![0] + 128) << 8) | (b.builders[i]![1] + 128))) overlap = true
+    if (overlap) problems.push(`${label} protected tiles, piles and builder spots must lie outside the footprint`)
     for (const pile of b.piles) if (pile.good !== null && !goods.has(pile.good) && !pile.good.startsWith('reference:')) problems.push(`${label} pile uses unknown good ${pile.good}`)
-    if (cells.has(`${b.door[0]},${b.door[1]}`) || !b.footprint.some(([x, y]) => DIRECTIONS.some(([dx, dy]) => x + dx === b.door[0] && y + dy === b.door[1]))) problems.push(`${label} door must border its footprint`)
+    const doorKey = ((b.door[0] + 128) << 8) | (b.door[1] + 128)
+    let doorBorders = false
+    if (!cells.has(doorKey)) {
+      for (let i = 0; i < b.footprint.length && !doorBorders; i++) {
+        const fx = b.footprint[i]![0], fy = b.footprint[i]![1]
+        for (let d = 0; d < DIRECTIONS.length; d++) {
+          if (fx + DIRECTIONS[d]![0] === b.door[0] && fy + DIRECTIONS[d]![1] === b.door[1]) { doorBorders = true; break }
+        }
+      }
+    }
+    if (!doorBorders) problems.push(`${label} door must border its footprint`)
     amounts(b.cost, `${label} cost`); amounts(b.inputs, `${label} input capacity`); amounts(b.outputs, `${label} output capacity`)
     positive(b.levelWork, `${label} level work`); positive(b.buildWork, `${label} build work`); positive(b.vision, `${label} vision`, true)
     if (b.worker !== null && !professions.has(b.worker)) problems.push(`${label} needs unknown profession ${b.worker}`)
@@ -302,7 +339,7 @@ export function validateRules(rules: RulesProfile): RulesProfile {
     if (w.kind === 'cultivate' && (!objects.has(w.plant) || !objects.has(w.ripe))) problems.push(`${label} uses unknown crop objects`)
     if (w.kind === 'cultivate') { if (w.groundRadius !== undefined) positive(w.groundRadius, `${label} ground radius`); if (w.slope !== undefined) positive(w.slope, `${label} slope`); for (const id of w.ground ?? []) if (!terrain.has(id)) problems.push(`${label} requires unknown terrain ${id}`) }
     if (b.temple === 'small' && !b.inputs[rules.religion?.offering ?? '']) problems.push(`${label} needs a religion and an offering input`)
-    if (b.heal) { positive(b.heal.radius, `${label} heal radius`); positive(b.heal.ticks, `${label} heal time`); if (cells.has(`${b.heal.spot[0]},${b.heal.spot[1]}`)) problems.push(`${label} heal spot lies in the footprint`) }
+    if (b.heal) { positive(b.heal.radius, `${label} heal radius`); positive(b.heal.ticks, `${label} heal time`); if (cells.has(((b.heal.spot[0] + 128) << 8) | (b.heal.spot[1] + 128))) problems.push(`${label} heal spot lies in the footprint`) }
     if (b.siege) {
       const sg = b.siege
       if (!['catapult', 'ballista', 'cannon', 'war-gong'].includes(sg.kind)) problems.push(`${label} has unknown siege kind`)
@@ -415,19 +452,38 @@ export function validateRules(rules: RulesProfile): RulesProfile {
   if (!Number.isInteger(rules.population.carrierRatio) || rules.population.carrierRatio < 0 || rules.population.carrierRatio > 100) problems.push('Carrier ratio must be a percentage')
   const [refund, of] = rules.demolition.refundFraction
   if (!Number.isInteger(refund) || !Number.isInteger(of) || of < 1 || refund < 0 || refund > of) problems.push('Demolition refund must be a fraction between 0 and 1')
-  const paths = Object.keys(rules.evidence)
-  for (const key of [...required, ...(rules.specialistRouting ? ['specialistRouting'] : []), ...(rules.deliveryRouting ? ['deliveryRouting'] : []), ...(rules.specialistDispatch ? ['specialistDispatch'] : []), ...(rules.constructionSuspension ? ['constructionSuspension'] : []), ...(rules.residenceSuspension ? ['residenceSuspension'] : []), ...(rules.diplomacyConsent ? ['diplomacyConsent'] : []), ...(rules.diplomacyReplies ? ['diplomacyReplies'] : []), ...(rules.tradePartners ? ['tradePartners'] : []), ...(rules.healerOrders ? ['healerOrders'] : []), ...(rules.garrisonOrders ? ['garrisonOrders'] : []), ...(rules.vehicleDamage ? ['vehicleDamage'] : []), ...(rules.tradeOrders ? ['tradeOrders'] : []), ...(rules.donkeyDispatch ? ['donkeyDispatch'] : []), ...(rules.coastalWater ? ['coastalWater'] : []), ...(rules.seaLanding ? ['seaLanding'] : []), ...(rules.pioneerSites ? ['pioneerSites'] : []), ...(rules.ferryCrews ? ['ferryCrews'] : []), ...(rules.thiefOrders ? ['thiefOrders'] : []), ...(rules.geologistOrders ? ['geologistOrders'] : []), ...(rules.priestOrders ? ['priestOrders'] : []), ...(rules.siegeDamage ? ['siegeDamage'] : []), ...(rules.siegeSupply ? ['siegeSupply'] : []), ...(rules.dockSupply ? ['dockSupply'] : []), ...(rules.spentSigns ? ['spentSigns'] : []), ...(rules.cargoLoading ? ['cargoLoading'] : []), ...(rules.constructionOccupancy ? ['constructionOccupancy'] : []), ...(rules.restingRouting ? ['restingRouting'] : []), ...(rules.storageOrders ? ['storageOrders'] : []), ...(rules.carrierReserve ? ['carrierReserve'] : []), ...(rules.mineOperations ? ['mineOperations'] : []), ...(rules.deliveryShares ? ['deliveryShares'] : []), ...(rules.craftRotation ? ['craftRotation'] : []), ...(rules.constructionReassignment ? ['constructionReassignment'] : []), ...(rules.constructionWaiting ? ['constructionWaiting'] : []), ...(rules.groundPileMerging ? ['groundPileMerging'] : []), ...(rules.staffingRouting ? ['staffingRouting'] : []), ...(rules.plantingRouting ? ['plantingRouting'] : []), ...(rules.initialGrowth ? ['initialGrowth'] : []), ...(rules.worldMemory ? ['worldMemory'] : []), ...(rules.military ? ['military'] : []), ...rules.buildings.map(b => `buildings.${b.id}`)]) if (!paths.some(path => path === key || path.startsWith(`${key}.`))) problems.push(`${key} has no evidence record`)
+  const evidencePrefixes = new Set<string>()
+  for (const path in rules.evidence) {
+    evidencePrefixes.add(path)
+    let dot = path.indexOf('.')
+    while (dot >= 0) {
+      evidencePrefixes.add(path.slice(0, dot))
+      dot = path.indexOf('.', dot + 1)
+    }
+  }
+  for (const key of [...required, ...(rules.specialistRouting ? ['specialistRouting'] : []), ...(rules.deliveryRouting ? ['deliveryRouting'] : []), ...(rules.specialistDispatch ? ['specialistDispatch'] : []), ...(rules.constructionSuspension ? ['constructionSuspension'] : []), ...(rules.residenceSuspension ? ['residenceSuspension'] : []), ...(rules.diplomacyConsent ? ['diplomacyConsent'] : []), ...(rules.diplomacyReplies ? ['diplomacyReplies'] : []), ...(rules.tradePartners ? ['tradePartners'] : []), ...(rules.healerOrders ? ['healerOrders'] : []), ...(rules.garrisonOrders ? ['garrisonOrders'] : []), ...(rules.vehicleDamage ? ['vehicleDamage'] : []), ...(rules.tradeOrders ? ['tradeOrders'] : []), ...(rules.donkeyDispatch ? ['donkeyDispatch'] : []), ...(rules.coastalWater ? ['coastalWater'] : []), ...(rules.seaLanding ? ['seaLanding'] : []), ...(rules.pioneerSites ? ['pioneerSites'] : []), ...(rules.ferryCrews ? ['ferryCrews'] : []), ...(rules.thiefOrders ? ['thiefOrders'] : []), ...(rules.geologistOrders ? ['geologistOrders'] : []), ...(rules.priestOrders ? ['priestOrders'] : []), ...(rules.siegeDamage ? ['siegeDamage'] : []), ...(rules.siegeSupply ? ['siegeSupply'] : []), ...(rules.dockSupply ? ['dockSupply'] : []), ...(rules.spentSigns ? ['spentSigns'] : []), ...(rules.cargoLoading ? ['cargoLoading'] : []), ...(rules.constructionOccupancy ? ['constructionOccupancy'] : []), ...(rules.restingRouting ? ['restingRouting'] : []), ...(rules.storageOrders ? ['storageOrders'] : []), ...(rules.carrierReserve ? ['carrierReserve'] : []), ...(rules.mineOperations ? ['mineOperations'] : []), ...(rules.deliveryShares ? ['deliveryShares'] : []), ...(rules.craftRotation ? ['craftRotation'] : []), ...(rules.constructionReassignment ? ['constructionReassignment'] : []), ...(rules.constructionWaiting ? ['constructionWaiting'] : []), ...(rules.groundPileMerging ? ['groundPileMerging'] : []), ...(rules.staffingRouting ? ['staffingRouting'] : []), ...(rules.plantingRouting ? ['plantingRouting'] : []), ...(rules.initialGrowth ? ['initialGrowth'] : []), ...(rules.worldMemory ? ['worldMemory'] : []), ...(rules.military ? ['military'] : []), ...rules.buildings.map(b => `buildings.${b.id}`)]) if (!evidencePrefixes.has(key)) problems.push(`${key} has no evidence record`)
   for (const [path, item] of Object.entries(rules.evidence)) {
     if (!['M', 'O', 'E', 'U'].includes(item.class) || !item.source || !item.note) problems.push(`evidence ${path} is incomplete`)
     if (item.class === 'U' && !item.owner) problems.push(`unverified ${path} must name its owning issue`)
   }
   if (rules.fidelity === 'original') for (const [path, item] of Object.entries(rules.evidence)) if (item.class === 'U' || item.class === 'E') problems.push(`original profile cannot rely on ${item.class} evidence at ${path}`)
   if (problems.length) throw new RulesError(problems)
+  if (Object.isFrozen(rules)) validatedFrozenRules.add(rules)
   return rules
 }
 
-export const rulesDigest = (rules: RulesProfile): string => digest(rules)
-export const rulesIdentity = (rules: RulesProfile): { id: string, version: string, digest: string } => ({ id: rules.id, version: rules.version, digest: rulesDigest(rules) })
+export const rulesDigest = (rules: RulesProfile): string => rulesIdentity(rules).digest
+export const rulesIdentity = (rules: RulesProfile): { id: string, version: string, digest: string } => {
+  if (Object.isFrozen(rules)) {
+    let cached = frozenRulesIdentity.get(rules)
+    if (!cached) {
+      cached = { id: rules.id, version: rules.version, digest: digest(rules) }
+      frozenRulesIdentity.set(rules, cached)
+    }
+    return { id: cached.id, version: cached.version, digest: cached.digest }
+  }
+  return { id: rules.id, version: rules.version, digest: digest(rules) }
+}
 export const building = (rules: RulesProfile, id: string): BuildingRule => { const found = rules.buildings.find(b => b.id === id); if (!found) throw new RangeError(`Unknown building ${id}`); return found }
 /** Goods a smith makes to order: tools, and the weapons soldiers carry (manual: Goods menu, Tools and Weapons). */
 export const CRAFT_QUEUE_LIMIT = 64
@@ -519,7 +575,7 @@ export const workshopSource = (inputs: string[], output?: string): ReferenceSour
   mine: false,
 })
 
-export const ROMAN_ENGINEERING: RulesProfile = validateRules({
+export const ROMAN_ENGINEERING: RulesProfile = deepFreezeRules(validateRules({
   id: 'roman-engineering',
   version: '0.40.0',
   fidelity: 'engineering',
@@ -773,4 +829,4 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
     'buildings.marketplace.cost': M(sources.table, 'Roman Marketplace manual construction cost: 1 plank, 5 stone.', 'S3-067'),
     'buildings.marketplace.geometry': E(`${sources.reference}/jsettlers.common/src/main/resources/jsettlers/common/buildings/roman/market_place.xml (sha256 ${REFERENCE_ROMAN_EXTRAS.market_place.sha256})`, 'Marketplace footprint, door, piles and builder spots from the pinned reference remake.'),
   },
-})
+}))

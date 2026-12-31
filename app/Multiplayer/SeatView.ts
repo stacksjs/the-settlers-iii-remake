@@ -96,38 +96,42 @@ export function projectSeat(session: Session, player: number, commands: Command[
     const expWords = wordsOf(exp)
     const hasWordSkip = visWords !== null && expWords !== null
     const mElev = memElev!, mTerr = memTerr!, mObj = memObj!, mAmt = memAmt!, mAge = memAge!
-    for (let t = 0; t < len; t++) {
+    let t = 0
+    while (t < len) {
       if (vis[t] === 1) {
         if (!strip) { strip = [t]; land.push(strip) }
-        strip.push((1 << 24) | (mapOwner[t]! << 16) | (mapElev[t]! << 8) | mapTerr[t]!)
-        const object = mapObj[t]!
-        if (object !== 0) {
-          const age = growsLut[object] ? Math.max(0, tick - mapObjSince[t]!) : 0
-          objects.push([t, object, mapObjAmt[t]!, age])
-        }
+        do {
+          strip.push((1 << 24) | (mapOwner[t]! << 16) | (mapElev[t]! << 8) | mapTerr[t]!)
+          const object = mapObj[t]!
+          if (object !== 0) {
+            const age = growsLut[object] ? Math.max(0, tick - mapObjSince[t]!) : 0
+            objects.push([t, object, mapObjAmt[t]!, age])
+          }
+          t++
+        } while (t < len && vis[t] === 1)
       }
       else if (exp[t] === 1) {
         if (!strip) { strip = [t]; land.push(strip) }
-        const owner = mapOwner[t] === player ? player : 0
-        strip.push((owner << 16) | (mElev[t]! << 8) | mTerr[t]!)
-        const object = mObj[t]!
-        if (object !== 0) {
-          objects.push([t, object, mAmt[t]!, growsLut[object] ? mAge[t]! : 0])
-        }
+        do {
+          const owner = mapOwner[t] === player ? player : 0
+          strip.push((owner << 16) | (mElev[t]! << 8) | mTerr[t]!)
+          const object = mObj[t]!
+          if (object !== 0) {
+            objects.push([t, object, mAmt[t]!, growsLut[object] ? mAge[t]! : 0])
+          }
+          t++
+        } while (t < len && vis[t] !== 1 && exp[t] === 1)
       }
       else {
         strip = undefined
-        if (hasWordSkip) {
-          const rem = (4 - (t & 3)) & 3
-          if (rem === 0) {
-            while (t + 16 <= len) {
-              const w = t >> 2
-              if ((visWords![w]! | expWords![w]! | visWords![w + 1]! | expWords![w + 1]! | visWords![w + 2]! | expWords![w + 2]! | visWords![w + 3]! | expWords![w + 3]!) !== 0) break
-              t += 16
-            }
-            while (t + 4 <= len && (visWords![t >> 2]! | expWords![t >> 2]!) === 0) t += 4
-            if (t < len && (vis[t] === 1 || exp[t] === 1)) t--
+        t++
+        if (hasWordSkip && (t & 3) === 0) {
+          while (t + 16 <= len) {
+            const w = t >> 2
+            if ((visWords![w]! | expWords![w]! | visWords![w + 1]! | expWords![w + 1]! | visWords![w + 2]! | expWords![w + 2]! | visWords![w + 3]! | expWords![w + 3]!) !== 0) break
+            t += 16
           }
+          while (t + 4 <= len && (visWords![t >> 2]! | expWords![t >> 2]!) === 0) t += 4
         }
       }
     }

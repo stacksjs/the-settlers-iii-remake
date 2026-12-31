@@ -712,7 +712,7 @@ function intSlow(n: number): void {
 }
 
 function int(n: number): void {
-  if (n >= 0 && n < 1000) {
+  if (n >= 0 && n < 100000) {
     let hash = h
     if (n < 10) { h = Math.imul(hash ^ (0x30 + n), PRIME_SQUARED); return }
     if (n < 100) {
@@ -720,9 +720,23 @@ function int(n: number): void {
       h = Math.imul(hash ^ DIGIT_ONES[n]!, PRIME_SQUARED)
       return
     }
-    hash = Math.imul(hash ^ DIGIT_HUNDREDS[n]!, PRIME_SQUARED)
-    hash = Math.imul(hash ^ DIGIT_TENS[n]!, PRIME_SQUARED)
-    h = Math.imul(hash ^ DIGIT_ONES[n]!, PRIME_SQUARED)
+    if (n < 1000) {
+      hash = Math.imul(hash ^ DIGIT_HUNDREDS[n]!, PRIME_SQUARED)
+      hash = Math.imul(hash ^ DIGIT_TENS[n]!, PRIME_SQUARED)
+      h = Math.imul(hash ^ DIGIT_ONES[n]!, PRIME_SQUARED)
+      return
+    }
+    const hi = (n / 1000) | 0, lo = n - hi * 1000
+    if (hi < 10) {
+      hash = Math.imul(hash ^ (0x30 + hi), PRIME_SQUARED)
+    }
+    else {
+      hash = Math.imul(hash ^ DIGIT_TENS[hi]!, PRIME_SQUARED)
+      hash = Math.imul(hash ^ DIGIT_ONES[hi]!, PRIME_SQUARED)
+    }
+    hash = Math.imul(hash ^ DIGIT_HUNDREDS[lo]!, PRIME_SQUARED)
+    hash = Math.imul(hash ^ DIGIT_TENS[lo]!, PRIME_SQUARED)
+    h = Math.imul(hash ^ DIGIT_ONES[lo]!, PRIME_SQUARED)
     return
   }
   intSlow(n)
@@ -761,16 +775,31 @@ function visit(value: unknown): void {
     return
   }
   const obj = value as Record<string, unknown>
-  let k0: string | undefined, kCount = 0
+  let k0: string | undefined, k1: string | undefined, k2: string | undefined, kCount = 0
   for (const k in obj) {
     if (obj[k] === undefined) continue
     if (kCount === 0) k0 = k
+    else if (kCount === 1) k1 = k
+    else if (kCount === 2) k2 = k
     kCount++
-    if (kCount > 1) break
+    if (kCount > 3) break
   }
   if (kCount === 0) { ascii(0x7B); ascii(0x7D); return }
   if (kCount === 1) {
     ascii(0x7B); quoted(k0!); ascii(0x3A); visit(obj[k0!]); ascii(0x7D)
+    return
+  }
+  if (kCount === 2) {
+    const a = k0! < k1! ? k0! : k1!, b = k0! < k1! ? k1! : k0!
+    ascii(0x7B); quoted(a); ascii(0x3A); visit(obj[a]); ascii(0x2C); quoted(b); ascii(0x3A); visit(obj[b]); ascii(0x7D)
+    return
+  }
+  if (kCount === 3) {
+    let a = k0!, b = k1!, c = k2!
+    if (a > b) { const t = a; a = b; b = t }
+    if (b > c) { const t = b; b = c; c = t }
+    if (a > b) { const t = a; a = b; b = t }
+    ascii(0x7B); quoted(a); ascii(0x3A); visit(obj[a]); ascii(0x2C); quoted(b); ascii(0x3A); visit(obj[b]); ascii(0x2C); quoted(c); ascii(0x3A); visit(obj[c]); ascii(0x7D)
     return
   }
   const keys = Object.keys(obj)
@@ -813,6 +842,17 @@ function intArray(arr: ArrayLike<number>): void {
     hash = Math.imul(hash ^ DIGIT_HUNDREDS[v0]!, PRIME_SQUARED)
     hash = Math.imul(hash ^ DIGIT_TENS[v0]!, PRIME_SQUARED)
     hash = Math.imul(hash ^ DIGIT_ONES[v0]!, PRIME_SQUARED)
+  }
+  else if (v0 >= 1000 && v0 < 100000) {
+    const hi = (v0 / 1000) | 0, lo = v0 - hi * 1000
+    if (hi < 10) hash = Math.imul(hash ^ (0x30 + hi), PRIME_SQUARED)
+    else {
+      hash = Math.imul(hash ^ DIGIT_TENS[hi]!, PRIME_SQUARED)
+      hash = Math.imul(hash ^ DIGIT_ONES[hi]!, PRIME_SQUARED)
+    }
+    hash = Math.imul(hash ^ DIGIT_HUNDREDS[lo]!, PRIME_SQUARED)
+    hash = Math.imul(hash ^ DIGIT_TENS[lo]!, PRIME_SQUARED)
+    hash = Math.imul(hash ^ DIGIT_ONES[lo]!, PRIME_SQUARED)
   }
   else {
     h = hash
@@ -885,6 +925,17 @@ function intArray(arr: ArrayLike<number>): void {
       hash = Math.imul(hash ^ DIGIT_TENS[v]!, PRIME_SQUARED)
       hash = Math.imul(hash ^ DIGIT_ONES[v]!, PRIME_SQUARED)
     }
+    else if (v >= 1000 && v < 100000) {
+      const hi = (v / 1000) | 0, lo = v - hi * 1000
+      if (hi < 10) hash = Math.imul(hash ^ (0x30 + hi), PRIME_SQUARED)
+      else {
+        hash = Math.imul(hash ^ DIGIT_TENS[hi]!, PRIME_SQUARED)
+        hash = Math.imul(hash ^ DIGIT_ONES[hi]!, PRIME_SQUARED)
+      }
+      hash = Math.imul(hash ^ DIGIT_HUNDREDS[lo]!, PRIME_SQUARED)
+      hash = Math.imul(hash ^ DIGIT_TENS[lo]!, PRIME_SQUARED)
+      hash = Math.imul(hash ^ DIGIT_ONES[lo]!, PRIME_SQUARED)
+    }
     else {
       h = hash
       intSlow(v)
@@ -893,6 +944,8 @@ function intArray(arr: ArrayLike<number>): void {
   }
   h = Math.imul(hash ^ 0x5D, PRIME_SQUARED)
 }
+
+const intRecKeysScratch: string[] = []
 
 function visitIntRecord(rec: Record<string, number>): void {
   let k0: string | undefined, k1: string | undefined, k2: string | undefined, kCount = 0
@@ -919,16 +972,23 @@ function visitIntRecord(rec: Record<string, number>): void {
     ascii(0x7B); quoted(a); ascii(0x3A); int(rec[a]!); ascii(0x2C); quoted(b); ascii(0x3A); int(rec[b]!); ascii(0x2C); quoted(c); ascii(0x3A); int(rec[c]!); ascii(0x7D)
     return
   }
-  const keys = Object.keys(rec)
-  keys.sort()
+  const keys = intRecKeysScratch
+  keys.length = 0
+  for (const k in rec) {
+    if (rec[k] === undefined) continue
+    let pos = keys.length
+    keys.push(k)
+    while (pos > 0 && keys[pos - 1]! > k) {
+      keys[pos] = keys[pos - 1]!
+      pos--
+    }
+    keys[pos] = k
+  }
   ascii(0x7B)
-  let first = true
   for (let i = 0; i < keys.length; i++) {
-    const key = keys[i]!, val = rec[key]
-    if (val === undefined) continue
-    if (!first) ascii(0x2C)
-    first = false
-    quoted(key); ascii(0x3A); int(val)
+    const key = keys[i]!
+    if (i > 0) ascii(0x2C)
+    quoted(key); ascii(0x3A); int(rec[key]!)
   }
   ascii(0x7D)
 }
@@ -1144,10 +1204,23 @@ function visitSettler(s: Settler): void {
   else asciiText('{"action":')
   quoted(s.action)
   asciiText(',"cargo":'); strOrNull(s.cargo)
-  if (s.cast !== undefined) { asciiText(',"cast":'); visit(s.cast) }
+  if (s.cast !== undefined) {
+    asciiText(',"cast":{"spell":'); quoted(s.cast.spell)
+    asciiText(',"tile":'); int(s.cast.tile); ascii(0x7D)
+  }
   asciiText(',"diagnostic":'); strOrNull(s.diagnostic)
   asciiText(',"dir":'); int(s.dir)
-  if (s.effects !== undefined) { asciiText(',"effects":'); visit(s.effects) }
+  if (s.effects !== undefined) {
+    asciiText(',"effects":[')
+    for (let i = 0; i < s.effects.length; i++) {
+      if (i > 0) ascii(0x2C)
+      const ef = s.effects[i]!
+      asciiText('{"caster":'); int(ef.caster)
+      asciiText(',"kind":'); quoted(ef.kind)
+      asciiText(',"until":'); int(ef.until); ascii(0x7D)
+    }
+    ascii(0x5D)
+  }
   asciiText(s.holding ? ',"holding":true,"id":' : ',"holding":false,"id":'); int(s.id)
   asciiText(',"inside":'); int(s.inside)
   asciiText(',"next":'); int(s.next)

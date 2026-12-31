@@ -117,11 +117,11 @@ function stackSprite(good: string): string {
   if (!key) { key = `stack:${good}`; stackSpriteCache.set(good, key) }
   return key
 }
-const buildingArtCache = new Map<string, string>()
-const settlerArtCache = new Map<string, string>()
-const shipArtCache = new Map<string, string>()
-const carrySpriteCache = new Map<string, string>()
-const soldierSpriteCache = new Map<string, string>()
+const buildingArtTable: Record<string, Record<string, Record<string, string>>> = Object.create(null)
+const settlerArtTable: Record<string, Record<string, string>> = Object.create(null)
+const shipArtTable: Record<string, Record<string, string>> = Object.create(null)
+const carrySpriteTable: Record<string, string> = Object.create(null)
+const soldierSpriteTable: Record<string, Record<string, string[]>> = Object.create(null)
 const walkableMaskCache = new WeakMap<RulesProfile, Uint8Array>()
 
 function walkableMaskOf(rules: RulesProfile): Uint8Array {
@@ -136,45 +136,54 @@ function walkableMaskOf(rules: RulesProfile): Uint8Array {
 }
 
 function carrySprite(good: string): string {
-  let key = carrySpriteCache.get(good)
-  if (!key) { key = `carry:${good}`; carrySpriteCache.set(good, key) }
+  let key = carrySpriteTable[good]
+  if (key === undefined) { key = `carry:${good}`; carrySpriteTable[good] = key }
   return key
 }
 
 function soldierSprite(striking: boolean, profession: string, rank: number): string {
-  const k = `${striking ? '1' : '0'}|${profession}|${rank}`
-  let hit = soldierSpriteCache.get(k)
-  if (!hit) { hit = `${striking ? 'strike' : 'soldier'}:${profession}-${rank}`; soldierSpriteCache.set(k, hit) }
+  const mode = striking ? 'strike' : 'soldier'
+  let byProf = soldierSpriteTable[mode]
+  if (!byProf) { byProf = Object.create(null); soldierSpriteTable[mode] = byProf! }
+  let byRank = byProf![profession]
+  if (!byRank) { byRank = []; byProf![profession] = byRank }
+  let hit = byRank[rank]
+  if (hit === undefined) { hit = `${mode}:${profession}-${rank}`; byRank[rank] = hit }
   return hit
 }
 
 /** Sprite key of a building or site: the Romans' art is keyed by building, any other civilization's by civilization and building. */
 export const buildingArt = (kind: 'building' | 'site', civilization: string, type: string): string => {
-  const cacheKey = `${kind}|${civilization}|${type}`
-  let hit = buildingArtCache.get(cacheKey)
-  if (!hit) {
+  let byCiv = buildingArtTable[kind]
+  if (!byCiv) { byCiv = Object.create(null); buildingArtTable[kind] = byCiv! }
+  let byType = byCiv![civilization]
+  if (!byType) { byType = Object.create(null); byCiv![civilization] = byType! }
+  let hit = byType![type]
+  if (hit === undefined) {
     hit = civilization === 'roman' ? `${kind}:${type}` : `${kind}:${civilization}/${type}`
-    buildingArtCache.set(cacheKey, hit)
+    byType![type] = hit
   }
   return hit
 }
 /** Sprite key of a settler or ship: Romans use the base key, other civilizations use `<civ>/<key>` with graceful fallback in the renderer. */
 export const settlerArt = (civilization: string, key: string): string => {
   if (civilization === 'roman') return key
-  const cacheKey = `${civilization}|${key}`
-  let hit = settlerArtCache.get(cacheKey)
-  if (!hit) {
+  let byKey = settlerArtTable[civilization]
+  if (!byKey) { byKey = Object.create(null); settlerArtTable[civilization] = byKey! }
+  let hit = byKey![key]
+  if (hit === undefined) {
     hit = `${civilization}/${key}`
-    settlerArtCache.set(cacheKey, hit)
+    byKey![key] = hit
   }
   return hit
 }
 export const shipArt = (civilization: string, kind: string): string => {
-  const cacheKey = `${civilization}|${kind}`
-  let hit = shipArtCache.get(cacheKey)
-  if (!hit) {
+  let byKind = shipArtTable[civilization]
+  if (!byKind) { byKind = Object.create(null); shipArtTable[civilization] = byKind! }
+  let hit = byKind![kind]
+  if (hit === undefined) {
     hit = civilization === 'roman' ? `ship:${kind}` : `ship:${civilization}/${kind}`
-    shipArtCache.set(cacheKey, hit)
+    byKind![kind] = hit
   }
   return hit
 }
@@ -256,7 +265,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const [yMin, yMax] = options.rows ?? [0, height - 1]
   const visible = viewer.visible, explored = viewer.explored, elevation = map.elevation, ownerArr = map.owner
   const buildingAt = context.index.buildingAt, scenery = map.scenery
-  const professionMap = context.profession
+  const professionRecord = context.professionRecord
   const seen = (t: number): boolean => !!options.revealAll || visible[t] === 1
   const staticCacheKey = options.staticCacheKey
   const cachedStatic = staticCacheKey ? staticLayerCache.get(state) : undefined
@@ -326,7 +335,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   for (const s of state.settlers.values()) {
     if (s.inside) {
       if (s.soldier) {
-        const sRule = professionMap.get(s.profession)?.soldier
+        const sRule = professionRecord[s.profession]?.soldier
         if (sRule?.ranged) {
           let list = roofBowmenScratch.get(s.inside)
           if (!list) {
@@ -579,7 +588,15 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         : undefined
       const roofBowmen = !remembered && rule.garrison && roofBowmenScratch.size > 0 ? roofBowmenScratch.get(b.id) : undefined
       const storedGoods = !remembered && (b.type === 'storage' || b.type === 'marketplace') && storedByBuildingScratch.size > 0 ? storedByBuildingScratch.get(b.id) : undefined
-      items.push({ kind: 'building', sprite: buildingArt('building', civilization(b.owner), b.type), frame: 0, view, depth: b.y, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, suspended, ...(working ? { working } : {}), ...(stalled ? { stalled } : {}), ...(productivity ? { productivity } : {}), ...(health !== undefined ? { health } : {}), ...(shipBuild ? { shipBuild } : {}), ...(roofBowmen?.length ? { roofBowmen } : {}), ...(storedGoods?.length ? { storedGoods } : {}) })
+      const bItem: SceneItem = { kind: 'building', sprite: buildingArt('building', civilization(b.owner), b.type), frame: 0, view, depth: b.y, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, suspended }
+      if (working) bItem.working = true
+      if (stalled) bItem.stalled = true
+      if (productivity) bItem.productivity = productivity
+      if (health !== undefined) bItem.health = health
+      if (shipBuild) bItem.shipBuild = shipBuild
+      if (roofBowmen?.length) bItem.roofBowmen = roofBowmen
+      if (storedGoods?.length) bItem.storedGoods = storedGoods
+      items.push(bItem)
     }
     else {
       let reveal = 0
@@ -615,7 +632,11 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         }
       }
       const working = !remembered && !b.suspended && activeCrew > 0
-      items.push({ kind: 'site', sprite: buildingArt('site', civilization(b.owner), b.type), frame: 0, view, depth: b.y + 1, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, reveal, suspended, ...(working ? { working } : {}), ...(diggers ? { diggers } : {}), ...(builders ? { builders } : {}) })
+      const sItem: SceneItem = { kind: 'site', sprite: buildingArt('site', civilization(b.owner), b.type), frame: 0, view, depth: b.y + 1, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, reveal, suspended }
+      if (working) sItem.working = true
+      if (diggers) sItem.diggers = diggers
+      if (builders) sItem.builders = builders
+      items.push(sItem)
     }
   }
   for (const b of state.buildings.values()) pushBuilding(b, false)
@@ -658,7 +679,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       }
     }
     // Soldiers wear their rank's original sequence; health is shown as a share of the rank's maximum.
-    const soldier = s.soldier ? professionMap.get(s.profession)?.soldier : undefined
+    const soldier = s.soldier ? professionRecord[s.profession]?.soldier : undefined
     // A soldier between blows plays its rank's strike sequence; its direction faces the target.
     const striking = !!soldier && s.action === 'working' && s.soldier!.cooldown > 0
     const civ = civilization(s.owner)
@@ -706,7 +727,12 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     // The reference adds 20*z_per_y to fragment depth. Its ortho projection
     // maps Z with factor -1/2, placing a shadow 40 map rows behind its body.
     // A separate ordered layer preserves occlusion even on steep terrain.
-    items.push({ kind: 'shadow', sprite: body.sprite, frame: body.frame, view: body.view, progress: body.progress, action: body.action, ...(body.workProgress !== undefined ? { workProgress: body.workProgress } : {}), ...(body.profession ? { profession: body.profession } : {}), depth: s.y - SHADOW_ROW_OFFSET, tile: t, entity: s.id, owner: s.owner }, body)
+    const shItem: SceneItem = { kind: 'shadow', sprite: body.sprite, frame: body.frame, view: body.view, depth: s.y - SHADOW_ROW_OFFSET, tile: t, entity: s.id, owner: s.owner }
+    if (body.progress !== undefined) shItem.progress = body.progress
+    if (body.action !== undefined) shItem.action = body.action
+    if (body.workProgress !== undefined) shItem.workProgress = body.workProgress
+    if (body.profession !== undefined) shItem.profession = body.profession
+    items.push(shItem, body)
   }
   const prevSiegeMap = state.siege?.length ? indexByIdInto(previous?.siege, prevSiegeScratch) : null
   for (const eng of state.siege ?? []) {
@@ -717,7 +743,9 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const view = resolveView(eng, prior, true, true)
     const sRule = siegeRuleFor(context, eng.kind)
     const fireProgress = eng.cooldown > 0 ? Math.max(0, Math.min(1, 1 - eng.cooldown / Math.max(1, sRule?.reloadTicks ?? 60))) : undefined
-    items.push({ kind: 'siege', sprite: `siege:${eng.kind}`, frame: spriteDirection(eng.dir), view, depth: eng.y, tile: t, entity: eng.id, owner: eng.owner, health: Math.max(0, Math.min(1, eng.health / (sRule?.health ?? 100))), ammo: eng.ammo, variant: eng.kind, ...(fireProgress !== undefined ? { progress: fireProgress } : {}) })
+    const engItem: SceneItem = { kind: 'siege', sprite: `siege:${eng.kind}`, frame: spriteDirection(eng.dir), view, depth: eng.y, tile: t, entity: eng.id, owner: eng.owner, health: Math.max(0, Math.min(1, eng.health / (sRule?.health ?? 100))), ammo: eng.ammo, variant: eng.kind }
+    if (fireProgress !== undefined) engItem.progress = fireProgress
+    items.push(engItem)
   }
   const shipMaxHealth = rules.buildings.find(b => b.shipyard)?.shipyard?.health ?? 200
   const prevShipMap = state.ships?.length ? indexByIdInto(previous?.ships, prevShipScratch) : null
@@ -749,7 +777,11 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         else if (deckCargo.length < 3) deckCargo.push({ good: g, count: 1 })
       }
     }
-    items.push({ kind: 'ship', sprite: shipArt(civilization(sh.owner), sh.kind), frame: spriteDirection(sh.dir), view, depth: sh.y, tile: t, entity: sh.id, owner: sh.owner, health: Math.max(0, Math.min(1, sh.health / shipMaxHealth)), passengers: sh.owner === options.player ? sh.passengers.length : undefined, cargoCount: sh.owner === options.player ? cargoCount : undefined, variant: sh.kind, ...(deckUnits?.length ? { deckUnits } : {}), ...(deckCargo?.length ? { deckCargo } : {}) })
+    const shipItem: SceneItem = { kind: 'ship', sprite: shipArt(civilization(sh.owner), sh.kind), frame: spriteDirection(sh.dir), view, depth: sh.y, tile: t, entity: sh.id, owner: sh.owner, health: Math.max(0, Math.min(1, sh.health / shipMaxHealth)), variant: sh.kind }
+    if (sh.owner === options.player) { shipItem.passengers = sh.passengers.length; shipItem.cargoCount = cargoCount }
+    if (deckUnits?.length) shipItem.deckUnits = deckUnits
+    if (deckCargo?.length) shipItem.deckCargo = deckCargo
+    items.push(shipItem)
   }
   const prevDonkeyMap = state.donkeys?.length ? indexByIdInto(previous?.donkeys, prevDonkeyScratch) : null
   for (const d of state.donkeys ?? []) {
@@ -758,7 +790,9 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     if (d.owner !== options.player && !seen(t)) continue
     const prior = findById(previous?.donkeys, prevDonkeyMap, d.id)
     const view = resolveView(d, prior, true, true)
-    items.push({ kind: 'donkey', sprite: 'donkey', frame: spriteDirection(d.dir), view, depth: d.y, tile: t, entity: d.id, owner: d.owner, ...(d.cargo ? { good: d.cargo } : {}) })
+    const dItem: SceneItem = { kind: 'donkey', sprite: 'donkey', frame: spriteDirection(d.dir), view, depth: d.y, tile: t, entity: d.id, owner: d.owner }
+    if (d.cargo) dItem.good = d.cargo
+    items.push(dItem)
   }
   for (const p of state.projectiles ?? []) {
     // Shared projections may not give away the other endpoint in the fog.

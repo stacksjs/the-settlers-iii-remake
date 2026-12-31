@@ -123,6 +123,23 @@ function fromBase64(text: string, label: string): Uint8Array {
   const len = text.length
   if (len % 4 !== 0) throw damaged(`${label} is not base64`)
   if (len === 0) return new Uint8Array(0)
+  const nativeFromBase64 = (Uint8Array as Uint8ArrayCtorWithBase64).fromBase64
+  if (typeof nativeFromBase64 === 'function') {
+    let padding = 0
+    if (text.charCodeAt(len - 1) === 61) {
+      padding = 1
+      if (text.charCodeAt(len - 2) === 61) padding = 2
+    }
+    const expectedLen = (len >>> 2) * 3 - padding
+    try {
+      const out = nativeFromBase64(text, { lastChunkHandling: 'strict' } as never)
+      if (out.length !== expectedLen) throw damaged(`${label} is not base64`)
+      return out
+    }
+    catch {
+      throw damaged(`${label} is not base64`)
+    }
+  }
   if (HAS_BUFFER) {
     if (!BASE64_STRICT_RE.test(text)) throw damaged(`${label} is not base64`)
     let padding = 0
@@ -134,23 +151,6 @@ function fromBase64(text: string, label: string): Uint8Array {
     const buf = Buffer.from(text, 'base64')
     if (buf.length !== expectedLen) throw damaged(`${label} is not base64`)
     return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
-  }
-  const nativeFromBase64 = (Uint8Array as Uint8ArrayCtorWithBase64).fromBase64
-  if (typeof nativeFromBase64 === 'function') {
-    let padding = 0
-    if (text.charCodeAt(len - 1) === 61) {
-      padding = 1
-      if (text.charCodeAt(len - 2) === 61) padding = 2
-    }
-    const expectedLen = (len >>> 2) * 3 - padding
-    try {
-      const out = nativeFromBase64(text)
-      if (out.length !== expectedLen) throw damaged(`${label} is not base64`)
-      return out
-    }
-    catch {
-      throw damaged(`${label} is not base64`)
-    }
   }
   let padding = 0
   if (text.charCodeAt(len - 1) === 61) {
@@ -882,6 +882,15 @@ export function restore(raw: unknown, available: RulesProfile | readonly RulesPr
   check(isObject(envelope.content) && str(envelope.content.id) && str(envelope.content.digest, 128), 'content identity is missing')
   const state = decodeState(envelope, rules, owned)
   check(int(envelope.tick, 0, 1e9) && envelope.tick === state.tick, 'envelope tick does not match state tick')
-  if ((written === 1 ? checksumV1(state) : written === 2 ? checksumV2(state) : checksum(state)) !== envelope.checksum) throw damaged('checksum does not match')
-  return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules })
+  if (written === 1) {
+    if (checksumV1(state) !== envelope.checksum) throw damaged('checksum does not match')
+    return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules })
+  }
+  if (written === 2) {
+    if (checksumV2(state) !== envelope.checksum) throw damaged('checksum does not match')
+    return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules })
+  }
+  const verified = fullChecksumWithDigest(state)
+  if (verified.checksum !== envelope.checksum) throw damaged('checksum does not match')
+  return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules, digest: verified.digest })
 }
