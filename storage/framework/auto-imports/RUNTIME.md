@@ -117,30 +117,33 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/functions.ts` | `useWindowControls`, `userInviteHref`, `verifyRecoveryPoint`, `withAuthReturn` |
 | `auto-imports/models.ts` + ORM proxies | `Activity`, `AnalyticsEvent`, `ApiKey`, `Auction`, `AuctionItem`, `Author`, `Automation`, `AutomationRun`, `Bid` |
 | `auto-imports/models.ts` + ORM proxies | `Board`, `BoardColumn`, `Campaign`, `CampaignSave`, `CampaignSend`, `CampaignVariant`, `Card`, `CardAttachment` |
-| `auto-imports/models.ts` + ORM proxies | `CardComment`, `Cart`, `CartItem`, `Categorizable`, `Category`, `Comment`, `CommunicationSuppression` |
-| `auto-imports/models.ts` + ORM proxies | `CommunityGoal`, `CommunityTournament`, `ConsentEvent`, `Coupon`, `Courier`, `CourierPing`, `Customer` |
-| `auto-imports/models.ts` + ORM proxies | `DailyContractProgress`, `DailySpotlight`, `DailyTrialRun`, `DashboardPreference`, `DashboardSetupToken` |
-| `auto-imports/models.ts` + ORM proxies | `DeliveryRoute`, `DeliveryStop`, `Deployment`, `DigitalDelivery`, `DirectMessage`, `Discount`, `EmailIdempotency` |
-| `auto-imports/models.ts` + ORM proxies | `EmailList`, `EmailListSubscriber`, `EmailSuppression`, `EmailWebhookEvent`, `ErrorModel`, `FailedJob` |
-| `auto-imports/models.ts` + ORM proxies | `FeedbackToken`, `Form`, `FormField`, `FormSubmission`, `Friendship`, `GdprRequest`, `GiftCard`, `GuildCitadel` |
-| `auto-imports/models.ts` + ORM proxies | `GuildDiplomacy`, `GuildMembership`, `GuildMessage`, `Highscore`, `Job`, `Kingdom`, `KingdomBuilding` |
-| `auto-imports/models.ts` + ORM proxies | `KingdomResearch`, `Label`, `LicenseActivation`, `LicenseKey`, `LicenseSeat`, `LiveSiegeSession`, `Log` |
-| `auto-imports/models.ts` + ORM proxies | `LoyaltyPoint`, `LoyaltyReward`, `MagicLinkToken`, `MailPreference`, `Manufacturer`, `Menu`, `MenuItem` |
+| `auto-imports/models.ts` + ORM proxies | `CardComment`, `Cart`, `CartItem`, `Categorizable`, `Category`, `CloudSaveSlot`, `Comment` |
+| `auto-imports/models.ts` + ORM proxies | `CommunicationSuppression`, `CommunityGoal`, `CommunityTournament`, `ConsentEvent`, `Coupon`, `Courier` |
+| `auto-imports/models.ts` + ORM proxies | `CourierPing`, `Customer`, `DailyContractProgress`, `DailyPodiumSettlement`, `DailyPuzzleRun`, `DailySpotlight` |
+| `auto-imports/models.ts` + ORM proxies | `DailyTrialRun`, `DashboardPreference`, `DashboardSetupToken`, `DeliveryRoute`, `DeliveryStop`, `Deployment` |
+| `auto-imports/models.ts` + ORM proxies | `DigitalDelivery`, `DirectMessage`, `Discount`, `EmailIdempotency`, `EmailList`, `EmailListSubscriber` |
+| `auto-imports/models.ts` + ORM proxies | `EmailSuppression`, `EmailWebhookEvent`, `ErrorModel`, `FailedJob`, `FeedbackToken`, `Form`, `FormField` |
+| `auto-imports/models.ts` + ORM proxies | `FormSubmission`, `Friendship`, `GdprRequest`, `GiftCard`, `GuildCitadel`, `GuildDiplomacy`, `GuildMembership` |
+| `auto-imports/models.ts` + ORM proxies | `GuildMessage`, `GuildWarSettlement`, `Highscore`, `Job`, `Kingdom`, `KingdomBuilding`, `KingdomResearch`, `Label` |
+| `auto-imports/models.ts` + ORM proxies | `LicenseActivation`, `LicenseKey`, `LicenseSeat`, `LiveSiegeSession`, `Log`, `LoyaltyPoint`, `LoyaltyReward` |
+| `auto-imports/models.ts` + ORM proxies | `MagicLinkToken`, `MailPreference`, `Manufacturer`, `MatchSettlement`, `Menu`, `MenuItem`, `MpDailyBotCrate` |
 | `auto-imports/models.ts` + ORM proxies | `Notification`, `NotificationDelivery`, `NotificationPreference`, `Order`, `OrderIdempotency`, `OrderItem` |
 | `auto-imports/models.ts` + ORM proxies | `OutboundWebhookDelivery`, `OutboundWebhookEndpoint`, `Page`, `PageRevision`, `Payment`, `PaymentMethod` |
 | `auto-imports/models.ts` + ORM proxies | `PaymentProduct`, `PaymentTransaction`, `PaymentWebhookEvent`, `PersonalAccessToken`, `PlayerDeed` |
 | `auto-imports/models.ts` + ORM proxies | `PlayerEngagement`, `PlayerProfile`, `Pledge`, `Post`, `PostPurchaseOffer`, `PostPurchaseOfferResponse` |
 | `auto-imports/models.ts` + ORM proxies | `PrintDevice`, `Product`, `ProductUnit`, `ProductVariant`, `PushDevice`, `QuarantinedFile`, `QueryLog` |
-| `auto-imports/models.ts` + ORM proxies | `QueueWorker`, `RaidReport`, `Receipt`, `Redirect`, `Referral`, `ReferralCode`, `Release`, `Review`, `RoomInvite` |
-| `auto-imports/models.ts` + ORM proxies | `SeasonEraArchive`, `SeasonProgress`, `SenderDomain`, `ShippingMethod`, `ShippingRate`, `ShippingZone`, `Site` |
-| `auto-imports/models.ts` + ORM proxies | `SiteDomain`, `SmsOptOut`, `SocialAccount`, `SocialPost`, `StorageItem`, `StorageItemTask`, `Subscriber` |
-| `auto-imports/models.ts` + ORM proxies | `SubscriberEmail`, `Subscription`, `Tag`, `TaxRate`, `Team`, `TeamInvitation`, `TeamMember`, `Transaction` |
-| `auto-imports/models.ts` + ORM proxies | `UsageEvent`, `User`, `WaitlistProduct`, `WaitlistRestaurant`, `Websocket`, `WorkshopMap`, `WorldLandmark` |
-| `auto-imports/models.ts` + ORM proxies | `WorldMarch`, `WorldRegion` |
+| `auto-imports/models.ts` + ORM proxies | `QueueWorker`, `RaidReport`, `RankedMatchHistory`, `RankedSeasonArchive`, `Receipt`, `Redirect`, `Referral` |
+| `auto-imports/models.ts` + ORM proxies | `ReferralCode`, `Release`, `RetentionFunnelEvent`, `Review`, `RivalGuildWar`, `RoomInvite`, `SeasonEraArchive` |
+| `auto-imports/models.ts` + ORM proxies | `SeasonProgress`, `SenderDomain`, `ShippingMethod`, `ShippingRate`, `ShippingZone`, `Site`, `SiteDomain` |
+| `auto-imports/models.ts` + ORM proxies | `SmsOptOut`, `SocialAccount`, `SocialPost`, `SpotlightUserPlay`, `StandingTradeRoute`, `StorageItem` |
+| `auto-imports/models.ts` + ORM proxies | `StorageItemTask`, `Subscriber`, `SubscriberEmail`, `Subscription`, `Tag`, `TaxRate`, `Team`, `TeamInvitation` |
+| `auto-imports/models.ts` + ORM proxies | `TeamMember`, `Transaction`, `UsageEvent`, `User`, `WaitlistProduct`, `WaitlistRestaurant`, `Websocket` |
+| `auto-imports/models.ts` + ORM proxies | `WorkshopCollection`, `WorkshopComment`, `WorkshopCreatorMilestone`, `WorkshopMap`, `WorkshopMapVote`, `WorldBoss` |
+| `auto-imports/models.ts` + ORM proxies | `WorldBossContribution`, `WorldLandmark`, `WorldMarch`, `WorldRegion` |
 | `auto-imports/jobs.ts` | `CleanupAbandonedCartsJob`, `DailyRolloverJob`, `DeliverWebhookJob`, `DispatchAbandonedCartRecoveryJob`, `ExampleJob` |
 | `auto-imports/jobs.ts` | `ExampleTwoJob`, `GenerateStoragePreviewJob`, `Inspire`, `KingdomReconcileJob`, `KingdomTimerCompleteJob` |
-| `auto-imports/jobs.ts` | `OptimizeStorageImageJob`, `PruneAnalyticsEventsJob`, `PruneModelsJob`, `PruneQuarantinedFilesJob`, `PruneQueryLogsJob` |
-| `auto-imports/jobs.ts` | `PruneRetainedDataJob`, `PublishScheduledPagesJob`, `PurgeCdnJob`, `RelayOutboxJob`, `ReleaseExpiredHoldsJob` |
+| `auto-imports/jobs.ts` | `OptimizeStorageImageJob`, `PruneAnalyticsEventsJob`, `PruneExpiredRecordsJob`, `PruneModelsJob`, `PruneQuarantinedFilesJob` |
+| `auto-imports/jobs.ts` | `PruneQueryLogsJob`, `PruneRetainedDataJob`, `PublishScheduledPagesJob`, `PurgeCdnJob`, `RelayOutboxJob`, `ReleaseExpiredHoldsJob` |
 | `auto-imports/jobs.ts` | `ReleaseStaleUpsellsJob`, `ResolveMarchJob`, `ResumeSleepingWorkflowsJob`, `RetryUnconfirmedRefundsJob`, `RollupDailyAnalyticsJob` |
 | `auto-imports/jobs.ts` | `ScanStagedUploadJob`, `ScanStorageFileJob`, `SendCampaignJob`, `SendEmailJob`, `SendMagicLinkJob`, `SendNotificationJob` |
 | `auto-imports/jobs.ts` | `SendPasswordResetEmailJob`, `SendPushNoticeJob`, `StreakRescueJob`, `SyncSearchIndexJob`, `TagStorageMediaJob` |

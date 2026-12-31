@@ -157,7 +157,7 @@ const selectedAtlasPin = state<string>('')
 const replayingReportId = state<number>(0)
 const replayingRoundStep = state<number>(4)
 const transferTargetColonyId = state<number>(0)
-let seenIncomingIds = new Set<number>()
+const seenIncomingIds = new Set<number>()
 let closeHeraldNav: (() => void) | null = null
 
 // Founding / overseas colony form

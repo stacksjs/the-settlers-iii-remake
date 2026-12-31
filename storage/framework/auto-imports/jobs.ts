@@ -2,6 +2,7 @@
 export { default as DailyRolloverJob } from '../../../app/Jobs/DailyRolloverJob'
 export { default as KingdomReconcileJob } from '../../../app/Jobs/KingdomReconcileJob'
 export { default as KingdomTimerCompleteJob } from '../../../app/Jobs/KingdomTimerCompleteJob'
+export { default as PruneExpiredRecordsJob } from '../../../app/Jobs/PruneExpiredRecordsJob'
 export { default as ResolveMarchJob } from '../../../app/Jobs/ResolveMarchJob'
 export { default as SendPushNoticeJob } from '../../../app/Jobs/SendPushNoticeJob'
 export { default as StreakRescueJob } from '../../../app/Jobs/StreakRescueJob'

@@ -202,7 +202,7 @@ export async function strikeWorldBoss(
   let damageDealt = 0
   let remainingHp = Number(boss.current_hp)
   let newlyDefeated = false
-  let milestonesAwarded: number[] = []
+  const milestonesAwarded: number[] = []
 
   await transaction(async () => {
     const kRows = await db.unsafe('SELECT * FROM "kingdoms" WHERE "id" = ? AND "user_id" = ? LIMIT 1', [kingdomId, player.id]).execute() as unknown as Array<Record<string, unknown>>
