@@ -88,7 +88,7 @@ export const HOME_MODES = [
 
 // Every figure here is empirically verified against the packed atlases, audio bank, and campaign catalog.
 export const HOME_STATS = [
-  { value: '34,835', label: 'original 1998 sprite frames' },
+  { value: '34,876', label: 'original 1998 sprite frames' },
   { value: '192', label: 'original 1998 audio recordings' },
   { value: '73', label: 'illustrated story chapters' },
   { value: '20 MB', label: 'signed native macOS app & web' },

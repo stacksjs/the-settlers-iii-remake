@@ -208,7 +208,11 @@ try {
   if (existsSync(sourceHeraldAudio)) {
     const targetHeraldAudio = join(outDir, 'audio/herald')
     mkdirSync(targetHeraldAudio, { recursive: true })
-    cpSync(sourceHeraldAudio, targetHeraldAudio, { recursive: true })
+    cpSync(sourceHeraldAudio, targetHeraldAudio, {
+      recursive: true,
+      // Exclude web-marketing-only council scene from the offline desktop bundle (~108 KB saved).
+      filter: (src) => !src.includes('scene.trial-of-the-gods.'),
+    })
     optimizeDesktopAudioMp3s(targetHeraldAudio, '32k')
   }
   if (hasCompressedSfx) {

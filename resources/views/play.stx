@@ -100,15 +100,21 @@ import {
   typewriterSlice,
 } from '../game/herald-tutorial'
 import type { HeraldProgress } from '../game/herald-tutorial'
-import { playStandaloneVoiceCue, preloadVoicePackForRace, setVoicePackVolume, stopActiveVoiceLine, subscribeVoicePlayback } from '../game/voice-pack'
+import { preloadVoicePackForRace, setVoicePackVolume, stopActiveVoiceLine, subscribeVoicePlayback } from '../game/voice-pack'
+import { buildSocialIntents, challengeSeedUrl } from '../game/social-share'
 import {
-  buildSocialIntents,
-  challengeSeedUrl,
-  copyImageBlobToClipboard,
-  formatDailyShareSnippet,
-  renderSocialBragCard,
-  shareSocialPayload,
-} from '../game/social-share'
+  collectHeraldBuildingList,
+  copyPlayCardImage,
+  copyPlayDailySnippet,
+  copyPlayText,
+  downloadPlayCardPng,
+  formatPlayShareCaption,
+  renderPlayShareCard,
+  sharePlayCard,
+  speakPlayHeraldLine,
+  syncWebWakeLock,
+  type ShareOutcomeMode,
+} from '../game/play-share-helpers'
 
 const map = useRef<HTMLCanvasElement>('island')
 const overview = useRef<HTMLCanvasElement>('overview')
@@ -2661,29 +2667,8 @@ let heraldCelebrateTimer: ReturnType<typeof setTimeout> | undefined
 let heraldLastTickChar = 0
 
 function speakHeraldLine(line: string, cueId?: string): void {
-  if (!heraldVoiceOn()) return
   const resolvedCue = cueId ?? `herald.${heraldPersona().race}.${heraldStep().id}`
-  heraldAudioSpeaking.set(true)
-  void playStandaloneVoiceCue(resolvedCue, 0.82, () => heraldAudioSpeaking.set(false)).then(played => {
-    if (played || !heraldVoiceOn()) return
-    if (typeof speechSynthesis === 'undefined') {
-      heraldAudioSpeaking.set(false)
-      return
-    }
-    try {
-      speechSynthesis.cancel()
-      const u = new SpeechSynthesisUtterance(line)
-      u.rate = 0.98
-      u.pitch = 1.0
-      u.volume = 0.72
-      u.onend = () => heraldAudioSpeaking.set(false)
-      u.onerror = () => heraldAudioSpeaking.set(false)
-      speechSynthesis.speak(u)
-    }
-    catch {
-      heraldAudioSpeaking.set(false)
-    }
-  })
+  speakPlayHeraldLine(line, resolvedCue, heraldVoiceOn, speaking => heraldAudioSpeaking.set(speaking))
 }
 
 function restartHeraldTypewriter(): void {
@@ -2771,13 +2756,8 @@ function runHeraldQuickAction(): void {
 effect(() => {
   const v = view()
   if (!v.ready || online) return
-  const buildingsList: Array<{ type: string, phase: string }> = []
-  for (const [type, counts] of Object.entries(v.buildingCounts ?? {})) {
-    for (let i = 0; i < counts.active; i++) buildingsList.push({ type, phase: 'active' })
-    for (let i = 0; i < counts.sites; i++) buildingsList.push({ type, phase: 'building' })
-  }
   const evaluated = evaluateHeraldProgress(heraldProgress(), {
-    buildings: buildingsList,
+    buildings: collectHeraldBuildingList(v.buildingCounts),
     settlers: v.population,
     soldiers: v.army.soldiers.reduce((acc, s) => acc + s.count, 0),
     signs: v.geologists.length,
@@ -2798,131 +2778,30 @@ effect(() => {
 const shareOpen = state(false)
 const shareCardUrl = state<string | null>(null)
 const shareStatus = state('')
-const shareOutcomeMode = state<'victory' | 'defeat' | 'chronicle'>('chronicle')
+const shareOutcomeMode = state<ShareOutcomeMode>('chronicle')
 let shareCardBlob: Blob | null = null
 
-const shareCaption = derived(() => {
-  const v = view()
-  const civ = (v.civilization || 'roman').charAt(0).toUpperCase() + (v.civilization || 'roman').slice(1)
-  const score = (v.score?.total ?? 0).toLocaleString()
-  const prefix = shareOutcomeMode() === 'victory' ? '🏆 Victory in The Settlers III Remake!' : shareOutcomeMode() === 'defeat' ? '⚔️ Hard-fought battle in The Settlers III Remake!' : '🏛️ Raising my settlement in The Settlers III Remake!'
-  return `${prefix} ${civ} · ${v.population} settlers · ${v.buildings} buildings · ${score} pts (${v.time}). Try my map seed:`
-})
-
-const shareChallengeUrl = derived(() => {
-  const origin = typeof location !== 'undefined' ? location.origin : 'https://settlers-remake.app'
-  return challengeSeedUrl(origin, { seed: view().seed, civ: view().civilization })
-})
-
+const shareCaption = derived(() => formatPlayShareCaption(view(), shareOutcomeMode()))
+const shareChallengeUrl = derived(() => challengeSeedUrl(typeof location !== 'undefined' ? location.origin : 'https://settlers-remake.app', { seed: view().seed, civ: view().civilization }))
 const shareIntents = derived(() => shareOpen() ? buildSocialIntents({ title: `The Settlers III Remake · ${view().civilization} settlement`, text: shareCaption(), url: shareChallengeUrl() }) : { x: '', bluesky: '', reddit: '', whatsapp: '' })
 
-async function openShareSheet(mode: 'victory' | 'defeat' | 'chronicle' = 'chronicle'): Promise<void> {
+async function openShareSheet(mode: ShareOutcomeMode = 'chronicle'): Promise<void> {
   shareOutcomeMode.set(mode)
   shareStatus.set('')
   shareOpen.set(true)
   const v = view()
-  const blob = await renderSocialBragCard({
-    canvas: map.current,
-    title: activeStory()?.chapterTitle ?? (v.map || 'Settlers III Settlement'),
-    subtitle: `${v.civilization} · ${v.time}`,
-    civilization: v.civilization || 'roman',
-    outcome: mode,
-    score: v.score?.total ?? 0,
-    settlers: v.population,
-    soldiers: v.army.soldiers.reduce((acc, s) => acc + s.count, 0),
-    buildings: v.buildings,
-    durationLabel: v.time,
-    seed: v.seed,
-    mapName: v.map,
-  })
+  const blob = await renderPlayShareCard(v, map.current, activeStory()?.chapterTitle ?? (v.map || 'Settlers III Settlement'), mode)
   if (shareCardUrl()) URL.revokeObjectURL(shareCardUrl()!)
   shareCardBlob = blob
   shareCardUrl.set(blob ? URL.createObjectURL(blob) : null)
 }
+function closeShareSheet(): void { shareOpen.set(false) }
+async function triggerNativeShare(): Promise<void> { shareStatus.set(await sharePlayCard(view(), shareCaption(), shareChallengeUrl(), shareCardBlob)) }
+async function copyBragCardImage(): Promise<void> { const msg = await copyPlayCardImage(shareCardBlob); if (msg) shareStatus.set(msg) }
+function downloadBragCard(): void { const msg = downloadPlayCardPng(shareCardUrl(), view()); if (msg) shareStatus.set(msg) }
+async function copyDailySnippet(): Promise<void> { shareStatus.set(await copyPlayDailySnippet(view(), todayChallenge)) }
+async function copyChallengeLink(): Promise<void> { shareStatus.set(await copyPlayText(shareChallengeUrl(), 'Copied Play-My-Seed challenge link!')) }
 
-function closeShareSheet(): void {
-  shareOpen.set(false)
-}
-
-async function triggerNativeShare(): Promise<void> {
-  const outcome = await shareSocialPayload({
-    title: 'The Settlers III Remake',
-    text: shareCaption(),
-    url: shareChallengeUrl(),
-    imageBlob: shareCardBlob,
-    filename: `settlers-iii-${view().civilization || 'roman'}.png`,
-  })
-  shareStatus.set(
-    outcome === 'native' || outcome === 'web-share' ? 'Shared via your device share sheet!'
-      : outcome === 'clipboard' ? 'Caption & seed link copied to clipboard!'
-      : outcome === 'cancelled' ? 'Share cancelled.'
-      : 'Use the buttons below to download or post directly.',
-  )
-}
-
-async function copyBragCardImage(): Promise<void> {
-  if (!shareCardBlob) return
-  const ok = await copyImageBlobToClipboard(shareCardBlob)
-  shareStatus.set(ok ? '1200×630 PNG copied! Paste straight into Discord, X, or Slack (Cmd+V).' : 'Image clipboard unavailable in this browser — click Download PNG instead.')
-}
-
-function downloadBragCard(): void {
-  if (!shareCardUrl()) return
-  const link = document.createElement('a')
-  link.href = shareCardUrl()!
-  link.download = `settlers-iii-${view().civilization || 'roman'}-${view().seed ?? 'card'}.png`
-  link.click()
-  shareStatus.set('Downloaded 1200×630 Chronicle Card (.png)!')
-}
-
-async function copyDailySnippet(): Promise<void> {
-  const v = view()
-  const snippet = formatDailyShareSnippet({
-    dateKey: todayChallenge.dateKey,
-    title: todayChallenge.title,
-    civilization: v.civilization || 'roman',
-    seed: v.seed ?? todayChallenge.seed,
-    score: v.score?.total ?? 0,
-    settlers: v.population,
-    durationLabel: v.time,
-    won: v.outcome === 'won',
-  }, typeof location !== 'undefined' ? location.origin : 'https://settlers-remake.app')
-  try {
-    await navigator.clipboard.writeText(snippet)
-    shareStatus.set('Copied spoiler-free Daily Challenge card to clipboard!')
-  }
-  catch {
-    shareStatus.set('Could not access clipboard.')
-  }
-}
-
-async function copyChallengeLink(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(shareChallengeUrl())
-    shareStatus.set('Copied Play-My-Seed challenge link!')
-  }
-  catch {
-    shareStatus.set('Could not access clipboard.')
-  }
-}
-
-// Web Screen Wake Lock while an active settlement is running so long sessions do not dim
-let webWakeSentinel: { released: boolean, release: () => Promise<void> } | null = null
-async function syncWebWakeLock(active: boolean): Promise<void> {
-  if (typeof navigator === 'undefined') return
-  const wl = (navigator as unknown as { wakeLock?: { request?: (t: 'screen') => Promise<{ released: boolean, release: () => Promise<void> }> } }).wakeLock
-  if (!wl?.request) return
-  if (active) {
-    if (webWakeSentinel && !webWakeSentinel.released) return
-    try { webWakeSentinel = await wl.request('screen') }
-    catch { /* browser requires visibility / user activation */ }
-  }
-  else if (webWakeSentinel && !webWakeSentinel.released) {
-    try { await webWakeSentinel.release() }
-    catch { /* ignore */ }
-    webWakeSentinel = null
-  }
-}
 effect(() => {
   const v = view()
   void syncWebWakeLock(v.ready && v.speed > 0 && v.outcome === 'playing')
