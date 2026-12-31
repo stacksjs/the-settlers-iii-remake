@@ -68,8 +68,10 @@ export function createTerrainView(document: Document) {
   }
   const staging = surface(), stagingContext = staging.getContext('2d')!
   const view = surface(), viewContext = view.getContext('2d')!
+  const nativeView = surface(), nativeContext = nativeView.getContext('2d')!
   // The camera and land the retained view was composed for. Empty while the view holds nothing usable.
   let composed: { x: number, y: number, zoom: number, ratio: number, revision: string } | null = null
+  let nativeComposed: { originX: number, originY: number, scale: number, revision: string } | null = null
 
   function retire(key: number): void {
     const raster = rasters.get(key)
@@ -85,8 +87,9 @@ export function createTerrainView(document: Document) {
     grounds.clear()
     nextGrounds.clear()
     groundList.length = 0
-    staging.width = staging.height = view.width = view.height = 0
+    staging.width = staging.height = view.width = view.height = nativeView.width = nativeView.height = 0
     composed = null
+    nativeComposed = null
   }
   function reserve(bytes: number): void {
     while (rasters.size && rasterBytes + bytes > CACHE_BYTES) retire(rasters.keys().next().value!)
@@ -481,6 +484,29 @@ export function createTerrainView(document: Document) {
     }
   }
 
+  function composeNative(map: TerrainLayer, originX: number, originY: number, x0: number, y0: number, x1: number, y1: number): void {
+    x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(nativeView.width, x1); y1 = Math.min(nativeView.height, y1)
+    if (x0 >= x1 || y0 >= y1) return
+    nativeContext.setTransform(1, 0, 0, 1, 0, 0)
+    nativeContext.fillStyle = '#0d1714'
+    nativeContext.fillRect(x0, y0, x1 - x0, y1 - y0)
+    const left = originX + x0 - 2, top = originY + y0 - 2, right = originX + x1 + 2, bottom = originY + y1 + 2
+    nativeContext.save()
+    nativeContext.beginPath()
+    nativeContext.rect(x0, y0, x1 - x0, y1 - y0)
+    nativeContext.clip()
+    nativeContext.imageSmoothingEnabled = false
+    for (let gi = 0; gi < groundList.length; gi++) {
+      const ground = groundList[gi]!
+      const { bounds } = ground
+      if (bounds.sRight < left || bounds.sLeft > right || bounds.sBottom < top || bounds.sTop > bottom) continue
+      const raster = rasterOf(map, ground)
+      drawnBytes += raster.bytes
+      nativeContext.drawImage(raster.canvas, bounds.sLeft - originX, bounds.sTop - originY)
+    }
+    nativeContext.restore()
+  }
+
   return {
     setAssets(value: Atlas): void { materials?.dispose(); atlas = value; materials = createTerrainMaterials(document, value); clear() },
     clear,
@@ -498,6 +524,112 @@ export function createTerrainView(document: Document) {
       // zooming out. Original 100% rendering keeps its existing 2x backing grid.
       const nextScale = Math.max(0.5, Math.min(2, 2 ** Math.ceil(Math.log2(zoom * 2))))
       if (source !== map.source || player !== forPlayer || scale !== nextScale) { clear(); source = map.source; player = forPlayer; scale = nextScale }
+
+      // Fractional zoom fast path: keep a 1:1 native-texel retained scroll canvas
+      // so panning at non-integer zooms (e.g. 1.15x, 1.35x, 0.85x) shifts the buffer
+      // in one drawImage and paints only the narrow newly-exposed strips instead of
+      // recomposing 24 tiled staging passes every frame.
+      const rawFactor = (zoom * ratio) / scale
+      const intFactor = Math.round(rawFactor)
+      const invRaw = scale / (zoom * ratio)
+      const invFactor = Math.round(invRaw)
+      const isExactScale = (intFactor >= 1 && Math.abs(rawFactor - intFactor) < 1e-9)
+        || (invFactor >= 2 && Math.abs(invRaw - invFactor) < 1e-9 && Number.isInteger(scale))
+      const nW = Math.ceil((width / (zoom * ratio)) * scale) + 6
+      const nH = Math.ceil((height / (zoom * ratio)) * scale) + 6
+      if (!isExactScale && nW * nH * 4 <= 24 * 1024 * 1024) {
+        if (view.width || view.height) { view.width = view.height = 0; composed = null }
+        if (nativeView.width !== nW || nativeView.height !== nH) {
+          nativeView.width = nW; nativeView.height = nH; nativeComposed = null
+        }
+        const originX = Math.floor((-camX / zoom) * scale) - 2
+        const originY = Math.floor((-camY / zoom) * scale) - 2
+        const dx = nativeComposed ? nativeComposed.originX - originX : 0
+        const dy = nativeComposed ? nativeComposed.originY - originY : 0
+        if (nativeComposed && (nativeComposed.scale !== scale || Math.abs(dx) >= nW || Math.abs(dy) >= nH)) nativeComposed = null
+        if (!nativeComposed || dx || dy || nativeComposed.revision !== map.revision) {
+          const cssWidth = width / ratio, cssHeight = height / ratio, { revision } = map
+          dirtyBounds.length = 0
+          const dirty = dirtyBounds
+          nextGrounds.clear()
+          groundList.length = 0
+          const maxCy = Math.floor((map.height - 2) / CHUNK)
+          const maxCx = Math.floor((map.width - 2) / CHUNK)
+          const cyStart = Math.max(0, Math.floor(((-camY / zoom - 16) / 9 - CHUNK) / CHUNK))
+          const cyEnd = Math.min(maxCy, Math.ceil((((cssHeight - camY) / zoom + 520) / 9) / CHUNK))
+          for (let cy = cyStart; cy <= cyEnd; cy++) {
+            const y0Tile = cy * CHUNK
+            const y1 = Math.min(map.height - 1, y0Tile + CHUNK)
+            if (camY + (y1 * 9 + 16) * zoom < 0 || camY + (y0Tile * 9 - 520) * zoom > cssHeight) continue
+            const cxStart = Math.max(0, Math.floor(((-camX / zoom + y0Tile * 8 - 16) / 16 - CHUNK) / CHUNK))
+            const cxEnd = Math.min(maxCx, Math.ceil((((cssWidth - camX) / zoom + y1 * 8 + 16) / 16) / CHUNK))
+            for (let cx = cxStart; cx <= cxEnd; cx++) {
+              const x0Tile = cx * CHUNK
+              const x1 = Math.min(map.width - 1, x0Tile + CHUNK)
+              if (camX + (x1 * 16 - y0Tile * 8 + 16) * zoom < 0 || camX + (x0Tile * 16 - y1 * 8 - 16) * zoom > cssWidth) continue
+              const key = cy * 4096 + cx
+              let ground = grounds.get(key)
+              if (!ground || ground.revision !== revision) {
+                const updated = boundsAndInputsOf(map, cx, cy, ground?.inputs ?? rasters.get(key)?.inputs, !!ground)
+                if (!updated) {
+                  ground!.revision = revision
+                }
+                else if (ground && updated.inputs === ground.inputs) {
+                  ground.revision = revision
+                }
+                else {
+                  if (ground) dirty.push(ground.bounds, updated.bounds)
+                  ground = { key, bounds: updated.bounds, inputs: updated.inputs, revision, allUnexplored: updated.allUnexplored }
+                }
+              }
+              nextGrounds.set(key, ground)
+              groundList.push(ground)
+            }
+          }
+          const prevGrounds = grounds
+          grounds = nextGrounds
+          nextGrounds = prevGrounds
+          let whole = !nativeComposed
+          if (!whole) {
+            let area = Math.abs(dx) * nH + Math.abs(dy) * nW
+            for (let i = 0; i < dirty.length; i += 2) area += (dirty[i + 1]!.sRight - dirty[i + 1]!.sLeft) * (dirty[i + 1]!.sBottom - dirty[i + 1]!.sTop)
+            whole = area > nW * nH * 0.7
+          }
+          if (whole) composeNative(map, originX, originY, 0, 0, nW, nH)
+          else {
+            if (dx || dy) {
+              nativeContext.setTransform(1, 0, 0, 1, 0, 0)
+              nativeContext.globalCompositeOperation = 'copy'
+              nativeContext.drawImage(nativeView, dx, dy)
+              nativeContext.globalCompositeOperation = 'source-over'
+              if (dx > 0) composeNative(map, originX, originY, 0, 0, dx, nH)
+              else if (dx < 0) composeNative(map, originX, originY, nW + dx, 0, nW, nH)
+              const yStripX0 = dx > 0 ? dx : 0
+              const yStripX1 = dx < 0 ? nW + dx : nW
+              if (dy > 0) composeNative(map, originX, originY, yStripX0, 0, yStripX1, dy)
+              else if (dy < 0) composeNative(map, originX, originY, yStripX0, nH + dy, yStripX1, nH)
+            }
+            for (const b of dirty) {
+              composeNative(map, originX, originY,
+                Math.floor(b.sLeft - originX) - 1, Math.floor(b.sTop - originY) - 1,
+                Math.ceil(b.sRight - originX) + 1, Math.ceil(b.sBottom - originY) + 1)
+            }
+          }
+          nativeComposed = { originX, originY, scale, revision }
+        }
+        const sx = (-camX / zoom) * scale - originX
+        const sy = (-camY / zoom) * scale - originY
+        const sw = (width / (zoom * ratio)) * scale
+        const sh = (height / (zoom * ratio)) * scale
+        context.save()
+        context.setTransform(1, 0, 0, 1, 0, 0)
+        context.globalCompositeOperation = 'copy'
+        context.imageSmoothingEnabled = false
+        context.drawImage(nativeView, sx, sy, sw, sh, 0, 0, width, height)
+        context.restore()
+        return
+      }
+      if (nativeView.width || nativeView.height) { nativeView.width = nativeView.height = 0; nativeComposed = null }
       if (view.width !== width || view.height !== height) { view.width = width; view.height = height; composed = null }
       if (composed && (composed.zoom !== zoom || composed.ratio !== ratio)) composed = null
       // Whole device pixels of travel since the retained view was composed.
@@ -584,7 +716,7 @@ export function createTerrainView(document: Document) {
       context.restore()
     },
     /** Retained capacity and summed raster bytes drawn this frame, not RSS/GPU memory. */
-    cacheMemory: () => ({ entries: rasters.size, bytes: rasterBytes, inputBytes, frameBytes: drawnBytes, rebuiltChunks: builds, viewBytes: view.width * view.height * 4, limit: CACHE_BYTES }),
+    cacheMemory: () => ({ entries: rasters.size, bytes: rasterBytes, inputBytes, frameBytes: drawnBytes, rebuiltChunks: builds, viewBytes: (view.width * view.height + nativeView.width * nativeView.height) * 4, limit: CACHE_BYTES }),
     frameMemory: () => ({ bytes: staging.width * staging.height * 4, limit: STAGING_BYTES }),
     materialMemory: () => materials?.memory() ?? { bytes: 0, limit: 2 * 1024 * 1024, entries: 0 },
     dispose(): void { clear(); materials?.dispose(); materials = null; atlas = null; source = null },

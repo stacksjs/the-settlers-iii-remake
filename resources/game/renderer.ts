@@ -2449,26 +2449,36 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (item.phase === 'leveling') {
           // Corner foundation stakes & taut builder's rope while diggers flatten the plot.
           const hw = 16 * z, hh = 8 * z
-          const corners: [number, number][] = [[px, py - hh], [px + hw, py], [px, py + hh], [px - hw, py]]
+          const c0x = px, c0y = py - hh, c1x = px + hw, c1y = py, c2x = px, c2y = py + hh, c3x = px - hw, c3y = py
           ctx!.strokeStyle = 'rgba(240, 210, 148, 0.72)'
           ctx!.lineWidth = Math.max(1, 1.1 * z)
           ctx!.beginPath()
-          ctx!.moveTo(corners[0]![0], corners[0]![1] - 4 * z)
-          for (let i = 1; i < 4; i++) ctx!.lineTo(corners[i]![0], corners[i]![1] - 4 * z)
+          ctx!.moveTo(c0x, c0y - 4 * z)
+          ctx!.lineTo(c1x, c1y - 4 * z)
+          ctx!.lineTo(c2x, c2y - 4 * z)
+          ctx!.lineTo(c3x, c3y - 4 * z)
           ctx!.closePath(); ctx!.stroke()
           const postHit = frameWithSource('vfx:site-post', 0)
           const signHit = frameWithSource('vfx:site-sign', 0)
           if (postHit?.frame.width) {
             const pf = postHit.frame
-            for (const [cx, cy] of corners) {
-              ctx!.drawImage(postHit.image, pf.x, pf.y, pf.width, pf.height, cx + pf.offsetX * z, cy + pf.offsetY * z, pf.width * z, pf.height * z)
-            }
+            const ox = pf.offsetX * z, oy = pf.offsetY * z, pw = pf.width * z, ph = pf.height * z
+            ctx!.drawImage(postHit.image, pf.x, pf.y, pf.width, pf.height, c0x + ox, c0y + oy, pw, ph)
+            ctx!.drawImage(postHit.image, pf.x, pf.y, pf.width, pf.height, c1x + ox, c1y + oy, pw, ph)
+            ctx!.drawImage(postHit.image, pf.x, pf.y, pf.width, pf.height, c2x + ox, c2y + oy, pw, ph)
+            ctx!.drawImage(postHit.image, pf.x, pf.y, pf.width, pf.height, c3x + ox, c3y + oy, pw, ph)
           }
           else {
-            for (const [cx, cy] of corners) {
-              ctx!.fillStyle = '#3b2412'; ctx!.fillRect(cx - 1.5 * z, cy - 7 * z, 3 * z, 8 * z)
-              ctx!.fillStyle = '#d4a15e'; ctx!.fillRect(cx - 0.8 * z, cy - 7 * z, 1.5 * z, 6.5 * z)
-            }
+            ctx!.fillStyle = '#3b2412'
+            ctx!.fillRect(c0x - 1.5 * z, c0y - 7 * z, 3 * z, 8 * z)
+            ctx!.fillRect(c1x - 1.5 * z, c1y - 7 * z, 3 * z, 8 * z)
+            ctx!.fillRect(c2x - 1.5 * z, c2y - 7 * z, 3 * z, 8 * z)
+            ctx!.fillRect(c3x - 1.5 * z, c3y - 7 * z, 3 * z, 8 * z)
+            ctx!.fillStyle = '#d4a15e'
+            ctx!.fillRect(c0x - 0.8 * z, c0y - 7 * z, 1.5 * z, 6.5 * z)
+            ctx!.fillRect(c1x - 0.8 * z, c1y - 7 * z, 1.5 * z, 6.5 * z)
+            ctx!.fillRect(c2x - 0.8 * z, c2y - 7 * z, 1.5 * z, 6.5 * z)
+            ctx!.fillRect(c3x - 0.8 * z, c3y - 7 * z, 1.5 * z, 6.5 * z)
           }
           if (signHit?.frame.width) {
             const sf = signHit.frame
