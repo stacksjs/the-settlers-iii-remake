@@ -48,5 +48,21 @@ describe('Wave 12 original 1998 specialist, donkey, and ship overlay atlas', () 
     const amzSprites = unpackPackedAtlasIndex(amzIdx)
     expect(amzSprites.filter(s => s.key === 'ship:amazon/cargo').length).toBe(6)
     expect(amzSprites.filter(s => s.key === 'ship:amazon/ferry').length).toBe(6)
+    // Wave 20: idle carrier sigh/pebble-kick animations (Roman DAT 10:36/42 & Amazon DAT 40:36/42) and final Roman specialist walks
+    expect(byKey.get('carrier:idle-sigh')?.length).toBe(21)
+    expect(byKey.get('carrier:idle-kick')?.length).toBe(15)
+    expect(amzSprites.filter(s => s.key === 'amazon/carrier:idle-sigh').length).toBe(21)
+    expect(amzSprites.filter(s => s.key === 'amazon/carrier:idle-kick').length).toBe(15)
+    for (const walkOnly of ['sawyer', 'smith', 'miner', 'butcher', 'baker', 'waterworker']) {
+      expect(byKey.get(`specialist:${walkOnly}`)?.length).toBe(72)
+    }
+    // Wave 20: 1998 shipwrecks, natural rocks/crags, and siege ammo piles in world-vfx.webp
+    const vfxIdx = await Bun.file('public/images/atlas/world-vfx-index.packed.json').json()
+    const vfxSprites = unpackPackedAtlasIndex(vfxIdx)
+    expect(vfxSprites.filter(s => s.key === 'vfx:shipwreck').length).toBe(6)
+    expect(vfxSprites.filter(s => s.key === 'vfx:rock-deco').length).toBe(12)
+    expect(vfxSprites.filter(s => s.key === 'vfx:ammo-cannon').length).toBe(1)
+    expect(vfxSprites.filter(s => s.key === 'vfx:ammo-bolt').length).toBe(1)
+    expect(vfxSprites.filter(s => s.key === 'vfx:ammo-boulder').length).toBe(1)
   })
 })

@@ -1,124 +1,23 @@
 <script server>
 import { formatPostDate, loadPosts } from '@stacksjs/cms/blog'
-
-const repository = 'https://github.com/stacksjs/the-settlers-iii-remake'
-const latestRelease = 'https://github.com/stacksjs/the-settlers-iii-remake/releases/tag/v0.1.0'
-
-const features = [
-  { icon: 'i-hugeicons-package-01', title: 'Real logistics', body: 'Carriers fetch each plank and stone from where it lies, diggers level the site, and builders build from delivered material. Construction deliveries come before storage.' },
-  { icon: 'i-hugeicons-tools', title: 'Tools and trades', body: 'Woodcutters need an axe, miners a pick, sawyers a saw. A workplace without its tool says so instead of hiring a phantom worker.' },
-  { icon: 'i-hugeicons-sword-01', title: 'Soldiers and temples', body: 'Recruit soldiers with real weapons, garrison towers and capture territory. Roman temples turn wine offerings into manna for interventions and promotions.' },
-  { icon: 'i-hugeicons-target-01', title: 'Allies and rivals', body: 'Choose up to three computer players. Fight for territory, race to stockpile gold or capture every enemy castle and tower.' },
-  { icon: 'i-hugeicons-floppy-disk', title: 'Seeds and saves', body: 'Reuse a map seed for the same landscape. Settlements, seed and mission outcome survive save and reload on your device.' },
-  { icon: 'i-hugeicons-keyboard', title: 'Keyboard first', body: 'Choosing a building moves the cursor to the nearest valid site and Enter places it. Dialogs contain focus and restore it when closed.' },
-]
-
-const civilizations = [
-  {
-    id: 'romans',
-    civ: 'roman',
-    name: 'Romans',
-    deity: 'Jupiter',
-    crest: 'Golden Centurion Galea',
-    specialty: 'Timber & Wine',
-    offering: 'Wine',
-    strength: 'Balanced legions',
-    portrait: '/images/factions/romans.webp',
-    alt: 'Illustrated golden Roman centurion helmet with crimson plume and winged eagle brow',
-    themeClass: 's3-civ-romans',
-    ribbonClass: 's3-ribbon-romans',
-    body: 'Balanced timber, stone and wine temples built for steady expansion, iron foundries and disciplined legions.',
-  },
-  {
-    id: 'egyptians',
-    civ: 'egyptian',
-    name: 'Egyptians',
-    deity: 'Horus',
-    crest: 'Royal Nemes & Uraeus',
-    specialty: 'Stone & Beer',
-    offering: 'Beer',
-    strength: 'Desert stonework',
-    portrait: '/images/factions/egyptians.webp',
-    alt: 'Illustrated royal-blue and white striped Egyptian Pharaoh nemes crown with golden falcon diadem',
-    themeClass: 's3-civ-egyptians',
-    ribbonClass: 's3-ribbon-egyptians',
-    body: 'Master stonemasons raising desert monuments, breweries and sunlit gold economies along fertile rivers.',
-  },
-  {
-    id: 'asians',
-    civ: 'asian',
-    name: 'Asians',
-    deity: "Ch'ih-Yu",
-    crest: 'Jade-Steel Dragon Kabuto',
-    specialty: 'Rice & Archery',
-    offering: 'Rice Spirits',
-    strength: 'Charcoal & bows',
-    portrait: '/images/factions/asians.webp',
-    alt: 'Illustrated polished jade-steel Asian samurai kabuto helmet with crimson laces and sculpted golden dragon crest',
-    themeClass: 's3-civ-asians',
-    ribbonClass: 's3-ribbon-asians',
-    body: 'Resourceful charcoal burners, rice terraces and sharp archery powered by distilled temple offerings.',
-  },
-  {
-    id: 'amazons',
-    civ: 'amazon',
-    name: 'Amazons',
-    deity: "Q'nqüra",
-    crest: 'Emerald Winged Diadem',
-    specialty: 'Honey & Mead',
-    offering: 'Honey Mead',
-    strength: 'Forest raids',
-    portrait: '/images/factions/amazons.webp',
-    alt: 'Illustrated burnished gold and emerald-bronze Amazon warrior-queen helmet with emerald gem and forest feather plume',
-    themeClass: 's3-civ-amazons',
-    ribbonClass: 's3-ribbon-amazons',
-    body: 'Forest-bound beekeepers, honey mead sanctuaries and agile raiding parties from the classic expansion.',
-  },
-]
-
-const featuredCapture = {
-  id: 'settlement',
-  src: '/showcase/settlement.webp',
-  alt: 'A thriving Roman settlement with woodcutters, foresters, stonecutters, a sawmill, and settlers carrying planks and stone inside the carved-bronze game HUD.',
-  title: 'A living Roman supply chain',
-  badge: 'Full Game HUD',
-  caption: 'Woodcutters fell timber, carriers haul every log to the sawmill, and builders raise new workshops inside the original stone control frame and bronze command bar.',
-}
-
-const modes = [
-  { id: 'tutorial', src: '/showcase/tutorial.webp', alt: 'The original tutorial map from the Amazons demo, with a guard tower, goods on the ground and many soldiers standing around.', title: 'The original tutorial map', badge: 'Amazons Demo Map', caption: 'Decoded from the free Amazons demo, with its own terrain, tower, tools and starting goods.' },
-  { id: 'rival', src: '/showcase/rival.webp', alt: 'A Roman castle with a sawmill and other workshops among trees, with the objectives panel open.', title: 'Skirmish against a computer rival', badge: 'AI Skirmish', caption: 'The rival expands, builds and fights through the same commands you use. Capture every enemy castle and tower to win.' },
-]
-
-// Every figure here is traceable to the content policy and the rules profile.
-const stats = [
-  { value: '36', label: 'Roman construction choices' },
-  { value: '26', label: 'goods, carried one at a time' },
-  { value: '4', label: 'civilizations & AI bots' },
-  { value: '73', label: 'illustrated story chapters' },
-]
-
-const storyArcs = [
-  { badge: 'Prologue', title: 'Guided Tutorial', count: '1 chapter', deity: 'Jupiter', body: 'Learn the complete wood, stone, tool, and troop chain on a hand-tuned island.' },
-  { badge: 'Base Trilogy', title: 'Romans, Egyptians & Asians', count: '24 chapters', deity: 'Triad', body: 'Three eight-chapter campaigns across Mediterranean coasts, desert oases, and misted terraces.' },
-  { badge: 'Mission CD', title: 'The Second Trials', count: '24 chapters', deity: 'Triad', body: 'Harder multi-island sieges, maritime logistics, and allied fronts for seasoned commanders.' },
-  { badge: 'Expansions', title: 'Amazons & Three Gods', count: '24 chapters', deity: "Q'nqüra", body: 'Lead the highland Amazon campaign and the twelve-chapter Three Gods grand finale.' },
-]
-
-const steps = [
-  { n: 'I', label: 'Foundation', title: 'Place a building', body: 'Pick a hut and click open ground. Diggers level the site and builders raise it from delivered planks and stone.' },
-  { n: 'II', label: 'Craftsmen', title: 'Settlers walk to work', body: 'When a trade needs a tool, a new worker collects it first. Missing tools are shown at the workplace.' },
-  { n: 'III', label: 'Supply Chain', title: 'Goods flow', body: 'Logs become planks, planks become buildings. Every good is carried by a carrier across the landscape, one at a time.' },
-]
+import {
+  HOME_AUTHENTIC_SPELLS as authenticSpells,
+  HOME_AUTHENTIC_UNITS as authenticUnits,
+  HOME_CIVILIZATIONS as civilizations,
+  HOME_CRAFT_PILLARS as craftPillars,
+  HOME_FEATURED_CAPTURE as featuredCapture,
+  HOME_FEATURES as features,
+  HOME_MODES as modes,
+  HOME_REPOSITORY as repository,
+  HOME_SOUND_PREVIEWS as soundPreviews,
+  HOME_STATS as stats,
+  HOME_STATUS as status,
+  HOME_STEPS as steps,
+  HOME_STORY_ARCS as storyArcs,
+} from '../components/home/home-data'
 
 // The newest post, for the card above the sign-up band.
 const latest = loadPosts().map(post => ({ ...post, when: formatPostDate(post.date) }))[0] ?? null
-
-const status = [
-  { icon: 'i-hugeicons-target-01', title: 'Tracked in the open', body: 'Follow new features, known gaps and the evidence behind them on the public roadmap.' },
-  { icon: 'i-hugeicons-layers-01', title: 'Honest about gaps', body: 'A fidelity audit lists verified matches and known gaps. A feature is only done when its acceptance checks pass in a real browser.' },
-  { icon: 'i-hugeicons-gamepad-01', title: 'Checked in a real browser', body: 'Changes to main run production browser checks, with real clicks, keys and a working settlement.' },
-]
 </script>
 
 <script client>
@@ -442,6 +341,35 @@ function runOnboardingAction(): void {
   }
 }
 
+const sfxPreviewActive = state('')
+let sfxPreviewAudio: HTMLAudioElement | null = null
+function stopSfxPreview(): void {
+  if (sfxPreviewAudio) {
+    sfxPreviewAudio.pause()
+    sfxPreviewAudio.currentTime = 0
+  }
+  sfxPreviewActive.set('')
+}
+function playSfxPreview(id: string, src: string): void {
+  if (sfxPreviewActive() === id) {
+    stopSfxPreview()
+    return
+  }
+  stopSfxPreview()
+  const audio = new Audio(src)
+  audio.addEventListener('ended', () => {
+    if (sfxPreviewActive() === id) sfxPreviewActive.set('')
+  })
+  audio.addEventListener('error', () => {
+    if (sfxPreviewActive() === id) sfxPreviewActive.set('')
+  })
+  sfxPreviewAudio = audio
+  sfxPreviewActive.set(id)
+  void audio.play().catch(() => {
+    if (sfxPreviewActive() === id) sfxPreviewActive.set('')
+  })
+}
+
 effect(() => {
   const ready = demo().ready
   if (ready && !wasDemoReady) {
@@ -451,8 +379,9 @@ effect(() => {
   const ob = onboarding()
   if (ob.completedCount > lastCompletedCount) {
     const justDone = ob.steps[ob.completedCount - 1]
+    const civLabel = activeAdvisor().settlementTitle.replace(/\s+Settlement$/i, '')
     manualOnboardingStep.set(null)
-    heraldCelebration.set(ob.allComplete ? 'Settlement chain complete! Your Roman economy is alive.' : `Step ${ob.completedCount} complete: ${justDone?.title ?? 'Well done'}!`)
+    heraldCelebration.set(ob.allComplete ? `Settlement chain complete! Your ${civLabel} economy is alive.` : `Step ${ob.completedCount} complete: ${justDone?.title ?? 'Well done'}!`)
     clearTimeout(heraldCelebrateTimer)
     heraldCelebrateTimer = setTimeout(() => heraldCelebration.set(''), 4200)
     const nextStep = activeOnboardingStep()
@@ -565,6 +494,7 @@ onDestroy(() => {
   if (heraldTimer) clearInterval(heraldTimer)
   if (voiceLevelTimer) clearInterval(voiceLevelTimer)
   clearTimeout(heraldCelebrateTimer)
+  stopSfxPreview()
   stopBrowserSpeech()
   demoObserver?.disconnect()
   demoObserver = null
@@ -579,7 +509,7 @@ onDestroy(() => {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
-  <link rel="preload" as="image" type="image/webp" href="/showcase/settlement.webp">
+  <link rel="preload" as="image" type="image/webp" href="/images/logo-heads.webp">
   <meta name="description" content="A free web, macOS, and iOS remake of The Settlers III. Play a Roman settlement right on the page, or sign in for the full game: every settler, tool and good is a real object in a deterministic simulation.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="The Settlers III Remake">
@@ -624,7 +554,7 @@ onDestroy(() => {
         <div class="lg:col-span-4">
           <div class="flex gap-3.5 items-center mb-4">
             <div class="shrink-0 p-1 rounded-2xl s3-crest-frame">
-              <img src="/images/logo-heads.webp" alt="The Settlers III triad helmet emblem featuring Egyptian, Roman, and Asian crests" width="76" height="76" decoding="async" class="block object-cover h-16 w-16 sm:h-[72px] sm:w-[72px] rounded-xl">
+              <img src="/images/logo-heads.webp" alt="The Settlers III triad helmet emblem featuring Egyptian, Roman, and Asian crests" width="76" height="76" fetchpriority="high" decoding="async" class="block object-cover h-16 w-16 sm:h-[72px] sm:w-[72px] rounded-xl">
             </div>
             <div class="min-w-0">
               <p class="inline-flex gap-1.5 items-center m-0 mb-1.5 px-2.5 py-0.5 font-bold text-[10px] text-amber-200 tracking-[0.18em] uppercase rounded-md s3-edition-tag"><span class="h-1.5 w-1.5 bg-amber-400 rounded-full" aria-hidden="true"></span>Fan Remake · Web, macOS &amp; iOS</p>
@@ -684,7 +614,7 @@ onDestroy(() => {
                     <span :if="demo().ready" class="text-amber-500/40" aria-hidden="true">·</span>
                     <span class="inline-flex gap-1 items-center font-mono font-semibold tabular-nums text-[11px] text-amber-200"><span class="h-3.5 w-3.5 text-amber-400 i-hugeicons-hourglass" aria-hidden="true"></span>{{ demo().time }}</span>
                   </div>
-                  <button type="button" class="hidden sm:inline-flex items-center justify-center px-2 py-1 font-semibold text-[11px] rounded-lg disabled:opacity-40 transition s3-field-speed" :class="demo().sound ? 'text-amber-300' : 'text-amber-100/75 hover:text-amber-50'" :aria-pressed="demo().sound" :disabled="!demo().ready" :title="demo().sound ? 'Mute demo game audio' : 'Enable original 1998 game audio'" aria-label="Toggle demo game audio" @click="toggleDemoSound()">{{ demo().sound ? '🔊' : '🔇' }}</button>
+                  <button type="button" class="hidden sm:inline-flex items-center justify-center px-2 py-1 font-semibold text-[11px] rounded-lg disabled:opacity-40 transition s3-field-speed" :class="demo().sound ? 'text-amber-300' : 'text-amber-100/75 hover:text-amber-50'" :aria-pressed="demo().sound" :disabled="!demo().ready" :title="demo().sound ? 'Mute demo game audio' : 'Enable original 1998 game audio'" aria-label="Toggle demo game audio" @click="toggleDemoSound()"><span class="block h-3.5 w-3.5" :class="demo().sound ? 'i-hugeicons-volume-high' : 'i-hugeicons-volume-off'" aria-hidden="true"></span></button>
                   <span class="inline-flex gap-0.5 items-center p-0.5 rounded-lg s3-field-speed" role="group" aria-label="Game speed">
                     <button type="button" class="px-2 py-1 font-semibold text-[11px] rounded-md disabled:opacity-40 transition" :class="demo().speed === 0 ? 's3-speed-active text-stone-950' : 'text-amber-100/90 hover:text-amber-50 hover:bg-amber-400/15'" :aria-pressed="demo().speed === 0" :disabled="!demo().ready" aria-label="Pause" @click="setSpeed(0)"><span class="block h-3.5 w-3.5 i-hugeicons-pause" aria-hidden="true"></span></button>
                     <button type="button" class="px-2 py-1 font-semibold text-[11px] rounded-md disabled:opacity-40 transition" :class="demo().speed === 1 ? 's3-speed-active text-stone-950' : 'text-amber-100/90 hover:text-amber-50 hover:bg-amber-400/15'" :aria-pressed="demo().speed === 1" :disabled="!demo().ready" @click="setSpeed(1)">1x</button>
@@ -727,7 +657,7 @@ onDestroy(() => {
                         <span :if="!heraldSubtitle().done" class="s3-voice-bars" aria-hidden="true"><i></i><i></i><i></i></span>
                       </div>
                       <div class="flex gap-1 items-center shrink-0">
-                        <button type="button" class="s3-bubble-mini" :aria-pressed="heraldVoiceOn()" title="Toggle spoken advisor voice" aria-label="Toggle spoken advisor voice" @click="toggleHomeHeraldVoice()">{{ heraldVoiceOn() ? '🔊' : '🔇' }}</button>
+                        <button type="button" class="s3-bubble-mini" :aria-pressed="heraldVoiceOn()" title="Toggle spoken advisor voice" aria-label="Toggle spoken advisor voice" @click="toggleHomeHeraldVoice()"><span class="block h-3 w-3" :class="heraldVoiceOn() ? 'i-hugeicons-volume-high' : 'i-hugeicons-volume-off'" aria-hidden="true"></span></button>
                         <button type="button" class="s3-bubble-mini" title="Minimize advisor" aria-label="Minimize advisor" @click="toggleHomeHerald(true)">−</button>
                       </div>
                     </div>
@@ -777,7 +707,7 @@ onDestroy(() => {
             <div class="flex flex-wrap gap-1.5 items-center justify-between px-3 py-2 border-amber-500/30 border-t s3-hud-bar" role="toolbar" aria-label="Demo build tools">
               <div class="flex flex-wrap gap-1 items-center">
                 <button :for="item in tools" :key="item.id" type="button" class="inline-flex gap-1.5 items-center px-2 py-1 font-medium text-[11px] whitespace-nowrap rounded-lg disabled:opacity-40 transition" :class="tool() === item.id ? 's3-hud-btn-active text-stone-950 font-bold' : 's3-hud-btn text-amber-100'" :aria-pressed="tool() === item.id" :data-herald-recommended="(demo().ready && activeOnboardingStep().toolId === item.id && tool() !== item.id) ? 'yes' : 'no'" :disabled="!demo().ready" :title="item.label + ': ' + item.cost" @click="pick(item.id)"><img :src="item.image" alt="" width="22" height="22" decoding="async" class="shrink-0 h-[22px] w-[22px] s3-game-sprite"><span>{{ item.label }}</span></button>
-                <button type="button" class="inline-flex gap-1.5 items-center px-2 py-1 font-medium text-[11px] text-amber-100 whitespace-nowrap rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" @click="inspect()"><img src="/assets/settlers-original/ui/lower-signpost-active.png" alt="" width="18" height="18" decoding="async" class="shrink-0 h-[18px] w-[18px] rounded-[3px] s3-game-sprite"><span>Inspect</span></button>
+                <button type="button" class="inline-flex gap-1.5 items-center px-2 py-1 font-medium text-[11px] text-amber-100 whitespace-nowrap rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" @click="inspect()"><img src="/images/hud-hd/lower-signpost-active.webp" alt="" width="18" height="18" decoding="async" class="shrink-0 h-[18px] w-[18px] rounded-[3px] s3-game-sprite"><span>Inspect</span></button>
                 <button type="button" class="inline-flex items-center justify-center px-2 py-1 text-amber-200 text-xs rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" title="Center camera on castle" aria-label="Center camera on castle" @click="centerDemo()"><img src="/assets/settlers-original/castle.png" alt="" width="22" height="22" decoding="async" class="h-[22px] w-[22px] s3-game-sprite"></button>
               </div>
               <span class="hidden xl:inline-flex gap-2 items-center text-[10.5px] text-amber-200/70">
@@ -792,7 +722,7 @@ onDestroy(() => {
               <div class="flex md:hidden flex-wrap gap-1 items-center pt-1 border-amber-500/15 border-t" role="group" aria-label="Mobile demo civilization">
                 <span class="font-semibold text-[10px] text-amber-300/80 uppercase tracking-wider mr-0.5">Faction:</span>
                 <button :for="c in DEMO_CIVS" :key="'m-' + c.id" type="button" class="px-2 py-0.5 font-semibold text-[10px] rounded-md disabled:opacity-40 transition" :class="demoCiv() === c.id ? 's3-speed-active text-stone-950' : 's3-hud-btn text-amber-100/90'" :aria-pressed="demoCiv() === c.id" :disabled="!demo().ready" @click="selectDemoCiv(c.id)">{{ c.label }}</button>
-                <button type="button" class="ml-auto px-2 py-0.5 font-semibold text-[10px] rounded-md disabled:opacity-40 transition s3-hud-btn" :class="demo().sound ? 'text-amber-300' : 'text-amber-100/80'" :aria-pressed="demo().sound" :disabled="!demo().ready" aria-label="Toggle mobile demo audio" @click="toggleDemoSound()">{{ demo().sound ? '🔊 Sound' : '🔇 Sound' }}</button>
+                <button type="button" class="ml-auto inline-flex gap-1 items-center px-2 py-0.5 font-semibold text-[10px] rounded-md disabled:opacity-40 transition s3-hud-btn" :class="demo().sound ? 'text-amber-300' : 'text-amber-100/80'" :aria-pressed="demo().sound" :disabled="!demo().ready" aria-label="Toggle mobile demo audio" @click="toggleDemoSound()"><span class="h-3 w-3" :class="demo().sound ? 'i-hugeicons-volume-high' : 'i-hugeicons-volume-off'" aria-hidden="true"></span><span>Sound</span></button>
               </div>
             </div>
             <div :if="demo().buildings >= 2" class="flex flex-wrap gap-2 items-center justify-between px-3.5 py-2 text-amber-100 text-xs border-amber-500/30 border-t s3-demo-upsell">
@@ -863,6 +793,8 @@ onDestroy(() => {
         @endforeach
       </div>
     </section>
+
+    @include('../components/home/HomeAuthenticity')
 
     <section id="story" aria-labelledby="story-title" class="mx-auto pt-16 px-4 sm:px-6 max-w-7xl s3-defer" @click="handleGalleryClick($event)">
       <div class="overflow-hidden relative p-6 sm:p-10 rounded-3xl s3-warroom">
@@ -973,11 +905,11 @@ onDestroy(() => {
         <p class="m-0 max-w-md text-sm text-stone-700 dark:text-stone-300">Captured directly from the live browser build with the original stone control frame and rebuilt simulation.</p>
       </div>
       <div class="mb-6">
-        <ShowcaseFigure id="{{ featuredCapture.id }}" src="{{ featuredCapture.src }}" alt="{{ featuredCapture.alt }}" title="{{ featuredCapture.title }}" badge="{{ featuredCapture.badge }}" caption="{{ featuredCapture.caption }}" priority />
+        <ShowcaseFigure id="{{ featuredCapture.id }}" src="{{ featuredCapture.src }}" alt="{{ featuredCapture.alt }}" title="{{ featuredCapture.title }}" badge="{{ featuredCapture.badge }}" caption="{{ featuredCapture.caption }}" />
       </div>
       <div class="grid gap-6 lg:grid-cols-2">
         @foreach (modes as shot)
-          <ShowcaseFigure id="{{ shot.id }}" src="{{ shot.src }}" alt="{{ shot.alt }}" title="{{ shot.title }}" badge="{{ shot.badge }}" caption="{{ shot.caption }}" priority />
+          <ShowcaseFigure id="{{ shot.id }}" src="{{ shot.src }}" alt="{{ shot.alt }}" title="{{ shot.title }}" badge="{{ shot.badge }}" caption="{{ shot.caption }}" />
         @endforeach
       </div>
       <div :if="lightbox()" role="dialog" aria-modal="true" :aria-label="lightbox()?.title" class="flex fixed inset-0 z-50 flex-col gap-3 items-center justify-center p-4 sm:p-8 bg-black/90" @click="closeLightbox()">
@@ -1182,73 +1114,7 @@ onDestroy(() => {
       </div>
     </section>
 
-    <section id="community" aria-labelledby="community-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl s3-defer">
-      <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
-        <span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>
-        <span>Community &amp; Chronicles</span>
-      </p>
-      <h2 id="community-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-stone-950 tracking-tight sm:text-4xl dark:text-amber-50 s3-balance">Replays, custom maps, and Guild standings</h2>
-      <div class="grid gap-5 md:grid-cols-3">
-        <a href="/replays" class="flex overflow-hidden flex-col no-underline bg-white/75 dark:bg-stone-900/75 border border-amber-700/25 rounded-2xl dark:border-amber-500/30 shadow-lg transition group hover:-translate-y-0.5">
-          <img src="/images/banners/replay-theater.webp" alt="Candlelit war-room table with parchment archipelago map and miniature fleet" width="600" height="338" loading="lazy" decoding="async" class="block aspect-[16/9] object-cover w-full duration-500 transition group-hover:scale-[1.03]">
-          <div class="p-5">
-            <p class="m-0 font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400">Deterministic Playback</p>
-            <h3 class="m-0 mt-1 font-bold font-serif text-stone-950 text-xl dark:text-amber-100">Replay Theater</h3>
-            <p class="m-0 mt-1.5 leading-relaxed text-sm text-stone-700 dark:text-stone-300">Scrub any recorded match at up to 8× speed, switch player perspectives, jump via action density bars, and share timestamped moments.</p>
-          </div>
-        </a>
-        <a href="/workshop" class="flex overflow-hidden flex-col no-underline bg-white/75 dark:bg-stone-900/75 border border-amber-700/25 rounded-2xl dark:border-amber-500/30 shadow-lg transition group hover:-translate-y-0.5">
-          <img src="/images/banners/workshop-forge.webp" alt="Master cartographer workshop with miniature terrain dioramas and harbor view" width="600" height="338" loading="lazy" decoding="async" class="block aspect-[16/9] object-cover w-full duration-500 transition group-hover:scale-[1.03]">
-          <div class="p-5">
-            <p class="m-0 font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400">Map Editor &amp; Publishing</p>
-            <h3 class="m-0 mt-1 font-bold font-serif text-stone-950 text-xl dark:text-amber-100">Community Workshop</h3>
-            <p class="m-0 mt-1.5 leading-relaxed text-sm text-stone-700 dark:text-stone-300">Sculpt custom islands with symmetry guides, river brushes, and resource heatmaps, then publish versioned maps for one-click play.</p>
-          </div>
-        </a>
-        <a href="/players" class="flex overflow-hidden flex-col no-underline bg-white/75 dark:bg-stone-900/75 border border-amber-700/25 rounded-2xl dark:border-amber-500/30 shadow-lg transition group hover:-translate-y-0.5">
-          <img src="/images/banners/commanders-guild.webp" alt="Commanders council war room with four civilization banners" width="600" height="338" loading="lazy" decoding="async" class="block aspect-[16/9] object-cover w-full duration-500 transition group-hover:scale-[1.03]">
-          <div class="p-5">
-            <p class="m-0 font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400">Guild Tags &amp; ELO Ladder</p>
-            <h3 class="m-0 mt-1 font-bold font-serif text-stone-950 text-xl dark:text-amber-100">Commanders &amp; Guilds</h3>
-            <p class="m-0 mt-1.5 leading-relaxed text-sm text-stone-700 dark:text-stone-300">Represent a [TAG] guild, unlock 16 career achievement medallions, track your 1v1 ELO history, and invite allies into Bo3 series.</p>
-          </div>
-        </a>
-      </div>
-    </section>
-
-    <section id="simulation" aria-labelledby="simulation-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl s3-defer">
-      <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
-        <span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>
-        <span>Simulation</span>
-      </p>
-      <h2 id="simulation-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-stone-950 tracking-tight sm:text-4xl dark:text-amber-50 s3-balance">A settlement that works the way it looks</h2>
-      <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        @foreach (features as feature)
-          <FeatureCard title="{{ feature.title }}" body="{{ feature.body }}" icon="{{ feature.icon }}" />
-        @endforeach
-      </div>
-    </section>
-
-    <section id="status" aria-labelledby="status-title" class="mb-12 mx-auto px-4 sm:px-6 max-w-7xl s3-defer">
-      <div class="p-6 sm:p-10 rounded-3xl s3-chronicle-box">
-        <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
-          <span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>
-          <span>Project Chronicle</span>
-        </p>
-        <h2 id="status-title" class="m-0 mb-3 font-bold font-serif text-3xl text-stone-950 tracking-tight dark:text-amber-50 s3-balance">Where it stands</h2>
-        <p class="mb-8 mt-0 max-w-3xl leading-relaxed text-stone-800 dark:text-stone-300">Sign in and choose New settlement to play the guided tutorial, start a story campaign, or set up a skirmish with Romans, Egyptians, Asians or Amazons. Roman and Amazon settlements ship with original demo buildings, units and sounds out of the box. Own Settlers III Gold or History Edition? Open Custom map to load your local Gfx, Snd and Map folder directly on your device (just like JSettlers, never uploaded) to unlock original Egyptian and Asian graphics, ships and campaign maps.</p>
-        <div class="grid gap-4 md:grid-cols-3">
-          @foreach (status as item)
-            <div class="flex flex-col gap-2.5 p-5 rounded-2xl s3-plaque">
-              <span class="inline-flex items-center justify-center h-9 w-9 text-amber-200 rounded-lg s3-brass-dot"><span class="h-5 w-5 {{ item.icon }}" aria-hidden="true"></span></span>
-              <h3 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">{{ item.title }}</h3>
-              <p class="m-0 leading-relaxed text-sm text-stone-700 dark:text-stone-300">{{ item.body }}</p>
-            </div>
-          @endforeach
-        </div>
-        <p class="mb-0 mt-6 max-w-3xl text-sm text-stone-700 dark:text-stone-300">Open source, built with <a href="https://stacksjs.com" class="font-semibold text-red-900 dark:text-amber-400">Stacks</a>, stx and Craft. <a href="{{ repository }}/tree/main/docs/roadmap" class="font-semibold text-red-900 dark:text-amber-400">Read the roadmap</a>.</p>
-      </div>
-    </section>
+    @include('../components/home/HomeChronicle')
 
     @if (latest)
     <section aria-labelledby="latest-title" class="mb-12 mx-auto px-4 sm:px-6 max-w-7xl">
