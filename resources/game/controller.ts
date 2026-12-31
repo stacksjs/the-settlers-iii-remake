@@ -27,6 +27,7 @@ import { healing } from './healing'
 import { HIGH_MEADOW, PATROL_TICK, prepareHighMeadow, WOUNDED_PIKEMAN } from './high-meadow'
 import { garrisons, type GuardOrder } from './garrisons'
 import { diplomaticActions, diplomacyKey, hostile, type DiplomaticAction, type Negotiation } from './engine/diplomacy'
+import { goodName } from './good-icons'
 import { maxBuildingHealth } from './engine/siege'
 import { soldierMaxHealthFor } from './engine/hardcore'
 import { createMatchHistory, type HistoryPoint, sampleMatchHistory } from './engine/history'
@@ -1052,7 +1053,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         if (viewerP?.explored[tileIdx] === 1) {
           const sign = viewerP.signs.find(sg => sg.tile === tileIdx && sg.until > session!.state.tick && sg.good)
           if (sign?.good) {
-            value.hoverTip = `Surveyed ${sign.good} (${sign.amount} remaining)`
+            value.hoverTip = `Surveyed ${goodName(sign.good)} (${sign.amount} remaining)`
           }
           else {
             const restingId = session.context.index.settlerAt[tileIdx] ?? 0
@@ -1079,14 +1080,46 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
                 value.hoverTip = `${hoveredSettler.owner === me ? '' : 'Enemy '}${hoveredSettler.profession} Rank ${hoveredSettler.soldier.rank} · ${Math.round((hoveredSettler.soldier.health / maxHp) * 100)}% HP${ridgeTag}`
               }
               else {
-                value.hoverTip = `${hoveredSettler.profession}${hoveredSettler.cargo ? ' carrying ' + hoveredSettler.cargo : ''}`
+                value.hoverTip = `${hoveredSettler.profession}${hoveredSettler.cargo ? ' carrying ' + goodName(hoveredSettler.cargo) : ''}`
               }
             }
             else if (viewerP.visible[tileIdx] === 1) {
-              const stackId = session.context.index.groundStackAt[tileIdx] ?? 0
-              const st = stackId ? session.state.stacks.get(stackId) : undefined
-              if (st && st.amount > 0) {
-                value.hoverTip = `${st.owner === 0 ? 'Unclaimed ' : st.owner !== me ? 'Enemy ' : ''}${st.amount} ${st.good}`
+              const hoveredShip = session.state.ships?.find(sh => sh.x === cursor!.x && sh.y === cursor!.y)
+              const hoveredSiege = !hoveredShip ? session.state.siege?.find(eg => eg.x === cursor!.x && eg.y === cursor!.y) : undefined
+              const hoveredDonkey = !hoveredShip && !hoveredSiege ? session.state.donkeys?.find(d => d.x === cursor!.x && d.y === cursor!.y) : undefined
+              if (hoveredShip) {
+                const shipCap = session.rules.buildings.find(r => r.shipyard)?.shipyard?.health ?? 200
+                const hpPct = Math.max(1, Math.round((hoveredShip.health / Math.max(1, shipCap)) * 100))
+                const label = hoveredShip.kind === 'ferry' ? 'Ferry' : 'Cargo Ship'
+                const load = hoveredShip.kind === 'ferry' ? `${hoveredShip.passengers.length} aboard` : `${hoveredShip.cargo.length} cargo`
+                value.hoverTip = `${hoveredShip.owner !== me ? 'Enemy ' : ''}${label} · ${hpPct}% HP · ${load}`
+              }
+              else if (hoveredSiege) {
+                const hpPct = Math.max(1, Math.round((hoveredSiege.health / 100) * 100))
+                const sLabel = hoveredSiege.kind === 'war-gong' ? 'War Gong' : hoveredSiege.kind[0]!.toUpperCase() + hoveredSiege.kind.slice(1)
+                value.hoverTip = `${hoveredSiege.owner !== me ? 'Enemy ' : ''}${sLabel} · ${hpPct}% HP · ${hoveredSiege.ammo} ammo`
+              }
+              else if (hoveredDonkey) {
+                value.hoverTip = `${hoveredDonkey.owner !== me ? 'Enemy ' : ''}Pack Donkey${hoveredDonkey.cargo ? ' carrying ' + goodName(hoveredDonkey.cargo) : ''}`
+              }
+              else {
+                const stackId = session.context.index.groundStackAt[tileIdx] ?? 0
+                const st = stackId ? session.state.stacks.get(stackId) : undefined
+                if (st && st.amount > 0) {
+                  value.hoverTip = `${st.owner === 0 ? 'Unclaimed ' : st.owner !== me ? 'Enemy ' : ''}${st.amount} ${goodName(st.good)}`
+                }
+                else {
+                  const objCode = session.state.map.object[tileIdx] ?? 0
+                  if (objCode > 0) {
+                    const objRule = session.context.objects[objCode - 1]
+                    const amt = session.state.map.objectAmount[tileIdx] ?? 0
+                    if (objRule?.id === 'stone' && amt > 0) value.hoverTip = `Stone deposit (${amt} remaining)`
+                    else if (objRule?.id === 'tree') value.hoverTip = 'Forest tree'
+                    else if (objRule?.id === 'ripe-grain' || objRule?.id === 'field') value.hoverTip = objRule.id === 'ripe-grain' ? 'Ripe grain field' : 'Growing grain field'
+                    else if (objRule?.id === 'ripe-vine' || objRule?.id === 'vine') value.hoverTip = objRule.id === 'ripe-vine' ? 'Ripe vineyard' : 'Growing vineyard'
+                    else if (objRule?.id === 'ripe-rice' || objRule?.id === 'rice-field') value.hoverTip = objRule.id === 'ripe-rice' ? 'Ripe rice paddy' : 'Growing rice paddy'
+                  }
+                }
               }
             }
           }
@@ -2242,6 +2275,44 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       return
     }
   }, { signal: lifetime.signal })
+  // Keep squad control groups (1–9, 0), attack-move (A), and zoom reset (Z) working even after sidebar clicks steal canvas focus.
+  if (typeof window !== 'undefined') {
+    window.addEventListener('keydown', event => {
+      if (!session || !ready || event.defaultPrevented || event.target === canvas) return
+      const el = event.target as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
+      if (canvas.ownerDocument?.querySelector('dialog[open], [role="dialog"]')) return
+      const digit = /^Digit([1-9])$/.exec(event.code)
+      if (digit && !event.metaKey && !event.shiftKey) {
+        event.preventDefault()
+        useGroup(Number(digit[1]), event.ctrlKey || event.altKey)
+        return
+      }
+      const hasMod = event.ctrlKey || event.metaKey || event.altKey
+      if (hasMod) return
+      if (event.code === 'Digit0') {
+        event.preventDefault()
+        thief = null; tool = null; suggestion = null
+        troops.field('')
+        const count = troops.selected().length
+        report(count ? `${count} field ${count === 1 ? 'soldier' : 'soldiers'} marked. Right-click to march or attack.` : 'No soldiers standing in the field.')
+      }
+      else if (event.key === 'a' || event.key === 'A') {
+        event.preventDefault()
+        if (!troops.selected().length) troops.field('')
+        if (!troops.selected().length) { report('No soldiers standing in the field to attack-move.'); return }
+        thief = null; tool = 'orders:attack-move'; suggestion = null
+        report('Attack-move: click a destination or enemy fort. Soldiers will engage enemies along the way.')
+      }
+      else if (event.key === 'z' || event.key === 'Z') {
+        event.preventDefault()
+        const factor = 1 / renderer.camera.zoom
+        if (Math.abs(factor - 1) > 0.01) gestures.zoom(factor)
+        drawDirty = true
+        report('Camera zoom reset to 100%.')
+      }
+    }, { signal: lifetime.signal })
+  }
   const emptyMarked: ReadonlySet<number> = new Set()
   let drawDirty = true
   let drawnSession: Session | null = null, drawnTick = -1, drawnTime = -1
@@ -2322,20 +2393,24 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     }
     if (session) {
       if (edgeScroll && edgePointer && canvasW > 80 && canvasH > 80 && !gestures.band()) {
-        const margin = 24
-        // Whole pixels, with the fraction carried over, let the renderer scroll the terrain it already drew.
-        edgeTravel += (delta / 1000) * 420
-        const step = Math.floor(edgeTravel)
-        edgeTravel -= step
-        let dx = 0, dy = 0
-        if (edgePointer.x < margin) dx = step
-        else if (edgePointer.x > canvasW - margin) dx = -step
-        if (edgePointer.y < margin) dy = step
-        else if (edgePointer.y > canvasH - margin) dy = -step
-        if (dx !== 0 || dy !== 0) {
-          renderer.camera.x += dx
-          renderer.camera.y += dy
-          drawDirty = true
+        const margin = 28
+        let dirX = 0, dirY = 0, edgeDepth = 0
+        if (edgePointer.x < margin) { dirX = 1; edgeDepth = Math.max(edgeDepth, (margin - edgePointer.x) / margin) }
+        else if (edgePointer.x > canvasW - margin) { dirX = -1; edgeDepth = Math.max(edgeDepth, (edgePointer.x - (canvasW - margin)) / margin) }
+        if (edgePointer.y < margin) { dirY = 1; edgeDepth = Math.max(edgeDepth, (margin - edgePointer.y) / margin) }
+        else if (edgePointer.y > canvasH - margin) { dirY = -1; edgeDepth = Math.max(edgeDepth, (edgePointer.y - (canvasH - margin)) / margin) }
+        if (dirX !== 0 || dirY !== 0) {
+          // Smooth ramp-in near the viewport edge and normalized diagonal velocity (1/sqrt(2)) with whole-pixel steps.
+          const ramp = 0.45 + 0.55 * Math.min(1, edgeDepth)
+          const diag = dirX !== 0 && dirY !== 0 ? 0.70710678 : 1
+          edgeTravel += (delta / 1000) * 440 * ramp * diag
+          const step = Math.floor(edgeTravel)
+          edgeTravel -= step
+          if (step > 0) {
+            renderer.camera.x += dirX * step
+            renderer.camera.y += dirY * step
+            drawDirty = true
+          }
         }
       }
       if (followTarget && cursor) {

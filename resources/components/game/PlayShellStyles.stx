@@ -395,6 +395,7 @@ body:has([data-contrast="high"]) :is(.game-shell,.restart-panel) :focus-visible 
   .advisor { left:12px; right:12px; bottom:12px; padding:8px; }
   .guide-panel { left:12px; max-width:calc(100% - 24px); top:68px; max-height:calc(100% - 80px); }
 }
+.inspector-thumb { width:32px; height:32px; object-fit:contain; border-radius:4px; background:rgba(12,18,26,.78); border:1px solid rgba(212,172,88,.35); padding:2px; flex-shrink:0; }
 /* Classic 1998 Settlers III carved stone-and-vine HUD skin */
 .game-shell[data-hud-skin="classic"] { --panel:#3d3a32; --surface:#2a2822; --ink:#f7f1de; --muted:#d2cbb6; --gold:#f3ce6d; --line:rgba(196,214,158,.28); }
 .game-shell[data-hud-skin="classic"] .masthead { background:linear-gradient(180deg,#524e43 0%,#35322a 100%); border-top:2px solid #7f9a5b; border-bottom:2px solid #22201a; }
@@ -404,6 +405,20 @@ body:has([data-contrast="high"]) :is(.game-shell,.restart-panel) :focus-visible 
 .game-shell[data-hud-skin="classic"] .layer-chip { background:linear-gradient(180deg,#4a483c 0%,#2e2c24 100%); border-color:rgba(166,192,122,.35); color:#dfd8c2; }
 .game-shell[data-hud-skin="classic"] .layer-chip[aria-pressed="true"] { background:linear-gradient(180deg,#5c6a3f 0%,#354122 100%); border-color:#d8ba68; color:#fff2c2; }
 .game-shell[data-hud-skin="classic"] .building-choice { background:linear-gradient(180deg,rgba(56,54,45,.92) 0%,rgba(34,32,26,.95) 100%); border-color:rgba(162,188,118,.32); }
+.game-shell[data-hud-skin="classic"] .inspector,
+.game-shell[data-hud-skin="classic"] .unit-inspector,
+.game-shell[data-hud-skin="classic"] .training-guide,
+.game-shell[data-hud-skin="classic"] .crew-strip,
+.game-shell[data-hud-skin="classic"] .score-sidebar-card,
+.game-shell[data-hud-skin="classic"] .kampfkraft-card,
+.game-shell[data-hud-skin="classic"] .workforce-ledger-card,
+.game-shell[data-hud-skin="classic"] .rates-card,
+.game-shell[data-hud-skin="classic"] .economy-graph-card,
+.game-shell[data-hud-skin="classic"] .blueprint-drawer,
+.game-shell[data-hud-skin="classic"] .chain-advisor { background:linear-gradient(180deg,rgba(58,55,46,.94) 0%,rgba(36,34,27,.96) 100%); border-color:rgba(164,190,118,.36); }
+.game-shell[data-hud-skin="classic"] .hover-micro-tip,
+.game-shell[data-hud-skin="classic"] .placement-hud,
 .game-shell[data-hud-skin="classic"] .map-controls,
 .game-shell[data-hud-skin="classic"] .advisor { background:linear-gradient(180deg,rgba(68,64,53,.96) 0%,rgba(44,41,34,.96) 100%); border-color:#84a25e; }
+.game-shell[data-hud-skin="classic"] .inspector-thumb { background:rgba(34,32,25,.9); border-color:rgba(178,202,134,.42); }
 </style>

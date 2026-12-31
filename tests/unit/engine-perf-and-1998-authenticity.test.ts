@@ -5,6 +5,7 @@ import { unpackPackedAtlasIndex } from '../../resources/game/assets'
 import { fortWindowSlotsFor, smokeAnchorFor } from '../../resources/game/building-anchors'
 import { goodImage, goodName } from '../../resources/game/good-icons'
 import { AudioScheduler, RecordingAudioBackend, sampleViewportAmbience } from '../../resources/game/audio-scheduler'
+import { DEMO_WAV_MAP, OFFICIAL_MUSIC_TRACKS } from '../../resources/game/audio-web'
 import { doorOf } from '../../resources/game/engine/context'
 import { canReach, reachableTiles } from '../../resources/game/engine/routing'
 import { restore, save } from '../../resources/game/engine/save'
@@ -194,6 +195,37 @@ describe('Engine optimizations, cast shadows, 1998 spatial audio, and HUD authen
 
     const playLines = readFileSync(resolve(ROOT, 'resources/views/play.stx'), 'utf8').split('\n').length
     expect(playLines).toBeLessThan(2950)
-    expect(readFileSync(resolve(ROOT, 'public/sw.js'), 'utf8')).toMatch(/const CACHE_NAME = 'settlers-iii-remake-v(3[7-9]|[4-9]\d|\d{3,})'/)
+    expect(readFileSync(resolve(ROOT, 'public/sw.js'), 'utf8')).toMatch(/const CACHE_NAME = 'settlers-iii-remake-v(3[9]|[4-9]\d|\d{3,})'/)
+
+    // Verify corrected 1998 audio mappings, battle tracks, and cross-faction building signatures.
+    expect(DEMO_WAV_MAP['sfx.tool-missing']).toBe('uiReject')
+    expect(DEMO_WAV_MAP['sfx.ship-sink']).toBe('burningCollapse')
+    expect(DEMO_WAV_MAP['sfx.promotion']).toBe('spellFanfare')
+    expect(OFFICIAL_MUSIC_TRACKS.battle.some(u => u.includes('title-1'))).toBe(false)
+    const audioRec = new RecordingAudioBackend()
+    const sched = new AudioScheduler(audioRec)
+    for (const bld of ['rice-farm', 'distillery', 'alchemist', 'gunpowder-maker', 'cannon-hall', 'gong-hall']) {
+      const h = sched.playBuildingSignature(bld, 10)
+      expect(h?.cue.asset).not.toBe('audio/sfx/ui-click')
+    }
+    sched.dispose()
+
+    // Verify faction top-bar crest, building inspector thumbnail, full Classic HUD skin, and zero-truncation minimap chips.
+    expect(readFileSync(resolve(ROOT, 'resources/components/game/TopCommandBar.stx'), 'utf8')).toContain('factionPortrait(view().civilization)')
+    expect(readFileSync(resolve(ROOT, 'resources/components/game/SidebarInspector.stx'), 'utf8')).toContain('inspector-thumb')
+    expect(readFileSync(resolve(ROOT, 'resources/components/game/PlayShellStyles.stx'), 'utf8')).toContain('.game-shell[data-hud-skin="classic"] .inspector')
+    expect(overviewSrc).toContain('class="sr-only"')
+  })
+
+  test('Egyptian, Asian, and Amazon atlases include corrected cargo superstructures and cross-faction specialist work animations', async () => {
+    for (const [file, requiredKeys] of [
+      ['egyptian-faction-index.packed.json', ['ship:egyptian/cargo:structures', 'egyptian/specialist:sawyer:work', 'egyptian/specialist:baker:work', 'egyptian/specialist:pig-farmer:work', 'egyptian/specialist:waterworker:work']],
+      ['asian-faction-index.packed.json', ['ship:asian/cargo:structures', 'asian/specialist:smith:work', 'asian/specialist:farmer:work', 'asian/specialist:miner:work', 'asian/specialist:baker:work', 'asian/specialist:pig-farmer:work']],
+      ['amazon-extras-index.packed.json', ['ship:amazon/cargo:hull', 'ship:amazon/cargo:structures']],
+    ] as const) {
+      const packed = await Bun.file(resolve(ROOT, 'public/images/atlas', file)).json()
+      const keys = new Set(unpackPackedAtlasIndex(packed).map(f => f.key))
+      for (const k of requiredKeys) expect(keys.has(k)).toBe(true)
+    }
   })
 })

@@ -24,8 +24,11 @@
 </section>
 <section ref="inspectedBuilding" class="inspector" tabindex="-1" :if="view().selected" :data-phase="view().selected?.phase" :aria-label="label('play.inspector')">
   <div class="flex items-center justify-between gap-2">
-    <h2 class="m-0"><button type="button" class="inspector-title-btn" title="Cycle to next building of this type (T)" @click="game?.cycleOfType(view().selected?.type)">{{ label('building.' + view().selected?.type, view().selected?.name ?? '') }}</button></h2>
-    <span class="building-status">{{ view().selected?.status }}</span>
+    <div class="flex items-center gap-2 min-w-0">
+      <img :if="view().catalog.find(c => c.id === view().selected?.type)?.image" class="inspector-thumb" :src="view().catalog.find(c => c.id === view().selected?.type)?.image" width="32" height="32" alt="" draggable="false">
+      <h2 class="m-0 truncate"><button type="button" class="inspector-title-btn" title="Cycle to next building of this type (T)" @click="game?.cycleOfType(view().selected?.type)">{{ label('building.' + view().selected?.type, view().selected?.name ?? '') }}</button></h2>
+    </div>
+    <span class="building-status shrink-0">{{ view().selected?.status }}</span>
   </div>
   <div :if="view().selected?.phase === 'active'" class="flex flex-wrap gap-1.5 my-1">
     <button :if="view().selected?.damaged" type="button" class="primary-button text-xs py-1 px-2 min-h-8" @click="game?.repairBuilding(view().selected?.id ?? 0)">Repair (1 timber/stone)</button>
