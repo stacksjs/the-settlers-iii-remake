@@ -50,16 +50,19 @@ interface RawEntry {
 }
 
 const SPECS: readonly { key: string, file: number, gold: number, select: 'all' | number[], playerColored?: boolean }[] = [
-  // Roman Catapult chassis (6 directions, DAT 12 seq 0) & firing per direction (DAT 12 seq 2..7, 8f sampled)
+  // Roman Catapult chassis (6 directions, DAT 12 seq 0), rolling wheels (DAT 12 seq 1: 4 frames × 6 dirs), & firing per direction (DAT 12 seq 2..7, 8f sampled)
   { key: 'siege:catapult', file: 12, gold: 0, select: 'all' },
+  { key: 'siege:catapult:wheels', file: 12, gold: 1, select: Array.from({ length: 24 }, (_, i) => Math.floor(i / 4) * 36 + (i % 4) * 9) },
   { key: 'siege:catapult:fire-0', file: 12, gold: 2, select: [0, 3, 6, 9, 12, 15, 18, 21] },
   { key: 'siege:catapult:fire-1', file: 12, gold: 3, select: [0, 3, 6, 9, 12, 15, 18, 21] },
   { key: 'siege:catapult:fire-2', file: 12, gold: 4, select: [0, 3, 6, 9, 12, 15, 18, 21] },
   { key: 'siege:catapult:fire-3', file: 12, gold: 5, select: [0, 3, 6, 9, 12, 15, 18, 21] },
   { key: 'siege:catapult:fire-4', file: 12, gold: 6, select: [0, 3, 6, 9, 12, 15, 18, 21] },
   { key: 'siege:catapult:fire-5', file: 12, gold: 7, select: [0, 3, 6, 9, 12, 15, 18, 21] },
-  // Rising fallen-settler ghost (DAT 12 seq 27)
-  { key: 'vfx:ghost', file: 12, gold: 27, select: 'all' },
+  // Rising fallen-settler ghost (DAT 12 seq 27, player-colored shroud) & Roman/Amazon soldier death falls (DAT 12:28 & DAT 42:26)
+  { key: 'vfx:ghost', file: 12, gold: 27, select: 'all', playerColored: true },
+  { key: 'vfx:death-roman', file: 12, gold: 28, select: 'all', playerColored: true },
+  { key: 'vfx:death-amazon', file: 42, gold: 26, select: 'all', playerColored: true },
   // Original animated chimney smoke, building flames, and demolition dust (DAT 13 seq 38, 42, 43)
   { key: 'vfx:smoke', file: 13, gold: 42, select: 'all' },
   { key: 'vfx:fire', file: 13, gold: 43, select: 'all' },

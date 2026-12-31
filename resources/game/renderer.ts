@@ -905,11 +905,36 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.beginPath(); ctx!.ellipse(px, py, r, r * 0.52, 0, 0, Math.PI * 2); ctx!.stroke()
         }
       }
+      else if (p.kind === 'death') {
+        const deathKey = p.variant === 'amazon' ? 'vfx:death-amazon' : 'vfx:death-roman'
+        const deathHit = frameWithSource(deathKey, t < 0.45 ? 0 : 1)
+        if (deathHit?.frame.width) {
+          ctx!.globalAlpha = Math.max(0.15, (1 - t) * 1.15)
+          const df = deathHit.frame
+          const maskHit = df.torso ? frameByNumber(df.torso, df.frame) : null
+          if (maskHit && p.owner && p.owner > 0) {
+            const slot = playerSlots[p.owner - 1]
+            if (slot !== undefined) {
+              const source = clothing(maskHit.frame, slot, maskHit.image)
+              if (source) ctx!.drawImage(source, px + (maskHit.frame.offsetX - df.width * 0.5) * z, py + (maskHit.frame.offsetY - df.height * 0.85) * z, maskHit.frame.width * z, maskHit.frame.height * z)
+            }
+          }
+          ctx!.drawImage(deathHit.image, df.x, df.y, df.width, df.height, px - df.width * 0.5 * z, py - df.height * 0.85 * z, df.width * z, df.height * z)
+        }
+      }
       else if (p.kind === 'ghost') {
-        const ghostHit = frameWithSource('vfx:ghost', Math.floor(t * 16))
+        const ghostHit = frameWithSource('vfx:ghost', Math.floor(t * 22))
         if (ghostHit?.frame.width) {
-          ctx!.globalAlpha = alpha * 0.85
+          ctx!.globalAlpha = alpha * 0.88
           const gf = ghostHit.frame
+          const maskHit = gf.torso ? frameByNumber(gf.torso, gf.frame) : null
+          if (maskHit && p.owner && p.owner > 0) {
+            const slot = playerSlots[p.owner - 1]
+            if (slot !== undefined) {
+              const source = clothing(maskHit.frame, slot, maskHit.image)
+              if (source) ctx!.drawImage(source, px + maskHit.frame.offsetX * z, py + maskHit.frame.offsetY * z, maskHit.frame.width * z, maskHit.frame.height * z)
+            }
+          }
           ctx!.drawImage(ghostHit.image, gf.x, gf.y, gf.width, gf.height, px + gf.offsetX * z, py + gf.offsetY * z, gf.width * z, gf.height * z)
         }
         else {
@@ -1692,7 +1717,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         for (const [id, pos] of lastSoldierPos) {
           if (!seenSoldiers.has(id) && !state.settlers.has(id)) {
             const ghostColor = pos.owner === 1 ? '#fde68a' : pos.owner === 2 ? '#bae6fd' : pos.owner === 3 ? '#bbf7d0' : '#f5d0fe'
-            vfx.spawnGhost(pos.vx, pos.vy, ghostColor)
+            const civ = state.players[pos.owner - 1]?.civilization === 'amazon' ? 'amazon' : 'roman'
+            vfx.spawnGhost(pos.vx, pos.vy, ghostColor, pos.owner, civ)
             lastSoldierPos.delete(id)
             lastSoldierHp.delete(id)
           }
@@ -2648,7 +2674,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
         }
         hit ??= frameWithSource(item.sprite, item.frame)
-        if (hit) drawFrame(hit.frame, item.view, 1, 1, hit.image)
+        if (hit) {
+          drawFrame(hit.frame, item.view, 1, 1, hit.image)
+          if (item.sprite === 'siege:catapult' && !frameReduceMotion) {
+            const wheelStep = Math.floor((frameTime * 0.006 + (item.entity ?? 0) * 2) % 4)
+            const wheelHit = frameWithSource('siege:catapult:wheels', (item.frame % 6) * 4 + wheelStep)
+            if (wheelHit?.frame.width) drawFrame(wheelHit.frame, item.view, 1, 1, wheelHit.image)
+          }
+        }
         else paintLocalArt(item.sprite, item.frame, item.owner, px, py)
         if (item.health !== undefined) {
           ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 7 * z, py - 30 * z, 14 * z, 2 * z)
