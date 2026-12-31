@@ -1,9 +1,9 @@
 // Measure simulation work only. Keep file parsing, audits and drawing outside the samples.
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
-import { audit, observe } from '../resources/game/engine'
-import { createFullAI } from '../resources/game/engine/ai-advanced'
-import { advanceFrameTicks } from '../resources/game/frame-ticks'
+import { audit, observe } from '@stacksjs/ts-game-engine/simulation'
+import { createFullAI } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
+import { advanceFrameTicks } from '@stacksjs/ts-game-engine/timing/frame-ticks'
 import { restoreLocalGame } from '../resources/game/local-game'
 import { createTimeline } from '../resources/game/replay-viewer'
 

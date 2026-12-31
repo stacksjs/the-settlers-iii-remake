@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { audit } from '../resources/game/engine'
+import { audit } from '@stacksjs/ts-game-engine/simulation'
 import { createLocalGame, restoreLocalGame } from '../resources/game/local-game'
 import { prepareUserS3Map } from '../resources/game/original-map-loader'
 import { loadDemoMaps } from './maps'

@@ -2,7 +2,7 @@
 // OriginalMapFileContentReader and original map data enums (2015-2017).
 // See third-party/settlers-remake-LICENSE.txt.
 
-import { originalObjectKind } from '../../resources/game/engine/original-objects'
+import { originalObjectKind } from '@stacksjs/ts-game-engine/simulation/original-objects'
 export const MAP_REFERENCE = { repository: 'paulwedeck/settlers-remake', revision: '6ad8c4230a4aa4cd21840f8cb59a38344e41c3e0', evidence: 'reference-remake' } as const
 export const MAP_LIMITS = { maxBytes: 16 * 1024 * 1024, maxDimension: 1024, maxParts: 1024, maxPlayers: 20 } as const
 export const MAP_PART = { eof: 0, mapInfo: 1, playerInfo: 2, teamInfo: 3, preview: 4, unknown5: 5, area: 6, settlers: 7, buildings: 8, stacks: 9, victory: 10, questText: 11, questTip: 12 } as const

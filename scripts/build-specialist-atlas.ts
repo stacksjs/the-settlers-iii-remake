@@ -14,7 +14,7 @@ import { resolve } from 'node:path'
 import { png } from '@stacksjs/ts-png'
 import { S3Dat, type Sprite } from './lib/s3-dat'
 import { packSprites } from './lib/atlas-layout'
-import { shadowSequence } from '../resources/game/shadow-images'
+import { shadowSequence } from '@stacksjs/ts-game-engine/rendering/shadow-images'
 
 const root = resolve(import.meta.dir, '..')
 const demoGfx = resolve(root, 'storage/reference/demo/Gfx')
@@ -225,7 +225,7 @@ const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '6', tmpPng, '-
 await rm(tmpPng, { force: true })
 if (enc.exitCode !== 0) throw new Error('cwebp lossless encoding failed for specialists.webp')
 
-// Pack into the exact columnar-v1 format consumed by unpackPackedAtlasIndex() in resources/game/assets.ts.
+// Pack into the exact columnar-v1 format consumed by unpackPackedAtlasIndex() in @stacksjs/ts-game-engine/rendering/assets.
 const byKey = new Map<string, { entry: RawEntry, x: number, y: number }[]>()
 for (let i = 0; i < entries.length; i++) {
   const entry = entries[i]!

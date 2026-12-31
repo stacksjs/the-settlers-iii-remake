@@ -1,4 +1,4 @@
-import type { AtlasFrame } from '../../resources/game/assets'
+import type { AtlasFrame } from '@stacksjs/ts-game-engine/rendering/assets'
 
 /** The proof manifest keeps the converter's source IDs and selection history.
  * Only geometry, layer links and the player palette are needed at runtime. */

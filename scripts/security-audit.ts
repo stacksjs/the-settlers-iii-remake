@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { extname, join, resolve } from 'node:path'
-import { PUBLISHED_RULES, rulesIdentity, validateRules } from '../resources/game/engine'
+import { PUBLISHED_RULES, rulesIdentity, validateRules } from '@stacksjs/ts-game-engine/simulation'
 
 export interface SecretFinding {
   file: string

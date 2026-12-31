@@ -11,7 +11,7 @@
  *   - public/images/buildings/egyptian/<type>.webp
  *   - public/images/buildings/asian/<type>.webp
  *
- * Loaded strictly on-demand by resources/game/assets.ts only when a match or demo
+ * Loaded strictly on-demand by @stacksjs/ts-game-engine/rendering/assets only when a match or demo
  * includes an Egyptian or Asian civilization, so Roman-only sessions pay zero
  * bandwidth and zero GPU memory.
  */
@@ -19,7 +19,7 @@ import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { png } from '@stacksjs/ts-png'
 import { ORIGINAL_BUILDINGS } from '../resources/game/original-catalog'
-import { shadowSequence } from '../resources/game/shadow-images'
+import { shadowSequence } from '@stacksjs/ts-game-engine/rendering/shadow-images'
 import { packSprites } from './lib/atlas-layout'
 import { S3Dat, type Sprite } from './lib/s3-dat'
 

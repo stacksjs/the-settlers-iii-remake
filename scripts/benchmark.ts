@@ -9,12 +9,12 @@
  *   bun --cpu-prof-md scripts/benchmark.ts
  */
 import { projectSeat } from '../app/Multiplayer/SeatView'
-import { stepAI } from '../resources/game/engine'
-import { createFullAI } from '../resources/game/engine/ai-advanced'
-import { audit } from '../resources/game/engine/audit'
-import { restore, save } from '../resources/game/engine/save'
-import { scene } from '../resources/game/scene'
-import { createSkirmishSession } from '../resources/game/skirmish-generator'
+import { stepAI } from '@stacksjs/ts-game-engine/simulation'
+import { createFullAI } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
+import { audit } from '@stacksjs/ts-game-engine/simulation/audit'
+import { restore, save } from '@stacksjs/ts-game-engine/simulation/save'
+import { scene } from '@stacksjs/ts-game-engine/rendering/scene'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 const option = (name: string, fallback: string): string => {
   const at = Bun.argv.indexOf(`--${name}`)

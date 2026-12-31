@@ -1,11 +1,11 @@
-import { loadOriginalAssets } from '../../resources/game/assets'
-import { stepAI } from '../../resources/game/engine'
-import { createFullAI } from '../../resources/game/engine/ai-advanced'
+import { loadOriginalAssets } from '@stacksjs/ts-game-engine/rendering/assets'
+import { stepAI } from '@stacksjs/ts-game-engine/simulation'
+import { createFullAI } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
 import { DEFAULT_MINIMAP } from '../../resources/game/controller'
-import { minimapPixelsForSession, minimapSize } from '../../resources/game/minimap'
-import { DEFAULT_PLAYER_SLOTS } from '../../resources/game/player-colors'
-import { createRenderer } from '../../resources/game/renderer'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
+import { minimapPixelsForSession, minimapSize } from '@stacksjs/ts-game-engine/rendering/minimap'
+import { DEFAULT_PLAYER_SLOTS } from '@stacksjs/ts-game-engine/rendering/player-colors'
+import { createRenderer } from '@stacksjs/ts-game-engine/rendering/renderer'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 // Runs in the browser; scripts/benchmark-renderer.ts serves and reads it.
 const result = document.querySelector('#result')!

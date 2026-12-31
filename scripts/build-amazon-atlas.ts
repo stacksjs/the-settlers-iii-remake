@@ -6,7 +6,7 @@
  *   - public/images/atlas/amazon-extras.webp
  *   - public/images/atlas/amazon-extras-index.packed.json
  *
- * Loaded on demand by resources/game/assets.ts only when a match includes an Amazon
+ * Loaded on demand by @stacksjs/ts-game-engine/rendering/assets only when a match includes an Amazon
  * civilization, so non-Amazon sessions pay zero bandwidth and zero GPU memory.
  */
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
@@ -14,7 +14,7 @@ import { resolve } from 'node:path'
 import { png } from '@stacksjs/ts-png'
 import { S3Dat, type Sprite } from './lib/s3-dat'
 import { packSprites } from './lib/atlas-layout'
-import { shadowSequence } from '../resources/game/shadow-images'
+import { shadowSequence } from '@stacksjs/ts-game-engine/rendering/shadow-images'
 
 const root = resolve(import.meta.dir, '..')
 const demoGfx = resolve(root, 'storage/reference/demo/Gfx')

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { CAMPAIGN_GROUPS, CAMPAIGN_MISSIONS, CampaignProgress, createCampaignSession, sessionCampaignSlot } from '../resources/game/campaigns'
 import { snapshot } from '../resources/game/controller'
-import { audit } from '../resources/game/engine'
+import { audit } from '@stacksjs/ts-game-engine/simulation'
 import { createLocalGame, restoreLocalGame } from '../resources/game/local-game'
 import { playEconomy } from '../tests/fixtures/campaign-economy'
 

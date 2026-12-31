@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { CampaignProgress } from '../resources/game/campaigns'
-import { audit, PUBLISHED_RULES, verify } from '../resources/game/engine'
+import { audit, PUBLISHED_RULES, verify } from '@stacksjs/ts-game-engine/simulation'
 import { createSaveCopy, openSaveCopy } from '../resources/game/saved-games'
-import { visibleEnemyForts } from '../resources/game/troops'
+import { visibleEnemyForts } from '@stacksjs/ts-game-engine/command/troops'
 import { playDemo } from './demo-siege-playthrough'
 
 const folder = 'storage/framework/runtime/settlements'

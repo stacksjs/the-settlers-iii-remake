@@ -1,20 +1,20 @@
 import { terrainReferencePaths, parseTerrainCatalog } from './reference-terrain'
-import { TERRAIN_SOURCES, REFERENCE_TERRAIN } from '../resources/game/reference-terrain'
+import { TERRAIN_SOURCES, REFERENCE_TERRAIN } from '@stacksjs/ts-game-engine/rendering/reference-terrain'
 import { landscapeReferencePaths, parseLandscapes } from './reference-landscapes'
-import { LANDSCAPE_SOURCES, REFERENCE_LANDSCAPES } from '../resources/game/engine/reference-landscapes'
-import { materialKey } from '../resources/game/engine/landscapes'
+import { LANDSCAPE_SOURCES, REFERENCE_LANDSCAPES } from '@stacksjs/ts-game-engine/simulation/reference-landscapes'
+import { materialKey } from '@stacksjs/ts-game-engine/simulation/landscapes'
 import type { Sprite } from './lib/s3-dat'
 import { Buffer } from 'node:buffer'
 import { mkdir, readdir, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { png } from '@stacksjs/ts-png'
-import { originalPlayerSlots } from '../resources/game/engine/original'
-import { isPlayerSprite, playerColorReferences } from '../resources/game/player-colors'
-import { shadowReferencePaths, shadowSequence } from '../resources/game/shadow-images'
-import { arrowImages, arrowReferencePaths } from '../resources/game/arrow-images'
-import { geologistImages, geologistReferencePaths } from '../resources/game/geologist-images'
+import { originalPlayerSlots } from '@stacksjs/ts-game-engine/simulation/original'
+import { isPlayerSprite, playerColorReferences } from '@stacksjs/ts-game-engine/rendering/player-colors'
+import { shadowReferencePaths, shadowSequence } from '@stacksjs/ts-game-engine/rendering/shadow-images'
+import { arrowImages, arrowReferencePaths } from '@stacksjs/ts-game-engine/rendering/arrow-images'
+import { geologistImages, geologistReferencePaths } from '@stacksjs/ts-game-engine/rendering/geologist-images'
 import { interfaceImages, interfaceReferencePaths } from '../resources/game/interface-assets'
-import { surveyReferencePaths, surveySigns } from '../resources/game/survey-signs'
+import { surveyReferencePaths, surveySigns } from '@stacksjs/ts-game-engine/rendering/survey-signs'
 import { S3Dat } from './lib/s3-dat'
 import { decodeOriginalMap } from './lib/s3-map'
 import { verifiedDownload } from './lib/verified-download'
@@ -23,7 +23,7 @@ import { atlasIndex } from './lib/atlas-index'
 import { packSprites } from './lib/atlas-layout'
 import { importContentBundle } from './lib/content-import'
 import { contentPolicy } from '../docs/content/policy'
-import { borderPostImage, borderReferencePaths } from '../resources/game/border-posts'
+import { borderPostImage, borderReferencePaths } from '@stacksjs/ts-game-engine/rendering/border-posts'
 import type { ContentCategory, ProvenanceInput, ProvenanceFile } from './lib/content-provenance'
 
 const offline = Bun.argv.includes('--offline')
@@ -42,9 +42,8 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
     provenanceInputs.set(id, { id, kind, path, bytes: bytes.length, sha256: new Bun.CryptoHasher('sha256').update(bytes).digest('hex'), ...extra })
     return id
   }
-  const converterPaths = ['scripts/import-assets.ts', 'scripts/lib/s3-dat.ts', 'scripts/lib/s3-map.ts', 'scripts/lib/content-provenance.ts', 'scripts/lib/verified-download.ts', 'resources/game/interface-assets.ts', 'resources/game/survey-signs.ts', 'resources/game/geologist-images.ts', 'resources/game/player-colors.ts', 'resources/game/shadow-images.ts', 'resources/game/engine/original.ts', 'scripts/reference-terrain.ts', 'resources/game/reference-terrain.ts', 'scripts/reference-landscapes.ts', 'resources/game/engine/reference-landscapes.ts', 'resources/game/engine/landscapes.ts', 'package.json', 'bun.lock']
-  converterPaths.push('resources/game/border-posts.ts')
-  converterPaths.push('resources/game/arrow-images.ts')
+  // bun.lock pins the engine package that maps sprites, colors and landscapes.
+  const converterPaths = ['scripts/import-assets.ts', 'scripts/lib/s3-dat.ts', 'scripts/lib/s3-map.ts', 'scripts/lib/content-provenance.ts', 'scripts/lib/verified-download.ts', 'resources/game/interface-assets.ts', 'scripts/reference-terrain.ts', 'scripts/reference-landscapes.ts', 'package.json', 'bun.lock']
   converterPaths.push('scripts/lib/content-import.ts', 'scripts/lib/atlas-index.ts', 'scripts/lib/atlas-layout.ts')
   converterPaths.push('docs/content/policy.ts')
   const converterBytes = await Promise.all(converterPaths.map(path => readFile(resolve(root, path))))
@@ -490,7 +489,7 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
   await Bun.write(resolve(output, 'sounds.json'), JSON.stringify(soundFiles, null, 2))
   addOutput('sounds.json', ['generated-metadata'], [soundInput], [`Names and source group selectors for ${Object.keys(soundFiles).length} converted PCM WAV files across ${Object.keys(soundGroups).length} original sound groups`])
   // The demo's Roman tutorial map, decoded once so the browser can build an engine world from it.
-  // Original codes are kept; resources/game/engine/original.ts maps them with reference-remake evidence.
+  // Original codes are kept; the engine's simulation/original maps them with reference-remake evidence.
 
   const layer = (values: ArrayLike<number>): string => Buffer.from(Uint8Array.from(values)).toString('base64')
   await mkdir(resolve(output, 'maps'), { recursive: true })

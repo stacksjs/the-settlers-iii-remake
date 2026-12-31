@@ -2,9 +2,9 @@
 // The reference archive is verified and read locally. No map or save is exported.
 import assert from 'node:assert/strict'
 import { prepareDemolition } from '../resources/game/demolition'
-import { marchDestination, visibleFortAt } from '../resources/game/troops'
-import { audit } from '../resources/game/engine'
-import { distance } from '../resources/game/engine/geometry'
+import { marchDestination, visibleFortAt } from '@stacksjs/ts-game-engine/command/troops'
+import { audit } from '@stacksjs/ts-game-engine/simulation'
+import { distance } from '@stacksjs/ts-game-engine/simulation/geometry'
 import { createLocalGame, restoreLocalGame } from '../resources/game/local-game'
 import { loadUserS3Map } from '../resources/game/original-map-loader'
 import { siegePanel } from '../resources/game/siege-panel'

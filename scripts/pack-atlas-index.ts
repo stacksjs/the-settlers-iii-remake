@@ -9,7 +9,7 @@
  */
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import type { AtlasFrame } from '../resources/game/assets'
+import type { AtlasFrame } from '@stacksjs/ts-game-engine/rendering/assets'
 
 export interface PackedAtlasIndex {
   version: number

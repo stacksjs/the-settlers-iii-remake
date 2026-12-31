@@ -8,12 +8,12 @@
  * Usage:
  *   bun scripts/ai-arena.ts --seeds 2 --minutes 5 --template king-of-the-hill --matchup roman:legion,egyptian:hothead
  */
-import type { Race } from '../resources/game/engine/faction-names'
-import type { AIDifficulty, AIPersonality } from '../resources/game/engine/ai-advanced'
-import { createFullAI } from '../resources/game/engine/ai-advanced'
-import { stepAI } from '../resources/game/engine/ai'
-import { sampleMatchHistory } from '../resources/game/engine/history'
-import { createSkirmishSession, type SkirmishTemplate } from '../resources/game/skirmish-generator'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
+import type { AIDifficulty, AIPersonality } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
+import { createFullAI } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
+import { stepAI } from '@stacksjs/ts-game-engine/simulation/ai'
+import { sampleMatchHistory } from '@stacksjs/ts-game-engine/simulation/history'
+import { createSkirmishSession, type SkirmishTemplate } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 export interface ArenaSeatSpec {
   civilization: Race
