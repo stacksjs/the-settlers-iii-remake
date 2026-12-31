@@ -1,6 +1,7 @@
 import { config } from '@stacksjs/config'
 import { mail, templateByName } from '@stacksjs/email'
 import { listUnsubscribeHeaders, notificationFrameStrings, notificationUnsubscribeLinks } from '@stacksjs/notifications'
+import { normalizeLocale, type SupportedLocale } from './WinBackMail'
 
 export interface WeeklyChronicleMailParams {
   userId: number
@@ -13,13 +14,13 @@ export interface WeeklyChronicleMailParams {
   contracts: number
   spotlightTitle: string
   decreeTitle: string
-  locale?: 'en' | 'de'
+  locale?: SupportedLocale | string
 }
 
 export async function sendWeeklyChronicleEmail(params: WeeklyChronicleMailParams) {
   const baseUrl = String(config.app?.url || 'https://settlers-remake.app').replace(/\/+$/, '')
-  const locale = params.locale === 'de' ? 'de' : 'en'
-  const frame = notificationFrameStrings(locale)
+  const locale = normalizeLocale(params.locale)
+  const frame = notificationFrameStrings(locale === 'de' ? 'de' : 'en')
   const unsub = notificationUnsubscribeLinks(params.userId, {
     channel: 'email',
     category: 'weekly_chronicle',
@@ -29,11 +30,19 @@ export async function sendWeeklyChronicleEmail(params: WeeklyChronicleMailParams
     preferencesPath: '/profile#alerts',
     notice: locale === 'de'
       ? 'Du erhältst diese Nachricht, weil die wöchentliche Chronik per E-Mail aktiviert ist.'
-      : 'You received this because Weekly Chronicle emails are enabled.',
+      : locale === 'pl'
+        ? 'Otrzymujesz tę wiadomość, ponieważ cotygodniowa Kronika e-mail jest włączona.'
+        : locale === 'fr'
+          ? 'Vous recevez ce message car la Chronique hebdomadaire par e-mail est activée.'
+          : 'You received this because Weekly Chronicle emails are enabled.',
   })
   const subject = locale === 'de'
     ? `Wöchentliche Siedler-III-Chronik · ${params.streak}-Tage-Serie`
-    : `Your Weekly Settlers III Chronicle · ${params.streak}d streak`
+    : locale === 'pl'
+      ? `Tygodniowa Kronika Settlers III · seria ${params.streak} dni`
+      : locale === 'fr'
+        ? `Votre Chronique hebdomadaire Settlers III · série ${params.streak}j`
+        : `Your Weekly Settlers III Chronicle · ${params.streak}d streak`
 
   let html = ''
   let text = ''

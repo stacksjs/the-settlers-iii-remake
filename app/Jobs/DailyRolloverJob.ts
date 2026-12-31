@@ -6,6 +6,7 @@ import {
   getCommunityGoalState,
   getDailySpotlight,
   invalidateDailyBoardCache,
+  listDailyTrialLeaderboard,
   rollDailySpotlight,
   settleYesterdayDailyTrial,
 } from '../Engagement/Store'
@@ -27,6 +28,17 @@ export default new Job({
     await invalidateDailyBoardCache(todayKey)
     const today = dailyChallengeFor(todayKey)
     const spotlight = getDailySpotlight(todayKey)
+    let podiumSummary: string | undefined
+    try {
+      const board = await listDailyTrialLeaderboard({ dateKey: yesterdayKey, limit: 3 })
+      if (board.entries.length > 0) {
+        podiumSummary = board.entries
+          .slice(0, 3)
+          .map((e, i) => `#${i + 1} ${e.playerName} (${Number(e.score || 0).toLocaleString('en-US')} pts)`)
+          .join(' · ')
+      }
+    }
+    catch { /* optional summary */ }
     await postDailyRolloverWebhook({
       dateKey: todayKey,
       edictTitle: today.edictTitle,
@@ -34,6 +46,7 @@ export default new Job({
       civilization: today.civilization,
       rivalCiv: today.rivalCiv,
       spotlightTitle: spotlight?.title,
+      podiumSummary,
     })
     return { todayKey, yesterdayKey, settled, archivedSeasons, spotlightRolled }
   },

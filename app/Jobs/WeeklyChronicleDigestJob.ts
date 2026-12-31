@@ -7,6 +7,7 @@ import { currentSeasonFor } from '../../resources/game/seasons'
 import { isInPlayerQuietHours } from '../Engagement/Sequences'
 import { ensureEngagementTables, ensurePlayerEngagement, getDailySpotlight } from '../Engagement/Store'
 import { sendWeeklyChronicleEmail } from '../Mail/WeeklyChronicleMail'
+import { normalizeLocale } from '../Mail/WinBackMail'
 
 export default new Job({
   name: 'WeeklyChronicleDigestJob',
@@ -17,7 +18,9 @@ export default new Job({
   async handle(payload?: { weekKey?: string, nowIso?: string }) {
     ensureEngagementTables()
     const now = payload?.nowIso ? new Date(payload.nowIso) : new Date()
-    const weekKey = payload?.weekKey || utcIsoWeekKey(now)
+    // Anchor the Sunday-to-Monday digest window to Sunday so Monday 00:00 UTC rollover never sends a duplicate digest
+    const anchor = now.getUTCDay() === 1 ? new Date(now.getTime() - 86_400_000) : now
+    const weekKey = payload?.weekKey || utcIsoWeekKey(anchor)
     const season = currentSeasonFor(now)
     const spotlight = getDailySpotlight(utcDateKey(now))
     const decree = weeklyDecreeFor(weekKey)
@@ -43,7 +46,7 @@ export default new Job({
       ).execute() as unknown as { current_streak: number, locale: string, timezone: string, quiet_hours_start: string, quiet_hours_end: string, last_weekly_digest_week?: string }[]
       if (!engRows[0]) {
         // Ensure an engagement row exists so the per-week idempotency CAS is never skipped
-        ensurePlayerEngagement({ id: userId, name: users[0]?.name || 'Governor' }, { touchActive: false, now })
+        await ensurePlayerEngagement(userId, utcDateKey(now), false)
         engRows = await db.unsafe(
           'SELECT "current_streak", "locale", "timezone", "quiet_hours_start", "quiet_hours_end", "last_weekly_digest_week" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1',
           [userId],
@@ -86,7 +89,7 @@ export default new Job({
           contracts: Number(weekContracts[0]?.cnt ?? 0),
           spotlightTitle: spotlight?.title || 'Community Frontier',
           decreeTitle: decree.title,
-          locale: eng.locale === 'de' ? 'de' : 'en',
+          locale: normalizeLocale(eng.locale),
         })
         sent++
       }

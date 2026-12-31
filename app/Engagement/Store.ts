@@ -39,9 +39,10 @@ import {
 } from '../../resources/game/seasons'
 import { RoomError } from '../Multiplayer/Room'
 import { ensureEngagementBroadcastHub } from './BroadcastHub'
-import { getAllEngagementFlags, isEngagementFeatureActive } from './Flags'
+import { getAllEngagementFlags, isEngagementFeatureActive, isLiveOpsFlagActiveSync } from './Flags'
 import { encryptPushField, isAllowedWebPushEndpoint } from './PushDispatcher'
 import { recordRetentionMilestone } from './Telemetry'
+import { normalizeLocale } from '../Mail/WinBackMail'
 
 export { OUTBOUND_NOTIFICATION_CATEGORIES }
 export type EngagementNotificationCategory = OutboundNotificationCategory
@@ -423,18 +424,13 @@ export function ensureEngagementTables(): void {
     try { db.unsafe(alter).execute() } catch { /* column already exists */ }
   }
 
-  db.unsafe(`
-    CREATE TABLE IF NOT EXISTS "season_era_archives" (
-      "id" INTEGER PRIMARY KEY AUTOINCREMENT,
-      "user_id" INTEGER NOT NULL,
-      "season_key" TEXT NOT NULL,
-      "era_name" TEXT NOT NULL,
-      "final_tier" INTEGER NOT NULL DEFAULT 0,
-      "final_renown" INTEGER NOT NULL DEFAULT 0,
-      "archived_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )
-  `).execute()
-  db.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS "idx_season_era_archives_user_key" ON "season_era_archives" ("user_id", "season_key")').execute()
+  // Hot query indexes for win-back sweeps, streak rescue scans, and notification inbox reads
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_player_engagements_winback" ON "player_engagements" ("win_back_stage", "last_active_at")').execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_player_engagements_streak" ON "player_engagements" ("current_streak", "last_completed_date")').execute()
+  try {
+    db.unsafe('CREATE INDEX IF NOT EXISTS "idx_notifications_user_id_desc" ON "notifications" ("user_id", "id" DESC)').execute()
+  }
+  catch { /* notifications table is created by framework notifications migration/driver */ }
 
   schemaReady = true
 }
@@ -750,13 +746,19 @@ export function awardSeasonRenown(userId: number, amount: number, reason: string
   const row = ensureSeasonRow(userId, season.seasonKey)
   if (rawDelta <= 0) return { renown: row.renown, tier: row.tier, tieredUp: false, newTiers: [] }
 
-  let delta = rawDelta
+  let mult = 1
   try {
-    if (getCommunityGoalState().festivalActive) {
-      delta = Math.round(rawDelta * 1.25)
-    }
+    if (getCommunityGoalState().festivalActive) mult *= 1.25
   }
   catch { /* ignore */ }
+  // Q1: Live-Ops Double Renown Weekend (Fri–Sun UTC or CLI/DB override) + late-season catch-up (<=14d remaining & tier < 20)
+  if (isLiveOpsFlagActiveSync('liveops.double_renown_weekend')) {
+    mult *= 2
+  }
+  if (season.daysRemaining <= 14 && Number(row.tier ?? 0) < 20) {
+    mult *= 1.5
+  }
+  const delta = Math.max(1, Math.round(rawDelta * Math.min(2.5, mult)))
 
   const weekKey = utcIsoWeekKey()
   const guildTag = safeGuildTagFor(userId)
@@ -1666,7 +1668,7 @@ export async function submitDailyTrialRun(player: { id: number, name: string }, 
       medal,
       earnedShield,
     })
-    recordRetentionMilestone(player.id, 'first_daily', { dateKey, medal, imperatorMode })
+    void recordRetentionMilestone(player.id, 'first_daily', { dateKey, medal, imperatorMode })
   }
 
   // Friend Rival Overtake detection on today's global seed
@@ -1948,6 +1950,10 @@ export async function syncPlayerDeeds(
   if (newlySynced > 0) {
     awardSeasonRenown(player.id, newlySynced * 20, 'deeds-unlocked')
   }
+  const totalUnlocked = Object.keys(merged).length
+  if (totalUnlocked >= 10) void recordRetentionMilestone(player.id, 'deed_10', { totalUnlocked })
+  if (totalUnlocked >= 20) void recordRetentionMilestone(player.id, 'deed_20', { totalUnlocked })
+  if (totalUnlocked >= 30) void recordRetentionMilestone(player.id, 'deed_30', { totalUnlocked })
 
   return {
     unlocked: merged,
@@ -2117,7 +2123,12 @@ export async function updateUserNotificationPreferences(userId: number, fields: 
         }
       }
     }
-    if (rows.length) await bulkSetPreferences(userId, rows)
+    if (rows.length) {
+      await bulkSetPreferences(userId, rows)
+      if (rows.some(r => r.channel === 'push' && r.enabled)) {
+        void recordRetentionMilestone(userId, 'push_opt_in', { source: 'preferences' })
+      }
+    }
   }
 
   const updates: string[] = []
@@ -2132,9 +2143,9 @@ export async function updateUserNotificationPreferences(userId: number, fields: 
       throw new RoomError('Invalid IANA timezone identifier.', 422)
     }
   }
-  if (fields.locale === 'en' || fields.locale === 'de') {
+  if (typeof fields.locale === 'string' && ['en', 'de', 'pl', 'fr'].includes(fields.locale.slice(0, 2).toLowerCase())) {
     updates.push('"locale" = ?')
-    params.push(fields.locale)
+    params.push(normalizeLocale(fields.locale))
   }
   const hhmmRe = /^([01]\d|2[0-3]):[0-5]\d$/
   if (typeof fields.quietHoursStart === 'string' && hhmmRe.test(fields.quietHoursStart)) {
@@ -2212,6 +2223,7 @@ export async function registerPushDevice(userId: number, fields: Record<string, 
       [userId, userId],
     ).execute()
   })
+  void recordRetentionMilestone(userId, 'push_opt_in', { platform, driver })
 
   // Opt-in helpful push categories immediately when user clicks "Enable Notifications"
   if (fields.enableRecommendedCategories !== false) {

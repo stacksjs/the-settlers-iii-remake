@@ -77,7 +77,7 @@ export default new Job({
       for (const item of adv.run) {
         if (item.step.type !== 'win_back_day3' && item.step.type !== 'win_back_day10') continue
         const loc = normalizeLocale(row.locale)
-        const rendered = engagementTemplates.render(item.step.type, { edict: today.edictTitle }, loc === 'de' ? 'de' : 'en')
+        const rendered = engagementTemplates.render(item.step.type, { edict: today.edictTitle }, loc)
         const allowed = await filterChannelsByPreferences(row.user_id, ['database', 'push', 'email'], 'win_back').catch(() => ['database'] as string[])
 
         if (allowed.includes('database')) {

@@ -100,7 +100,7 @@ export default new Job({
             data: { title, body, url: '/kingdom?tab=wonder' },
             idempotencyKey: `guild-war:${weekKey}:${uid}`,
           })
-          await dispatchUserPush(uid, 'guild_events', {
+          await dispatchUserPush(uid, 'guild_rallies', {
             title,
             body,
             url: '/kingdom?tab=wonder',

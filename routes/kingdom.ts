@@ -37,5 +37,6 @@ route.get('/reports', 'Actions/Kingdom/ListRaidReportsAction').middleware('throt
 route.post('/reports/:id/read', 'Actions/Kingdom/MarkRaidReportReadAction').middleware('throttle:60,1')
 route.post('/guild/donate', 'Actions/Kingdom/DonateGuildCitadelAction').middleware('throttle:30,1')
 route.post('/guild/diplomacy', 'Actions/Kingdom/ManageGuildDiplomacyAction').middleware('throttle:15,1')
+route.post('/guild/motd', 'Actions/Kingdom/UpdateGuildMotdAction').middleware('throttle:15,1')
 route.post('/siege/start', 'Actions/Kingdom/StartLiveSiegeAction').middleware('throttle:15,1')
 route.post('/siege/complete', 'Actions/Kingdom/CompleteLiveSiegeAction').middleware('throttle:15,1')

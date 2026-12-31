@@ -14,7 +14,7 @@ route.get('/readiness', 'Actions/Health/HealthCheckAction')
 
 // Hall of Fame / Highscores: public leaderboard read, replay download, authenticated score submission.
 route.get('/highscores', 'Actions/Highscores/ListHighscoresAction')
-route.get('/highscores/:id/replay', 'Actions/Highscores/ShowHighscoreReplayAction')
+route.get('/highscores/:id/replay', 'Actions/Highscores/ShowHighscoreReplayAction').middleware('throttle:30,1')
 route.post('/highscores', 'Actions/Highscores/SubmitHighscoreAction').middleware(['auth', 'throttle:20,1'])
 
 // Cloud-synced campaign progress for signed-in commanders.
@@ -36,7 +36,7 @@ route.get('/workshop/maps/:id/comments', 'Actions/Workshop/ListWorkshopCommentsA
 route.post('/workshop/maps/:id/comments', 'Actions/Workshop/CreateWorkshopCommentAction').middleware(['auth', 'throttle:20,1'])
 
 // Public commander directory, guild standings & public profiles (works signed-out too).
-route.get('/players', 'Actions/Social/ListPlayersAction')
+route.get('/players', 'Actions/Social/ListPlayersAction').middleware('throttle:60,1')
 route.get('/guilds', 'Actions/Social/ListGuildsAction')
 route.get('/profiles/:handle', 'Actions/Social/ShowProfileAction')
 route.get('/pulse', 'Actions/Social/LivePulseAction')
@@ -45,9 +45,9 @@ route.get('/pulse', 'Actions/Social/LivePulseAction')
 route.get('/voices/manifest', 'Actions/Audio/VoicePackManifestAction')
 
 // Dynamic cached OpenGraph SVG cards, RSS 2.0 feeds, and Community Cup brackets
-route.get('/og/:kind/:id', 'Actions/Engagement/OgCardAction')
-route.get('/feeds/:feed', 'Actions/Engagement/FeedRssAction')
-route.get('/tournaments', 'Actions/Social/ListTournamentsAction')
+route.get('/og/:kind/:id', 'Actions/Engagement/OgCardAction').middleware('throttle:60,1')
+route.get('/feeds/:feed', 'Actions/Engagement/FeedRssAction').middleware('throttle:30,1')
+route.get('/tournaments', 'Actions/Social/ListTournamentsAction').middleware('throttle:60,1')
 
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The

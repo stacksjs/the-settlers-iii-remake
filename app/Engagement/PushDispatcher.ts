@@ -13,7 +13,28 @@ import {
 } from '@stacksjs/push'
 import { job } from '@stacksjs/queue'
 import { decryptWebhookSecret, encryptWebhookSecret } from '@stacksjs/security'
+import { OUTBOUND_NOTIFICATION_CATEGORIES } from '../../resources/game/notification-categories'
 import { isInPlayerQuietHours } from './Sequences'
+
+const VALID_PUSH_CATEGORIES = new Set<string>(OUTBOUND_NOTIFICATION_CATEGORIES)
+let pushDecryptFailureCount = 0
+
+export function getPushDecryptFailureCount(): number {
+  return pushDecryptFailureCount
+}
+
+/** Sanitizes a Web Push RFC 8030 Topic header value to `[A-Za-z0-9_-]{1,32}`. */
+export function sanitizeWebPushTopic(raw: string): string {
+  const clean = String(raw || 'herald').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
+  return clean || 'herald'
+}
+
+function isTransientPushError(res: { status?: number, statusCode?: number, error?: unknown }): boolean {
+  const code = Number(res?.status ?? res?.statusCode ?? 0)
+  if (code === 429 || (code >= 500 && code <= 599)) return true
+  const msg = String(res?.error || '')
+  return /\b(?:429|500|502|503|504|ETIMEDOUT|ECONNRESET|EAI_AGAIN)\b/i.test(msg)
+}
 
 interface RawPushDevice {
   id: number
@@ -149,6 +170,10 @@ export async function dispatchUserPush(
   payload: UserPushPayload,
   opts: SendPushOptions = {},
 ): Promise<{ attempted: number, delivered: number, pruned: number, queued?: boolean }> {
+  if (!VALID_PUSH_CATEGORIES.has(category)) {
+    log.warn('Rejected push dispatch for unknown notification category', { category, userId })
+    return { attempted: 0, delivered: 0, pruned: 0 }
+  }
   const driver = String(config.queue?.default || 'sync')
   if (config.queue?.enabled && driver !== 'sync' && driver !== 'memory') {
     try {
@@ -177,6 +202,10 @@ export async function sendUserPush(
   payload: UserPushPayload,
   opts: SendPushOptions = {},
 ): Promise<{ attempted: number, delivered: number, pruned: number }> {
+  if (!VALID_PUSH_CATEGORIES.has(category)) {
+    log.warn('Rejected direct push for unknown notification category', { category, userId })
+    return { attempted: 0, delivered: 0, pruned: 0 }
+  }
   let allowed: string[] = []
   try {
     allowed = await filterChannelsByPreferences(userId, ['push'], category)
@@ -226,6 +255,7 @@ export async function sendUserPush(
     const p256 = decryptPushField(device.p256dh)
     const auth = decryptPushField(device.auth_secret)
     if (ep.decryptFailed || p256.decryptFailed || auth.decryptFailed) {
+      pushDecryptFailureCount++
       log.warn('Skipping push device due to key rotation / decrypt error (preserving row)', { deviceId: device.id })
       continue
     }
@@ -262,7 +292,7 @@ export async function sendUserPush(
               subject: vapid.subject,
               ttl: 43_200,
               urgency: payload.priority === 'high' ? 'high' : 'normal',
-              topic: payload.tag.slice(0, 32),
+              topic: sanitizeWebPushTopic(payload.tag),
             },
             onDeadToken: async () => {
               if (!prunedThis) {
@@ -282,13 +312,13 @@ export async function sendUserPush(
           pruned++
           await deletePushDevice(device.id)
         }
-        else if (!prunedThis) {
+        else if (!prunedThis && !isTransientPushError(res as { status?: number, statusCode?: number, error?: unknown })) {
           await markPushFailure(device.id, device.failed_count)
         }
       }
       catch (err) {
         log.debug('[push] web-push delivery skipped/failed', { deviceId: device.id, error: String(err) })
-        if (!prunedThis) await markPushFailure(device.id, device.failed_count)
+        if (!prunedThis && !isTransientPushError({ error: err })) await markPushFailure(device.id, device.failed_count)
       }
       continue
     }

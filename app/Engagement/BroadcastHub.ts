@@ -1,4 +1,4 @@
-import { createBroadcastHub } from '@stacksjs/realtime'
+import { createBroadcastHub, getServer } from '@stacksjs/realtime'
 
 let hubStarted = false
 
@@ -8,13 +8,12 @@ let hubStarted = false
  * `notifications.created` onto `private-user.{userId}` after transaction commit.
  */
 export function ensureEngagementBroadcastHub(): void {
-  if (hubStarted) return
+  if (hubStarted && getServer()) return
   try {
-    createBroadcastHub()
+    if (!getServer()) createBroadcastHub()
     hubStarted = true
   }
   catch {
-    // Hub may already be active in the current process.
     hubStarted = true
   }
 }

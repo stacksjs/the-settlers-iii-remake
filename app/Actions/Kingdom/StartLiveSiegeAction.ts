@@ -10,7 +10,7 @@ export default new Action({
     return answer(async () => {
       const player = await playerOf(request)
       const body = request.all() as Record<string, unknown>
-      return buildLiveSiegeForTarget(player, Number(body.targetKingdomId ?? 0), Number(body.targetLandmarkId ?? 0))
+      return await buildLiveSiegeForTarget(player, Number(body.targetKingdomId ?? 0), Number(body.targetLandmarkId ?? 0))
     })
   },
 })

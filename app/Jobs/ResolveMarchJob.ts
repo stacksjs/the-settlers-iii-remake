@@ -13,7 +13,7 @@ export default new Job({
     if (payload.expectedArrivesAt) {
       const rows = await db.unsafe('SELECT "arrives_at", "status" FROM "world_marches" WHERE "id" = ? LIMIT 1', [Number(payload.marchId)]).execute() as unknown as { arrives_at?: string, status?: string }[]
       const row = rows[0]
-      if (!row || (row.status !== 'marching' && row.status !== 'returning')) return { resolved: false, stale: true }
+      if (!row || (row.status !== 'marching' && row.status !== 'returning' && row.status !== 'rallying')) return { resolved: false, stale: true }
       if (row.arrives_at && row.arrives_at !== payload.expectedArrivesAt) return { resolved: false, stale: true }
     }
     return resolveWorldMarch(Number(payload.marchId), new Date())

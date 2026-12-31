@@ -8,6 +8,7 @@ import { isInPlayerQuietHours } from '../Engagement/Sequences'
 import { ensureEngagementTables } from '../Engagement/Store'
 import { engagementTemplates } from '../Engagement/Templates'
 import { sendStreakRescueEmail } from '../Mail/StreakRescueMail'
+import { normalizeLocale } from '../Mail/WinBackMail'
 
 interface AtRiskRow {
   user_id: number
@@ -65,7 +66,7 @@ export default new Job({
       const completed = parseJsonStringArray(row.completed_dates_json)
       const shielded = parseJsonStringArray(row.shielded_dates_json)
       const computed = computeDailyStreak(completed, todayKey, shielded)
-      if (computed.currentStreak < 2 || computed.completedToday) continue
+      if (computed.currentStreak < 2 || completed.includes(todayKey)) continue
       if (isInPlayerQuietHours(now, row.quiet_hours_start, row.quiet_hours_end, row.timezone)) continue
 
       // Atomic daily claim so concurrent workers/retries never send twice
@@ -76,7 +77,7 @@ export default new Job({
       if (mutationCount(claimRes) === 0) continue
 
       const activeStreak = computed.currentStreak
-      const locale = row.locale === 'de' ? 'de' : 'en'
+      const locale = normalizeLocale(row.locale)
       const rendered = engagementTemplates.render('streak_at_risk', {
         streak: activeStreak,
         hoursLeft,

@@ -7,7 +7,7 @@ const ALLOWED_WEBHOOK_HOSTS = new Set([
   'hooks.slack.com',
 ])
 
-function isAllowedWebhookUrl(raw: string): boolean {
+export function isAllowedWebhookUrl(raw: string): boolean {
   if (!raw || typeof raw !== 'string') return false
   try {
     const parsed = new URL(raw)
@@ -88,4 +88,41 @@ export async function postGuildRallyWebhook(webhookUrl: string, opts: {
       ? { text: `*${title}*\n${body}` }
       : { username: 'Royal Herald', embeds: [{ title, description: body, color: 0xC83E2B, url: `${baseUrl}/kingdom?tab=war` }] },
   )
+}
+
+/** Broadcasts a Realm World Boss defeat proclamation to configured Discord/Slack webhooks. */
+export async function postWorldBossVictoryWebhook(opts: {
+  bossName: string
+  totalDamage: number
+  participants: number
+  topCommander: string
+}): Promise<{ discord: boolean, slack: boolean }> {
+  const baseUrl = String(config.app?.url || 'https://settlers-remake.app').replace(/\/+$/, '')
+  const discordUrl = String(config.services?.discord?.webhookUrl || '')
+  const slackUrl = String(config.services?.slack?.webhookUrl || '')
+  const title = `World Boss Vanquished: ${opts.bossName}!`
+  const desc = `${opts.participants} commanders dealt ${opts.totalDamage.toLocaleString('en-US')} total damage. Top striker: ${opts.topCommander}. Realm victory crates await in your Capital!\n${baseUrl}/kingdom?tab=war`
+  const [discord, slack] = await Promise.all([
+    discordUrl ? sendWebhook(discordUrl, { username: 'Royal Herald', embeds: [{ title, description: desc, color: 0xE5A93B, url: `${baseUrl}/kingdom?tab=war` }] }) : Promise.resolve(false),
+    slackUrl ? sendWebhook(slackUrl, { text: `*${title}*\n${desc}` }) : Promise.resolve(false),
+  ])
+  return { discord, slack }
+}
+
+/** Broadcasts a Community Cup champion proclamation to configured Discord/Slack webhooks. */
+export async function postTournamentChampionWebhook(opts: {
+  cupName: string
+  championName: string
+  code: string
+}): Promise<{ discord: boolean, slack: boolean }> {
+  const baseUrl = String(config.app?.url || 'https://settlers-remake.app').replace(/\/+$/, '')
+  const discordUrl = String(config.services?.discord?.webhookUrl || '')
+  const slackUrl = String(config.services?.slack?.webhookUrl || '')
+  const title = `Community Cup Champion Crowned: ${opts.championName}!`
+  const desc = `${opts.championName} won "${opts.cupName}"!\n${baseUrl}/multiplayer?cupCode=${encodeURIComponent(opts.code)}`
+  const [discord, slack] = await Promise.all([
+    discordUrl ? sendWebhook(discordUrl, { username: 'Royal Herald', embeds: [{ title, description: desc, color: 0x22C55E, url: `${baseUrl}/multiplayer` }] }) : Promise.resolve(false),
+    slackUrl ? sendWebhook(slackUrl, { text: `*${title}*\n${desc}` }) : Promise.resolve(false),
+  ])
+  return { discord, slack }
 }

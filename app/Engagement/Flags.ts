@@ -19,6 +19,38 @@ export const ENGAGEMENT_FLAG_NAMES = [
 export type EngagementFlagName = (typeof ENGAGEMENT_FLAG_NAMES)[number]
 
 let registered = false
+const runtimeLiveOpsOverrides = new Map<EngagementFlagName, boolean>()
+
+function defaultLiveOpsActive(flag: EngagementFlagName, now: Date = new Date()): boolean {
+  const dow = now.getUTCDay()
+  if (flag === 'liveops.double_renown_weekend') return dow === 5 || dow === 6 || dow === 0
+  if (flag === 'liveops.ashen_armada_boss') return dow === 5 || dow === 6 || dow === 0
+  if (flag === 'liveops.fast_expeditions') return false
+  return true
+}
+
+/** Synchronous check for Live-Ops flags (honors explicit runtime overrides and Fri–Sun UTC defaults). */
+export function isLiveOpsFlagActiveSync(flag: EngagementFlagName, now: Date = new Date()): boolean {
+  if (runtimeLiveOpsOverrides.has(flag)) return runtimeLiveOpsOverrides.get(flag)!
+  return defaultLiveOpsActive(flag, now)
+}
+
+/** Sets or clears a runtime Live-Ops override (used by `liveops:toggle` CLI and tests). */
+export async function setLiveOpsFlagOverride(flag: EngagementFlagName, enabled: boolean | null): Promise<void> {
+  ensureEngagementFlagsRegistered()
+  if (enabled === null) {
+    runtimeLiveOpsOverrides.delete(flag)
+    try { await Feature.purge(flag) } catch { /* ignore */ }
+    return
+  }
+  runtimeLiveOpsOverrides.set(flag, enabled)
+  try {
+    // Re-register resolver so Feature.for(scope).active(flag) immediately reads the override
+    Feature.define(flag, () => isLiveOpsFlagActiveSync(flag))
+    await Feature.purge(flag)
+  }
+  catch { /* fallback to runtime override map */ }
+}
 
 /** Registers all engagement, Eternal Empire, and runtime Live-Ops feature flags once per process. */
 export function ensureEngagementFlagsRegistered(): void {
@@ -33,16 +65,10 @@ export function ensureEngagementFlagsRegistered(): void {
   Feature.define('engagement.blitz_weekday', true)
   Feature.define('engagement.eternal_empire', true)
   Feature.define('engagement.pvp_raids', true)
-  // Live-Ops seasonal toggles (weekend Fri–Sun defaults active automatically or overridden in DB)
-  Feature.define('liveops.double_renown_weekend', () => {
-    const dow = new Date().getUTCDay()
-    return dow === 0 || dow === 6
-  })
-  Feature.define('liveops.ashen_armada_boss', () => {
-    const dow = new Date().getUTCDay()
-    return dow === 5 || dow === 6 || dow === 0
-  })
-  Feature.define('liveops.fast_expeditions', false)
+  // Live-Ops seasonal toggles (weekend Fri–Sun defaults active automatically or overridden in DB/CLI)
+  Feature.define('liveops.double_renown_weekend', () => isLiveOpsFlagActiveSync('liveops.double_renown_weekend'))
+  Feature.define('liveops.ashen_armada_boss', () => isLiveOpsFlagActiveSync('liveops.ashen_armada_boss'))
+  Feature.define('liveops.fast_expeditions', () => isLiveOpsFlagActiveSync('liveops.fast_expeditions'))
   registered = true
 }
 
