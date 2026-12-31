@@ -600,6 +600,14 @@ button[data-herald-recommended="yes"] {
   border-right: 1px solid rgba(168, 116, 40, 0.22);
   border-bottom: 1px solid rgba(168, 116, 40, 0.22);
 }
+.s3-chronicle-cell:last-child {
+  border-right: 0;
+}
+@media (min-width: 1024px) {
+  .s3-chronicle-cell {
+    border-bottom: 0;
+  }
+}
 .dark .s3-chronicle-cell {
   border-right-color: rgba(214, 158, 64, 0.18);
   border-bottom-color: rgba(214, 158, 64, 0.18);

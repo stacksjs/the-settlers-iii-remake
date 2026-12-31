@@ -3,9 +3,9 @@ export const HOME_REPOSITORY = 'https://github.com/stacksjs/the-settlers-iii-rem
 export const HOME_FEATURES = [
   { icon: 'i-hugeicons-package-01', title: 'Real logistics', body: 'Carriers fetch each plank and stone from where it lies, diggers level the site, and builders build from delivered material. Construction deliveries come before storage.' },
   { icon: 'i-hugeicons-tools', title: 'Tools and trades', body: 'Woodcutters need an axe, miners a pick, sawyers a saw. A workplace without its tool says so instead of hiring a phantom worker.' },
-  { icon: 'i-hugeicons-sword-01', title: 'Soldiers and temples', body: 'Recruit soldiers with real weapons, garrison towers and capture territory. Roman temples turn wine offerings into manna for interventions and promotions.' },
+  { icon: 'i-hugeicons-sword-01', title: 'Soldiers and temples', body: 'Recruit soldiers with forged weapons, garrison towers and capture territory. Wine, beer, rice spirits and honey mead fuel 16 temple miracles and promotions.' },
   { icon: 'i-hugeicons-target-01', title: 'Allies and rivals', body: 'Choose up to three computer players. Fight for territory, race to stockpile gold or capture every enemy castle and tower.' },
-  { icon: 'i-hugeicons-floppy-disk', title: 'Seeds and saves', body: 'Reuse a map seed for the same landscape. Settlements, seed and mission outcome survive save and reload on your device.' },
+  { icon: 'i-hugeicons-floppy-disk', title: 'Seeds and saves', body: 'Reuse any map seed for the same landscape. Settlements, deterministic replays and mission progress save cleanly across web, macOS and iOS.' },
   { icon: 'i-hugeicons-keyboard', title: 'Keyboard first', body: 'Choosing a building moves the cursor to the nearest valid site and Enter places it. Dialogs contain focus and restore it when closed.' },
 ]
 
@@ -114,18 +114,27 @@ export const HOME_AUTHENTIC_SPELLS = [
   { src: '/images/hud-hd/spells/destroy-arrows.webp', label: 'Break Arrows' },
 ]
 
+export const HOME_AUTHENTIC_CURSORS = [
+  { src: '/images/cursors/s3-pointer.png', label: 'Pointer' },
+  { src: '/images/cursors/s3-build.png', label: 'Build' },
+  { src: '/images/cursors/s3-move.png', label: 'March' },
+  { src: '/images/cursors/s3-attack.png', label: 'Attack' },
+  { src: '/images/cursors/s3-invalid.png', label: 'Blocked' },
+]
+
 export const HOME_SOUND_PREVIEWS = [
   { id: 'wood', src: '/audio/sfx/wood.mp3', label: 'Woodcutter Axe & Timber', tag: 'DAT 00' },
   { id: 'smithWeapon', src: '/audio/sfx/smithWeapon.mp3', label: 'Anvil & Weapon Forge', tag: 'DAT 00' },
   { id: 'catapult', src: '/audio/sfx/catapult.mp3', label: 'Roman Catapult Launch', tag: 'DAT 00' },
   { id: 'amazonGong', src: '/audio/sfx/amazonGong.mp3', label: 'Amazon War Gong', tag: '44.1 kHz' },
   { id: 'templeChant', src: '/audio/sfx/templeChant.mp3', label: 'Divine Temple Chant', tag: 'DAT 00' },
+  { id: 'birds', src: '/audio/sfx/birds.mp3', label: 'Woodland Birds Ambience', tag: 'DAT 00' },
 ]
 
 export const HOME_CRAFT_PILLARS = [
-  { icon: 'i-hugeicons-layers-01', title: '100% Original 1998 DAT Art', body: 'Coastal shipwrecks, mossy mountain crags, animated windmills, forge flames, temple braziers, rotating catapult wheels, Amazon War Gongs, player-colored ship sails, rising settler ghosts, and idle carriers kicking pebbles.' },
-  { icon: 'i-hugeicons-flash', title: 'Deterministic 60fps Engine', body: 'Bit-identical fixed-tick simulation with sub-4 ms Chrome frame times, checksum-verified replays, zero-desync PvP, and instant lazy loading for Amazon-only graphics.' },
-  { icon: 'i-hugeicons-laptop-phone-sync', title: 'Web, 20 MB macOS & iOS', body: 'Play immediately in any browser with offline service-worker caching, or install the signed 20 MB Apple Silicon macOS app and Craft iOS edition with Retina HUD.' },
+  { icon: 'i-hugeicons-layers-01', title: '100% Original 1998 DAT Art', body: 'Waving player-colored door flags, stocked warehouse bays, jumping fish and coastal waves, animated windmills, grazing donkeys, Amazon apiaries, temple offering bowls, rotating catapults, and 1998 context cursors.' },
+  { icon: 'i-hugeicons-flash', title: 'Deterministic 60fps Engine', body: 'Bit-identical fixed-tick simulation with sub-3 ms land and sub-6 ms sea Chrome frame times, 2x faster save and restore, checksum-verified replays, and zero-desync PvP.' },
+  { icon: 'i-hugeicons-laptop-phone-sync', title: 'Web, 20 MB macOS & iOS', body: 'Play immediately in any browser with offline service-worker caching, or install the Apple-signed 20 MB macOS app and Craft iOS edition with Retina HUD.' },
 ]
 
 export const HOME_STORY_ARCS = [

@@ -10,24 +10,24 @@
           </p>
           <h2 id="authenticity-title" class="m-0 max-w-2xl font-bold font-serif text-3xl text-amber-50 tracking-tight sm:text-4xl s3-balance">Authentic 1998 sprites, sound bank, and Retina craftsmanship</h2>
         </div>
-        <p class="m-0 max-w-md text-sm text-amber-100/80">Every sprite frame and studio sound is decoded directly from the original 1998 Amazons demo DAT archives into crisp lossless WebP atlases and compact audio.</p>
+        <p class="m-0 max-w-md text-amber-100/80 text-sm">Every sprite frame and studio sound is decoded directly from the original 1998 Amazons demo DAT archives into crisp lossless WebP atlases and compact audio.</p>
       </div>
 
       <div class="grid gap-5 lg:grid-cols-12 mb-6">
-        <div class="p-5 rounded-2xl lg:col-span-7 s3-warroom-tile">
+        <div class="lg:col-span-7 p-5 rounded-2xl s3-warroom-tile">
           <div class="flex flex-wrap gap-2 items-center justify-between mb-3.5">
             <span class="font-bold text-[10.5px] text-amber-300 tracking-[0.18em] uppercase">Original 1998 Unit &amp; Siege Portraits</span>
             <span class="tabular-nums text-[11px] text-amber-200/75">35,548 frames · 4 lossless atlases</span>
           </div>
           <div class="grid gap-2.5 grid-cols-4 sm:grid-cols-8">
             @foreach (authenticUnits as unit)
-              <figure class="flex flex-col gap-1.5 items-center m-0 p-2 rounded-xl bg-black/45 border border-amber-500/30">
+              <figure class="flex flex-col gap-1.5 items-center m-0 p-2 bg-black/45 border border-amber-500/30 rounded-xl">
                 <img src="{{ unit.src }}" alt="{{ unit.label }}" width="44" height="44" loading="lazy" decoding="async" class="block h-10 w-10 rounded-md s3-game-sprite">
-                <figcaption class="font-semibold text-[10px] text-amber-100/90 text-center leading-tight">{{ unit.label }}</figcaption>
+                <figcaption class="font-semibold leading-tight text-[10px] text-amber-100/90 text-center">{{ unit.label }}</figcaption>
               </figure>
             @endforeach
           </div>
-          <div class="mt-4 pt-3.5 border-t border-amber-500/20">
+          <div class="mt-4 pt-3.5 border-amber-500/20 border-t">
             <div class="flex flex-wrap gap-2 items-center justify-between mb-2.5">
               <span class="font-bold text-[10.5px] text-amber-300 tracking-[0.18em] uppercase">Roman &amp; Amazon Divine Spell Medallions</span>
               <span class="text-[11px] text-amber-200/75">16 temple miracles</span>
@@ -41,15 +41,29 @@
               @endforeach
             </div>
           </div>
+          <div class="mt-4 pt-3.5 border-amber-500/20 border-t">
+            <div class="flex flex-wrap gap-2 items-center justify-between mb-2.5">
+              <span class="font-bold text-[10.5px] text-amber-300 tracking-[0.18em] uppercase">Original 1998 Context Cursors</span>
+              <span class="text-[11px] text-amber-200/75">Live canvas pointer states</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              @foreach (authenticCursors as cur)
+                <span class="inline-flex gap-1.5 items-center px-2.5 py-1 text-[11px] text-amber-100 bg-black/45 border border-amber-500/30 rounded-lg">
+                  <img src="{{ cur.src }}" alt="" width="18" height="18" loading="lazy" decoding="async" class="block h-[18px] w-[18px] s3-game-sprite">
+                  <span>{{ cur.label }}</span>
+                </span>
+              @endforeach
+            </div>
+          </div>
         </div>
 
-        <div class="flex flex-col justify-between p-5 rounded-2xl lg:col-span-5 s3-warroom-tile">
+        <div class="flex flex-col justify-between lg:col-span-5 p-5 rounded-2xl s3-warroom-tile">
           <div>
             <div class="flex flex-wrap gap-2 items-center justify-between mb-2">
               <span class="font-bold text-[10.5px] text-amber-300 tracking-[0.18em] uppercase">Original 1998 Sound Bank</span>
               <span class="tabular-nums text-[11px] text-amber-200/75">192 authentic clips</span>
             </div>
-            <p class="m-0 mb-4 leading-relaxed text-xs text-amber-100/80">Click any recording below to preview original 1998 Blue Byte audio extracted from Siedler3_00.dat and Siedler3_01.dat.</p>
+            <p class="m-0 mb-4 leading-relaxed text-amber-100/80 text-xs">Click any recording below to preview original 1998 Blue Byte audio extracted from Siedler3_00.dat and Siedler3_01.dat.</p>
             <div class="flex flex-col gap-2">
               @foreach (soundPreviews as cue)
                 <button type="button" class="flex gap-3 items-center justify-between px-3.5 py-2 text-left rounded-xl transition cursor-pointer" :class="sfxPreviewActive() === '{{ cue.id }}' ? 's3-hud-btn-active text-stone-950 font-bold' : 's3-hud-btn text-amber-100'" :aria-pressed="sfxPreviewActive() === '{{ cue.id }}'" @click="playSfxPreview('{{ cue.id }}', '{{ cue.src }}')">
@@ -62,7 +76,7 @@
               @endforeach
             </div>
           </div>
-          <p class="m-0 mt-3 text-[11px] text-amber-200/70">Includes directional 3D panning, workshop hammering, falling trees, catapult launches, and 44.1 kHz Amazon war gongs.</p>
+          <p class="m-0 mt-3 text-[11px] text-amber-200/70">Includes directional 3D panning, workshop hammering, falling trees, woodland birds, Amazon apiaries, catapults, and 44.1 kHz war gongs.</p>
         </div>
       </div>
 

@@ -2,6 +2,7 @@
 import pkg from '../../package.json'
 import { formatPostDate, loadPosts } from '@stacksjs/cms/blog'
 import {
+  HOME_AUTHENTIC_CURSORS as authenticCursors,
   HOME_AUTHENTIC_SPELLS as authenticSpells,
   HOME_AUTHENTIC_UNITS as authenticUnits,
   HOME_CIVILIZATIONS as civilizations,
@@ -520,13 +521,13 @@ onDestroy(() => {
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="The Settlers III Remake">
   <meta property="og:title" content="The Settlers III Remake | Play Free in Your Browser, macOS &amp; iOS">
-  <meta property="og:description" content="Every settler walks. Every plank is carried. Play Romans, Egyptians, Asians &amp; Amazons with 9 story campaigns, online PvP, map editor, and Replay Theater.">
+  <meta property="og:description" content="Every settler walks. Every plank is carried. Play Romans, Egyptians, Asians &amp; Amazons with 73 story chapters, original 1998 art and sound, online PvP, map editor, and Replay Theater.">
   <meta property="og:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="The Settlers III Remake | Free Web, macOS &amp; iOS Fan Project">
-  <meta name="twitter:description" content="Every settler walks. Every plank is carried. 4 civilizations, 9 campaigns, online PvP &amp; Replay Theater.">
+  <meta name="twitter:description" content="Every settler walks. Every plank is carried. 4 civilizations, 73 story chapters, original 1998 art &amp; sound, online PvP &amp; Replay Theater.">
   <meta name="twitter:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">
   <link rel="canonical" href="https://settlers-remake.app/">
   <script type="application/ld+json">
@@ -590,8 +591,8 @@ onDestroy(() => {
             </div>
             <div class="flex flex-wrap gap-x-3 gap-y-1 items-center justify-between mt-2.5 pt-2 text-[11px] text-stone-700 dark:text-amber-200/80 border-amber-700/20 border-t dark:border-amber-500/20">
               <span class="inline-flex gap-1 items-center"><span class="h-3.5 w-3.5 text-amber-700 dark:text-amber-400 i-hugeicons-checkmark-circle-02" aria-hidden="true"></span>36 buildings</span>
-              <span class="inline-flex gap-1 items-center"><span class="h-3.5 w-3.5 text-amber-700 dark:text-amber-400 i-hugeicons-checkmark-circle-02" aria-hidden="true"></span>AI skirmish &amp; PvP</span>
-              <span class="inline-flex gap-1 items-center"><span class="h-3.5 w-3.5 text-amber-700 dark:text-amber-400 i-hugeicons-checkmark-circle-02" aria-hidden="true"></span>Map editor</span>
+              <span class="inline-flex gap-1 items-center"><span class="h-3.5 w-3.5 text-amber-700 dark:text-amber-400 i-hugeicons-checkmark-circle-02" aria-hidden="true"></span>AI &amp; PvP</span>
+              <a href="{{ latestRelease }}" class="inline-flex gap-1 items-center font-semibold no-underline text-red-900 dark:text-amber-300 hover:underline"><span class="h-3.5 w-3.5 text-amber-700 dark:text-amber-400 i-hugeicons-download-01" aria-hidden="true"></span>macOS {{ appVersion }} (20 MB)</a>
             </div>
           </div>
         </div>
@@ -726,9 +727,9 @@ onDestroy(() => {
               <p :if="demo().selected" id="demo-building" class="inline-flex gap-1.5 items-center self-start m-0 px-2.5 py-0.5 text-[11px] text-amber-200 rounded-md s3-demo-selected"><img :src="demoBuildingSprite(demo().selected?.type)" alt="" width="18" height="18" decoding="async" class="shrink-0 h-[18px] w-[18px] s3-game-sprite"><span>{{ demo().selected?.name }}: {{ demo().selected?.phase === 'active' ? 'Built' : 'Under construction' }}. {{ demo().selected?.status }}</span></p>
               <p class="flex flex-wrap gap-1.5 items-center m-0 tabular-nums text-[11px]"><span class="inline-flex gap-1 items-center px-2 py-0.5 font-semibold text-amber-200 rounded-md s3-stock-chip-accent"><img src="/assets/settlers-original/small-residence.png" alt="" width="14" height="14" decoding="async" class="h-3.5 w-3.5 s3-game-sprite">{{ demo().buildings }} {{ demo().buildings === 1 ? 'building' : 'buildings' }}</span><span :for="item in shown()" :key="item.key" class="inline-flex gap-1 items-center px-2 py-0.5 text-amber-100/95 rounded-md s3-stock-chip" :title="goodName(item.key)"><img :src="goodImage(item.key)" alt="" width="16" height="16" decoding="async" class="h-4 w-4 rounded-[2px] s3-good-sprite"><span>{{ goodName(item.key) }}</span><strong class="font-semibold text-amber-200">{{ item.amount }}</strong></span><span id="demo-stock" class="sr-only">{{ stockText() }}</span></p>
               <div class="flex md:hidden flex-wrap gap-1 items-center pt-1 border-amber-500/15 border-t" role="group" aria-label="Mobile demo civilization">
-                <span class="font-semibold text-[10px] text-amber-300/80 uppercase tracking-wider mr-0.5">Faction:</span>
+                <span class="mr-0.5 font-semibold text-[10px] text-amber-300/80 tracking-wider uppercase">Faction:</span>
                 <button :for="c in DEMO_CIVS" :key="'m-' + c.id" type="button" class="px-2 py-0.5 font-semibold text-[10px] rounded-md disabled:opacity-40 transition" :class="demoCiv() === c.id ? 's3-speed-active text-stone-950' : 's3-hud-btn text-amber-100/90'" :aria-pressed="demoCiv() === c.id" :disabled="!demo().ready" @click="selectDemoCiv(c.id)">{{ c.label }}</button>
-                <button type="button" class="ml-auto inline-flex gap-1 items-center px-2 py-0.5 font-semibold text-[10px] rounded-md disabled:opacity-40 transition s3-hud-btn" :class="demo().sound ? 'text-amber-300' : 'text-amber-100/80'" :aria-pressed="demo().sound" :disabled="!demo().ready" aria-label="Toggle mobile demo audio" @click="toggleDemoSound()"><span class="h-3 w-3" :class="demo().sound ? 'i-hugeicons-volume-high' : 'i-hugeicons-volume-off'" aria-hidden="true"></span><span>Sound</span></button>
+                <button type="button" class="inline-flex gap-1 items-center ml-auto px-2 py-0.5 font-semibold text-[10px] rounded-md disabled:opacity-40 transition s3-hud-btn" :class="demo().sound ? 'text-amber-300' : 'text-amber-100/80'" :aria-pressed="demo().sound" :disabled="!demo().ready" aria-label="Toggle mobile demo audio" @click="toggleDemoSound()"><span class="h-3 w-3" :class="demo().sound ? 'i-hugeicons-volume-high' : 'i-hugeicons-volume-off'" aria-hidden="true"></span><span>Sound</span></button>
               </div>
             </div>
             <div :if="demo().buildings >= 2" class="flex flex-wrap gap-2 items-center justify-between px-3.5 py-2 text-amber-100 text-xs border-amber-500/30 border-t s3-demo-upsell">
@@ -1146,13 +1147,13 @@ onDestroy(() => {
             <div>
               <p class="m-0 mb-1.5 font-bold text-amber-300 text-xs tracking-[0.22em] uppercase">Begin Your Settlement</p>
               <h2 id="cta-title" class="m-0 mb-2 font-bold font-serif text-3xl text-amber-100 tracking-tight sm:text-4xl s3-balance">Found your own settlement</h2>
-              <p class="m-0 mb-3 text-amber-200/80 text-xs">Love classic Settlers III? Spread the word with fellow commanders:</p>
-              <div class="flex flex-wrap gap-2">
-                <a href="https://twitter.com/intent/tweet?text=Just%20found%20this%20free%20open-source%20Settlers%20III%20remake%20playable%20right%20in%20the%20browser%2C%20macOS%20%26%20iOS%20%E2%80%94%20every%20settler%20walks%20and%20every%20plank%20is%20carried!&url=https%3A%2F%2Fsettlers-remake.app" target="_blank" rel="noopener noreferrer" class="inline-flex items-center px-3 py-1.5 font-semibold no-underline text-amber-100 text-xs bg-stone-950/75 hover:bg-amber-500/20 border border-amber-500/45 rounded-lg transition">Share on X</a>
-                <a href="https://bsky.app/intent/compose?text=Free%20open-source%20Settlers%20III%20Remake%20playable%20in%20the%20browser%2C%20macOS%20%26%20iOS%20https%3A%2F%2Fsettlers-remake.app" target="_blank" rel="noopener noreferrer" class="inline-flex items-center px-3 py-1.5 font-semibold no-underline text-amber-100 text-xs bg-stone-950/75 hover:bg-amber-500/20 border border-amber-500/45 rounded-lg transition">Bluesky</a>
-                <a href="https://www.reddit.com/submit?url=https%3A%2F%2Fsettlers-remake.app&title=The%20Settlers%20III%20Remake%20%E2%80%94%20Free%20Web%2C%20macOS%20%26%20iOS%20Fan%20Project" target="_blank" rel="noopener noreferrer" class="inline-flex items-center px-3 py-1.5 font-semibold no-underline text-amber-100 text-xs bg-stone-950/75 hover:bg-amber-500/20 border border-amber-500/45 rounded-lg transition">Reddit</a>
+              <p class="m-0 mb-4 leading-relaxed text-amber-100/90 text-sm sm:text-base">A free account unlocks the full online game: custom map seeds, 73 illustrated story chapters, computer rivals, live multiplayer, and cloud saves.</p>
+              <div class="flex flex-wrap gap-2 items-center pt-3 border-amber-400/25 border-t">
+                <span class="mr-1 text-amber-200/80 text-xs">Spread the word:</span>
+                <a href="https://twitter.com/intent/tweet?text=Just%20found%20this%20free%20open-source%20Settlers%20III%20remake%20playable%20right%20in%20the%20browser%2C%20macOS%20%26%20iOS%20-%20every%20settler%20walks%20and%20every%20plank%20is%20carried!&url=https%3A%2F%2Fsettlers-remake.app" target="_blank" rel="noopener noreferrer" class="inline-flex items-center px-3 py-1 font-semibold no-underline text-amber-100 text-xs bg-stone-950/75 hover:bg-amber-500/20 border border-amber-500/45 rounded-lg transition">Share on X</a>
+                <a href="https://bsky.app/intent/compose?text=Free%20open-source%20Settlers%20III%20Remake%20playable%20in%20the%20browser%2C%20macOS%20%26%20iOS%20https%3A%2F%2Fsettlers-remake.app" target="_blank" rel="noopener noreferrer" class="inline-flex items-center px-3 py-1 font-semibold no-underline text-amber-100 text-xs bg-stone-950/75 hover:bg-amber-500/20 border border-amber-500/45 rounded-lg transition">Bluesky</a>
+                <a href="https://www.reddit.com/submit?url=https%3A%2F%2Fsettlers-remake.app&title=The%20Settlers%20III%20Remake%20-%20Free%20Web%2C%20macOS%20%26%20iOS%20Fan%20Project" target="_blank" rel="noopener noreferrer" class="inline-flex items-center px-3 py-1 font-semibold no-underline text-amber-100 text-xs bg-stone-950/75 hover:bg-amber-500/20 border border-amber-500/45 rounded-lg transition">Reddit</a>
               </div>
-              <p class="m-0 leading-relaxed text-amber-100/85">A free account unlocks the full online game: custom map seeds, the original Amazons demo tutorial, computer rivals, live multiplayer, and device saves.</p>
             </div>
           </div>
           <p class="flex flex-wrap gap-3 m-0">
