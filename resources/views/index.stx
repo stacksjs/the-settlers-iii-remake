@@ -1,4 +1,5 @@
 <script server>
+import pkg from '../../package.json'
 import { formatPostDate, loadPosts } from '@stacksjs/cms/blog'
 import {
   HOME_AUTHENTIC_SPELLS as authenticSpells,
@@ -19,6 +20,7 @@ import {
 // The newest post, for the card above the sign-up band.
 const latest = loadPosts().map(post => ({ ...post, when: formatPostDate(post.date) }))[0] ?? null
 const latestRelease = `${repository}/releases/latest`
+const appVersion = `v${pkg.version || '0.1.0'}`
 </script>
 
 <script client>
@@ -507,9 +509,11 @@ onDestroy(() => {
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="apple-touch-icon" href="/images/app-icon-128.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="preload" as="image" type="image/webp" href="/images/logo-heads.webp">
   <meta name="description" content="A free web, macOS, and iOS remake of The Settlers III. Play a Roman settlement right on the page, or sign in for the full game: every settler, tool and good is a real object in a deterministic simulation.">
@@ -946,14 +950,14 @@ onDestroy(() => {
             <ul class="flex flex-wrap gap-2 m-0 mb-6 p-0 list-none text-[11px] text-amber-200/90">
               <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">Online PvP &amp; 2v2 Co-op vs. AI</li>
               <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">Same-WiFi &amp; Local LAN</li>
-              <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">macOS v0.1.0 (.dmg)</li>
+              <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">macOS {{ appVersion }} (.dmg)</li>
               <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">iOS &amp; macOS TestFlight</li>
               <li :if="topGuild()" class="px-2.5 py-1 font-semibold text-amber-100 bg-amber-400/20 border border-amber-300/60 rounded-md"><a :href="`/players?guild=${encodeURIComponent(topGuild()!.tag)}`" class="no-underline text-inherit hover:underline">Top Guild [{{ topGuild()?.tag }}] · {{ topGuild()?.averageElo }} ELO · {{ topGuild()?.rankedWins }}W<span :if="(topGuild()?.citadelWonderStage ?? 0) > 0"> · Wonder S{{ topGuild()?.citadelWonderStage }}</span></a></li>
               <li :if="livePulse() && ((livePulse()?.openRooms ?? 0) + (livePulse()?.activeMatches ?? 0)) > 0" class="px-2.5 py-1 font-semibold text-emerald-100 bg-emerald-500/20 border border-emerald-400/55 rounded-md">Live Now · {{ livePulse()?.openRooms }} open · {{ livePulse()?.activeMatches }} playing</li>
             </ul>
             <p class="flex flex-wrap gap-3 m-0">
               <a href="/multiplayer" class="flex gap-2 items-center px-5 py-3 font-bold no-underline text-stone-950 rounded-xl transition s3-btn-gold"><span class="h-5 w-5 i-hugeicons-user-multiple" aria-hidden="true"></span>Host or join a match</a>
-              <a href="{{ latestRelease }}" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 rounded-xl transition s3-btn-bronze"><span class="h-5 w-5 text-amber-300 i-hugeicons-download-01" aria-hidden="true"></span>Download macOS v0.1.0</a>
+              <a href="{{ latestRelease }}" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 rounded-xl transition s3-btn-bronze"><span class="h-5 w-5 text-amber-300 i-hugeicons-download-01" aria-hidden="true"></span>Download macOS {{ appVersion }}</a>
               <a href="/editor" class="flex gap-2 items-center px-4 py-3 font-semibold no-underline text-amber-200 bg-black/35 hover:bg-black/55 border border-amber-400/35 rounded-xl transition"><span class="h-5 w-5 text-amber-300 i-hugeicons-tools" aria-hidden="true"></span>Map editor</a>
             </p>
           </div>

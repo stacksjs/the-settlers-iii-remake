@@ -29,9 +29,12 @@
         <li><a href="/editor" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Map editor</a></li>
         <li><a href="/blog" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Blog</a></li>
         <li><a href="/register?redirect=/play" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Create an account</a></li>
+        <li><a href="/watch" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Live Spectator Arena</a></li>
+        <li><a href="/account" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Account &amp; Privacy</a></li>
         <li><a href="/credits" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Credits</a></li>
         <li><a href="/terms" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Terms</a></li>
         <li><a href="/privacy" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Privacy</a></li>
+        <li><a href="https://github.com/stacksjs/the-settlers-iii-remake/issues/new" target="_blank" rel="noopener noreferrer" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Report a Bug / Feedback</a></li>
         <li><a href="https://github.com/stacksjs/the-settlers-iii-remake" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Source on GitHub</a></li>
       </ul>
     </nav>

@@ -251,6 +251,10 @@ async function handleClaimTier(tier: number): Promise<void> {
   }
 }
 
+useEventListener('online', () => {
+  void loadHub()
+})
+
 onMount(() => {
   void loadHub()
   if (serverSignedIn) {
@@ -267,9 +271,11 @@ onDestroy(() => {
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="color-scheme" content="light dark">
     <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+    <link rel="apple-touch-icon" href="/images/app-icon-128.png">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="alternate" type="application/rss+xml" title="Daily Frontier Trials RSS" href="/api/feeds/daily.xml">
     <link rel="canonical" href="https://settlers-remake.app/daily">
@@ -390,7 +396,10 @@ onDestroy(() => {
         </section>
 
         <div role="status" aria-live="polite" :class="notice() ? 'p-3.5 font-medium text-emerald-950 text-sm dark:text-emerald-200 bg-emerald-500/15 border border-emerald-500/45 rounded-xl' : 'sr-only'">{{ notice() }}</div>
-        <div :if="error()" role="alert" class="p-3.5 text-amber-950 text-sm dark:text-amber-200 bg-amber-500/15 border border-amber-600/40 rounded-xl">{{ error() }}</div>
+        <div :if="error()" role="alert" class="flex flex-wrap gap-3 items-center justify-between p-3.5 text-amber-950 text-sm dark:text-amber-200 bg-amber-500/15 border border-amber-600/40 rounded-xl">
+          <span>{{ error() }}</span>
+          <button type="button" class="px-3 py-1.5 font-bold text-xs text-stone-950 bg-amber-400 hover:bg-amber-300 border-0 rounded-lg cursor-pointer shrink-0" :disabled="loading()" @click="loadHub()">{{ loading() ? 'Syncing...' : 'Retry Sync' }}</button>
+        </div>
 
         <div :if="loading() && !hub()" class="grid gap-4 md:grid-cols-3" aria-busy="true">
           <div class="h-36 bg-amber-900/10 dark:bg-stone-900/70 rounded-2xl animate-pulse"></div>

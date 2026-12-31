@@ -312,7 +312,7 @@ export interface AudioCue {
   channel: AudioChannel
   asset: string
   priority: number
-  locale?: 'en' | 'de' | 'fr'
+  locale?: 'en' | 'de' | 'fr' | 'pl'
   loop?: boolean
   gain: number
   tick: number
@@ -344,7 +344,7 @@ export interface AudioBackend {
 }
 
 export interface AudioSettings {
-  locale: 'en' | 'de' | 'fr'
+  locale: 'en' | 'de' | 'fr' | 'pl'
   muted: boolean
   masterVolume: number
   volumes: Record<AudioChannel, number>

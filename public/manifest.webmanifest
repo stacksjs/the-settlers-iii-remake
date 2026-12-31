@@ -2,7 +2,7 @@
   "name": "The Settlers III Remake",
   "short_name": "Settlers III",
   "description": "Fan-made Settlers III Gold browser & native remake with full logistics, 4 civilizations, campaigns, map editor, and online multiplayer.",
-  "start_url": "/play",
+  "start_url": "/menu",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",

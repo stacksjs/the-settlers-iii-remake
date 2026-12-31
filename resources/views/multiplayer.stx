@@ -787,7 +787,10 @@ onDestroy(() => {
               </div>
               <button type="button" class="px-3 py-1.5 min-h-9 font-semibold text-stone-800 text-xs dark:text-amber-100 border border-amber-700/40 rounded-lg dark:border-amber-500/35 hover:border-amber-400 transition" :disabled="loadingRooms()" @click="refreshPublicRooms()">{{ loadingRooms() ? 'Refreshing...' : 'Refresh' }}</button>
             </div>
-            <p :if="!publicRooms().length" class="m-0 text-stone-700 text-sm dark:text-stone-300">No public lobbies are open right now. Click <strong>Host a match</strong> above to open one, and anyone browsing this page can join with a single click.</p>
+            <div :if="!publicRooms().length" class="flex flex-wrap gap-3 items-center justify-between p-4 bg-amber-900/5 dark:bg-stone-950/60 border border-amber-700/20 rounded-xl">
+              <p class="m-0 text-stone-700 text-sm dark:text-stone-300">No public lobbies are open right now. Open a public match or jump straight into <strong>2v2 Co-op vs AI</strong> so anyone browsing can join in one click.</p>
+              <button type="button" class="shrink-0 px-4 py-2 min-h-11 font-bold text-stone-950 text-xs rounded-xl transition s3-mp-gold cursor-pointer" :disabled="busy()" @click="applyHostPreset('coop'); host()">Host 2v2 Co-op vs AI</button>
+            </div>
             <ul :if="publicRooms().length" class="grid gap-3 sm:grid-cols-2 m-0 p-0 list-none">
               <li :for="entry in publicRooms()" :key="entry.code" class="flex gap-3 items-center justify-between p-3.5 rounded-xl s3-mp-seat" :data-public-room="entry.code">
                 <div class="flex gap-3 items-center min-w-0">

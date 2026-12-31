@@ -1,7 +1,7 @@
 import type { AudioChannel } from './audio-scheduler'
 import { campaignMessages } from './campaign-messages'
 
-export type SupportedLocale = 'en' | 'de' | 'fr'
+export type SupportedLocale = 'en' | 'de' | 'fr' | 'pl'
 export type GraphicsQuality = 'high' | 'balanced' | 'battery'
 
 export interface AccessibilityPreferences {
@@ -32,7 +32,7 @@ export const DEFAULT_ACCESSIBILITY: AccessibilityPreferences = {
 }
 
 export function normalizeAccessibility(input: Partial<AccessibilityPreferences> = {}): AccessibilityPreferences {
-  const locale: SupportedLocale = input.locale === 'de' || input.locale === 'fr' ? input.locale : 'en'
+  const locale: SupportedLocale = input.locale === 'de' || input.locale === 'fr' || input.locale === 'pl' ? input.locale : 'en'
   const graphicsQuality: GraphicsQuality = input.graphicsQuality === 'balanced' || input.graphicsQuality === 'battery' ? input.graphicsQuality : 'high'
   const level = (channel: AudioChannel) => {
     const n = input.volumes?.[channel]
@@ -1918,6 +1918,29 @@ export const GAME_MESSAGES: Record<SupportedLocale, Record<string, string>> = {
     'a11y.highContrast': 'Contraste élevé',
     'a11y.large': 'Agrandir le texte',
     'a11y.touchSelection': 'Touchez pour sélectionner, puis ouvrez Ordres',
+  },
+  pl: {
+    'hud.back': 'Powrót',
+    'hud.pause': 'Pauza',
+    'hud.resume': 'Wznów',
+    'hud.save': 'Zapisz',
+    'hud.load': 'Wczytaj',
+    'hud.population': 'Ludność: {count}',
+    'hud.manna': 'Mana: {amount}',
+    'outcome.playing': 'W toku',
+    'outcome.won': 'Zwycięstwo',
+    'outcome.lost': 'Porażka',
+    'a11y.guide': 'Przewodnik i ustawienia',
+    'a11y.group': 'Dostępność i język',
+    'a11y.language': 'Język',
+    'a11y.skipToCanvas': 'Przejdź do mapy',
+    'a11y.reduceMotion': 'Ogranicz animacje',
+    'a11y.highContrast': 'Wysoki kontrast',
+    'a11y.large': 'Większy tekst',
+    'a11y.touchSelection': 'Dotknij, aby wybrać, potem otwórz Rozkazy',
+    'diplomacy.cancel': 'Anuluj',
+    'diplomacy.getPeace': 'Oferta pokoju',
+    'diplomacy.getAlliance': 'Propozycja sojuszu',
   },
 }
 

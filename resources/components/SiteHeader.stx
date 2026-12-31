@@ -103,6 +103,11 @@ async function signOut(): Promise<void> {
           class="hidden sm:inline-flex px-2.5 py-1.5 font-medium no-underline text-stone-800 text-xs whitespace-nowrap sm:text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link"
           :aria-current="isActive('/profile') ? 'page' : undefined"
         >Profile</a>
+        <a
+          href="/account"
+          class="hidden xl:inline-flex px-2.5 py-1.5 font-medium no-underline text-stone-800 text-xs whitespace-nowrap sm:text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link"
+          :aria-current="isActive('/account') ? 'page' : undefined"
+        >Account</a>
         <button
           type="button" class="hidden sm:inline-flex gap-1 items-center px-2 py-1.5 sm:px-3 font-medium text-stone-800 text-xs whitespace-nowrap sm:text-sm dark:text-amber-100/85 bg-transparent hover:bg-amber-900/10 dark:hover:bg-amber-400/10 border-0 rounded-lg disabled:opacity-50 transition cursor-pointer" :disabled="signingOut()"
           @click="signOut()"
@@ -110,18 +115,18 @@ async function signOut(): Promise<void> {
       @endif
       <button
         type="button"
-        class="inline-flex items-center justify-center h-9 w-9 text-stone-800 dark:text-amber-100 bg-amber-900/10 dark:bg-stone-900/80 border border-amber-700/30 rounded-lg dark:border-amber-500/25 hover:border-amber-500 transition cursor-pointer"
+        class="inline-flex items-center justify-center min-h-11 min-w-11 h-11 w-11 text-stone-800 dark:text-amber-100 bg-amber-900/10 dark:bg-stone-900/80 border border-amber-700/30 rounded-lg dark:border-amber-500/25 hover:border-amber-500 transition cursor-pointer"
         aria-label="Toggle light or dark parchment theme"
         :aria-pressed="isDark()"
         @click="toggleTheme()"
       >
         <span aria-hidden="true">{{ isDark() ? '☀' : '☾' }}</span>
       </button>
-      <a href="/play" class="flex gap-1 items-center sm:gap-1.5 ml-0.5 px-2.5 py-1.5 sm:ml-1 sm:px-4 font-bold no-underline text-stone-950 text-xs whitespace-nowrap sm:text-sm rounded-lg transition s3-header-play"><span class="h-3.5 w-3.5 sm:h-4 sm:w-4 i-hugeicons-play" aria-hidden="true"></span>Play</a>
+      <a href="/play" class="flex gap-1 items-center sm:gap-1.5 ml-0.5 px-2.5 py-1.5 sm:ml-1 sm:px-4 min-h-11 font-bold no-underline text-stone-950 text-xs whitespace-nowrap sm:text-sm rounded-lg transition s3-header-play"><span class="h-3.5 w-3.5 sm:h-4 sm:w-4 i-hugeicons-play" aria-hidden="true"></span>Play</a>
       <div ref="mobileMenuRef" class="xl:hidden relative ml-0.5 sm:ml-1">
         <button
           type="button"
-          class="flex items-center justify-center h-10 w-10 text-stone-900 dark:text-amber-200 bg-amber-900/10 dark:bg-stone-900/90 border border-amber-700/40 rounded-lg dark:border-amber-500/35 cursor-pointer"
+          class="flex items-center justify-center min-h-11 min-w-11 h-11 w-11 text-stone-900 dark:text-amber-200 bg-amber-900/10 dark:bg-stone-900/90 border border-amber-700/40 rounded-lg dark:border-amber-500/35 cursor-pointer"
           aria-label="More navigation links"
           :aria-expanded="mobileMenuOpen()"
           @click="mobileMenuOpen.set(!mobileMenuOpen())"
@@ -146,6 +151,7 @@ async function signOut(): Promise<void> {
           @if (signedIn)
             <div class="my-1.5 border-t border-amber-700/20 dark:border-amber-500/20"></div>
             <a href="/profile" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg" @click="mobileMenuOpen.set(false)">My Profile &amp; Alerts</a>
+            <a href="/account" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg" @click="mobileMenuOpen.set(false)">Account &amp; Privacy</a>
             <button
               type="button"
               class="w-full text-left block px-3 py-2 font-medium text-sm text-red-900 dark:text-red-300 bg-transparent hover:bg-red-500/10 border-0 rounded-lg cursor-pointer"

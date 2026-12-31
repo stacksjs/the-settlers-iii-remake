@@ -5,6 +5,7 @@
     <button type="button" class="quiet-button" lang="en" title="English" :aria-pressed="locale() === 'en'" @click="game?.setAccessibility({ locale: 'en' })">EN</button>
     <button type="button" class="quiet-button" lang="de" title="Deutsch" :aria-pressed="locale() === 'de'" @click="game?.setAccessibility({ locale: 'de' })">DE</button>
     <button type="button" class="quiet-button" lang="fr" title="Français" :aria-pressed="locale() === 'fr'" @click="game?.setAccessibility({ locale: 'fr' })">FR</button>
+    <button type="button" class="quiet-button" lang="pl" title="Polski" :aria-pressed="locale() === 'pl'" @click="game?.setAccessibility({ locale: 'pl' })">PL</button>
     <button type="button" class="quiet-button" :aria-pressed="view().accessibility.reduceMotion" @click="game?.setAccessibility({ reduceMotion: !view().accessibility.reduceMotion })">{{ label('a11y.reduceMotion', 'Reduce motion') }}</button>
     <button type="button" class="quiet-button" :aria-pressed="view().accessibility.textScale > 1" @click="game?.setAccessibility({ textScale: view().accessibility.textScale > 1 ? 1 : 1.25 })">{{ label('a11y.large') }}</button>
     <button type="button" class="quiet-button" :aria-pressed="view().accessibility.highContrast" @click="game?.setAccessibility({ highContrast: !view().accessibility.highContrast })">{{ label('a11y.highContrast') }}</button>

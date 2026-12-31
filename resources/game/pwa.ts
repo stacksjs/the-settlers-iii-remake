@@ -1,6 +1,17 @@
-/** Registers the offline asset service worker safely on HTTPS and localhost origins. */
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
+}
+
+let deferredInstallPrompt: BeforeInstallPromptEvent | null = null
+
+/** Registers the offline asset service worker and captures PWA install prompts safely. */
 export function registerPwa(): void {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault()
+    deferredInstallPrompt = event as BeforeInstallPromptEvent
+  })
   if (!('serviceWorker' in navigator)) return
   const host = window.location.hostname
   const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
@@ -12,4 +23,30 @@ export function registerPwa(): void {
     document.head.appendChild(manifest)
   }
   void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})
+}
+
+export function canInstallPwa(): boolean {
+  return deferredInstallPrompt !== null
+}
+
+export async function promptPwaInstall(): Promise<'accepted' | 'dismissed' | 'unavailable'> {
+  if (!deferredInstallPrompt) return 'unavailable'
+  try {
+    await deferredInstallPrompt.prompt()
+    const choice = await deferredInstallPrompt.userChoice
+    deferredInstallPrompt = null
+    return choice.outcome
+  }
+  catch {
+    return 'unavailable'
+  }
+}
+
+export function isIosSafariNonStandalone(): boolean {
+  if (typeof navigator === 'undefined' || typeof window === 'undefined') return false
+  const ua = navigator.userAgent || ''
+  const isIos = /iPad|iPhone|iPod/i.test(ua)
+  const standalone = (window.navigator as Navigator & { standalone?: boolean }).standalone === true
+    || window.matchMedia?.('(display-mode: standalone)').matches
+  return isIos && !standalone
 }

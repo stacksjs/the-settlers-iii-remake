@@ -107,7 +107,7 @@ export const HOME_ONBOARDING_STEPS: readonly HomeOnboardingStep[] = Object.freez
     id: 'small-residence',
     number: 3,
     title: 'Welcome new settlers',
-    subtitle: 'Timber is moving! Place a Residence so more carriers, diggers, and builders join your Roman colony.',
+    subtitle: 'Timber is moving! Place a Residence so more carriers, diggers, and builders join your growing settlement.',
     actionLabel: 'Select Residence',
     toolId: 'small-residence',
   },

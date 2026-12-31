@@ -1050,6 +1050,10 @@ function queuedActionLabel(q?: { kind: string, buildingId?: number, techId?: str
   return ''
 }
 
+useEventListener('online', () => {
+  void refreshAll(true)
+})
+
 onMount(() => {
   void fetchDailyHub().then(d => { if (d?.flags) liveOpsFlags.set(d.flags) }).catch(() => {})
   void fetchWorldBossState().then(b => worldBoss.set(b)).catch(() => {})
@@ -1244,9 +1248,11 @@ onDestroy(() => {
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="color-scheme" content="light dark">
     <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+    <link rel="apple-touch-icon" href="/images/app-icon-128.png">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="canonical" href="https://settlers-remake.app/kingdom">
     <meta name="description" content="The Eternal Empire: build an everlasting Settlers III capital, expand across an infinite shared World Atlas, raid rival empires, raise Great Wonders, and unite your Guild Citadel.">
@@ -1486,7 +1492,10 @@ onDestroy(() => {
           </section>
 
           <div role="status" aria-live="polite" :class="notice() ? 'p-3.5 font-medium text-emerald-950 text-sm dark:text-emerald-200 bg-emerald-500/15 border border-emerald-500/45 rounded-xl' : 'sr-only'">{{ notice() }}</div>
-          <div :if="error()" role="alert" class="p-3.5 text-red-950 text-sm dark:text-red-200 bg-red-500/15 border border-red-500/45 rounded-xl">{{ error() }}</div>
+          <div :if="error()" role="alert" class="flex flex-wrap gap-3 items-center justify-between p-3.5 text-red-950 text-sm dark:text-red-200 bg-red-500/15 border border-red-500/45 rounded-xl">
+            <span>{{ error() }}</span>
+            <button type="button" class="px-3 py-1.5 font-bold text-xs text-stone-950 bg-amber-400 hover:bg-amber-300 border-0 rounded-lg cursor-pointer shrink-0" :disabled="loading()" @click="refreshAll(false)">{{ loading() ? 'Syncing...' : 'Retry Sync' }}</button>
+          </div>
 
           <!-- Founding Governor Guided Quest Strip -->
           <div :if="empire()?.onboarding.nextStep" class="flex flex-wrap gap-3 items-center justify-between p-4 bg-amber-500/10 border border-amber-500/45 rounded-2xl">
@@ -1699,7 +1708,7 @@ onDestroy(() => {
                     <button type="button" class="px-2 py-1 font-semibold text-[11px] bg-amber-900/10 dark:bg-stone-800 border border-amber-700/25 rounded-lg cursor-pointer" @click="handleCopyBlueprintCode()">Copy Layout</button>
                   </div>
                 </div>
-                <div class="grid overflow-y-auto gap-2 grid-cols-2 pr-1 max-h-64">
+                <div class="grid overflow-y-auto gap-2 grid-cols-1 sm:grid-cols-2 pr-1 max-h-64">
                   <button
                     :for="b in BUILDING_CATALOG"
                     :key="b.type"
@@ -2006,6 +2015,14 @@ onDestroy(() => {
               <!-- Neighbor & Rival Empires -->
               <div class="p-5 space-y-3 bg-white/85 dark:bg-stone-900/85 border border-amber-700/30 rounded-2xl dark:border-amber-500/30">
                 <h3 class="m-0 font-bold font-serif text-lg">Empires in This Region</h3>
+                <div :if="(world()?.kingdoms?.length ?? 0) <= 1" class="p-3.5 space-y-2 bg-amber-500/10 border border-amber-500/40 rounded-xl text-xs">
+                  <p class="m-0 font-bold text-amber-950 dark:text-amber-200">Uncharted Frontier — First Empire in This Region!</p>
+                  <p class="m-0 text-stone-700 dark:text-stone-300">Invite a friend to settle beside your Capital or assault the Ashen Camps &amp; Oases in the panel opposite for instant loot and Relic Shards.</p>
+                  <div class="flex flex-wrap gap-2 pt-1">
+                    <button type="button" class="px-3 py-1.5 font-bold text-stone-950 bg-amber-400 hover:bg-amber-300 border-0 rounded-lg cursor-pointer" @click="handleCopyInviteNeighbor()">Invite Neighbor</button>
+                    <button type="button" class="px-3 py-1.5 font-semibold text-amber-950 dark:text-amber-100 bg-amber-900/10 dark:bg-stone-800 border border-amber-700/30 rounded-lg cursor-pointer" @click="activeTab.set('war')">Open War Room &amp; PvE Siege</button>
+                  </div>
+                </div>
                 <div class="space-y-2.5">
                   <div :for="k in (world()?.kingdoms ?? [])" :key="k.id" class="flex flex-wrap gap-2 items-center justify-between p-3.5 bg-amber-900/5 dark:bg-stone-950/60 border border-amber-700/20 rounded-xl">
                     <div class="flex gap-2.5 items-center">
