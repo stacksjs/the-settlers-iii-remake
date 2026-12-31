@@ -25,7 +25,7 @@ import { castlePosition } from './match-setup'
 import { healing } from './healing'
 import { HIGH_MEADOW, PATROL_TICK, prepareHighMeadow, WOUNDED_PIKEMAN } from './high-meadow'
 import { garrisons, type GuardOrder } from './garrisons'
-import { diplomaticActions, diplomacyKey, type DiplomaticAction, type Negotiation } from './engine/diplomacy'
+import { diplomaticActions, diplomacyKey, hostile, type DiplomaticAction, type Negotiation } from './engine/diplomacy'
 import { soldierMaxHealthFor } from './engine/hardcore'
 import { createMatchHistory, type HistoryPoint, sampleMatchHistory } from './engine/history'
 import { runSandboxCommand, type SandboxCommandId } from './sandbox-commands'
@@ -2295,16 +2295,58 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const placement = tool && cursor && session.context.building.has(tool) ? session.placement(me, tool, cursor.x, cursor.y) : null
       if (canvas.style) {
         let nextCursor = `url('/images/cursors/s3-pointer.png') 4 4, default`
+        const map = session.state.map
+        const hoverTile = cursor && cursor.x >= 0 && cursor.y >= 0 && cursor.x < map.width && cursor.y < map.height
+          ? cursor.y * map.width + cursor.x
+          : -1
+        const hoverTerrain = hoverTile >= 0 ? session.context.terrain[map.terrain[hoverTile]!] : undefined
         if (tool && session.context.building.has(tool)) {
           nextCursor = placement === null
             ? `url('/images/cursors/s3-build.png') 4 4, crosshair`
             : `url('/images/cursors/s3-invalid.png') 16 16, not-allowed`
         }
-        else if (tool?.startsWith('siege-attack:') || tool?.startsWith('spell:')) {
+        else if (tool === 'orders:attack-move' || tool?.startsWith('siege-attack:') || tool?.startsWith('spell:')) {
           nextCursor = `url('/images/cursors/s3-attack.png') 4 4, crosshair`
         }
-        else if (tool?.startsWith('work-area:') || tool?.startsWith('rally:') || tool?.startsWith('ship-move:') || tool?.startsWith('ship-disembark:') || tool?.startsWith('siege-move:') || tool?.startsWith('orders:') || markedIds.length > 0 || thief !== null) {
-          nextCursor = `url('/images/cursors/s3-move.png') 16 16, pointer`
+        else if (tool?.startsWith('ship-move:')) {
+          nextCursor = hoverTerrain && !hoverTerrain.water
+            ? `url('/images/cursors/s3-invalid.png') 16 16, not-allowed`
+            : `url('/images/cursors/s3-move.png') 16 16, pointer`
+        }
+        else if (markedIds.length > 0 && !tool) {
+          let hostileHover = false
+          if (hoverTile >= 0) {
+            const viewerState = session.state.players[me - 1]
+            const isVis = viewerState?.visible[hoverTile] === 1
+            if (isVis) {
+              const bid = session.context.index.buildingAt[hoverTile]!
+              if (bid > 0) {
+                const hb = session.state.buildings.get(bid)
+                if (hb && hb.owner !== me && hostile(session.state, me, hb.owner)) hostileHover = true
+              }
+              if (!hostileHover) {
+                const sid = session.context.index.settlerAt[hoverTile]!
+                if (sid > 0) {
+                  const hs = session.state.settlers.get(sid)
+                  if (hs && hs.owner !== me && hostile(session.state, me, hs.owner)) hostileHover = true
+                }
+              }
+            }
+          }
+          if (hostileHover) {
+            nextCursor = `url('/images/cursors/s3-attack.png') 4 4, crosshair`
+          }
+          else if (hoverTerrain && (!hoverTerrain.walkable || hoverTerrain.water)) {
+            nextCursor = `url('/images/cursors/s3-invalid.png') 16 16, not-allowed`
+          }
+          else {
+            nextCursor = `url('/images/cursors/s3-move.png') 16 16, pointer`
+          }
+        }
+        else if (tool?.startsWith('work-area:') || tool?.startsWith('rally:') || tool?.startsWith('ship-disembark:') || tool?.startsWith('siege-move:') || tool?.startsWith('orders:') || thief !== null) {
+          nextCursor = hoverTerrain && hoverTerrain.water
+            ? `url('/images/cursors/s3-invalid.png') 16 16, not-allowed`
+            : `url('/images/cursors/s3-move.png') 16 16, pointer`
         }
         if (canvas.style.cursor !== nextCursor) canvas.style.cursor = nextCursor
       }

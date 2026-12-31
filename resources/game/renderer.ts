@@ -205,8 +205,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     overlayIcons.set(key, url)
     return url
   }
-  type PingKind = 'gold' | 'move' | 'attack' | 'alert' | 'spell' | 'spell-lightning' | 'spell-freeze' | 'spell-curse' | 'spell-nature' | 'flare' | 'demolish' | 'siege-blast' | 'tree-burn'
+  type PingKind = 'gold' | 'move' | 'attack' | 'alert' | 'spell' | 'spell-lightning' | 'spell-freeze' | 'spell-curse' | 'spell-nature' | 'flare' | 'demolish' | 'siege-blast' | 'tree-burn' | 'ship-sink'
   const pings: { x: number, y: number, age: number, kind: PingKind }[] = []
+  let lastEventRef: object | null = null
   const vfx = createVfxPool(320)
   let lastVfxTime: number | null = null
   const FORGE_BUILDINGS = new Set(['iron-smelter', 'gold-smelter', 'weaponsmith', 'toolsmith', 'bakery', 'charcoal-maker'])
@@ -1330,7 +1331,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const p = pings[i]!
       p.age += dtSec
       const isSpell = p.kind === 'spell' || p.kind === 'spell-lightning' || p.kind === 'spell-freeze' || p.kind === 'spell-curse' || p.kind === 'spell-nature'
-      const duration = p.kind === 'move' || p.kind === 'attack' ? 0.95 : p.kind === 'siege-blast' ? 0.85 : p.kind === 'demolish' ? 1.15 : isSpell ? 1.85 : p.kind === 'flare' ? 2.4 : 1.4
+      const duration = p.kind === 'move' || p.kind === 'attack' ? 0.95 : p.kind === 'siege-blast' ? 0.85 : p.kind === 'demolish' ? 1.15 : p.kind === 'ship-sink' ? 1.35 : isSpell ? 1.85 : p.kind === 'flare' ? 2.4 : 1.4
       const age = p.age / duration
       if (age >= 1) { pings.splice(i, 1); continue }
       if (p.x < 0 || p.y < 0 || p.x >= map.width || p.y >= map.height) continue
@@ -1360,6 +1361,29 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
           continue
         }
+      }
+      if (p.kind === 'ship-sink') {
+        const splashGroup = lookupDirect('vfx:splash')
+        if (splashGroup?.frames.length) {
+          const flen = splashGroup.frames.length
+          const offsets: readonly (readonly [number, number, number])[] = [[0, 0, 0], [-10, -4, 0.14], [11, 3, 0.28]]
+          for (let oi = 0; oi < offsets.length; oi++) {
+            const [ox, oy, delay] = offsets[oi]!
+            const localAge = (age - delay) / (1 - delay)
+            if (localAge < 0 || localAge >= 1) continue
+            const sf = splashGroup.frames[Math.min(flen - 1, Math.floor(localAge * flen))]!
+            if (!sf.width) continue
+            ctx!.globalAlpha = Math.max(0.15, 1 - localAge * 0.82)
+            ctx!.drawImage(splashGroup.image, sf.x, sf.y, sf.width, sf.height, px + (ox + sf.offsetX) * z, py + (oy + sf.offsetY) * z, sf.width * z, sf.height * z)
+          }
+          ctx!.globalAlpha = 1
+        }
+        ctx!.strokeStyle = `rgba(218, 242, 255, ${(0.65 * (1 - age)).toFixed(3)})`
+        ctx!.lineWidth = Math.max(1.1, 1.4 * z)
+        ctx!.beginPath()
+        ctx!.ellipse(px, py, (8 + age * 28) * z, (4 + age * 14) * z, 0, 0, Math.PI * 2)
+        ctx!.stroke()
+        continue
       }
       if (p.kind === 'tree-burn') {
         const burnGroup = lookupDirect('vfx:tree-burn')
@@ -1864,6 +1888,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       lastSoldierHp.clear()
       lastSoldierPos.clear()
       lastCombatScanTick = -1
+      lastEventRef = state.events.length ? state.events[state.events.length - 1]! : null
       pings.length = 0
       lastVfxTime = null
       vfx.clear()
@@ -1890,10 +1915,48 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     frameSelected = options.selected ?? null
     frameAtmosphere = options.atmosphere ?? 'daylight'
     frameColorblind = !!options.colorblind
-    // Emit crisp floating damage popups when visible soldiers take hits (only when simulation tick advances).
+    // Emit crisp floating damage popups and live ship/siege impact VFX (only when simulation tick advances).
     if (dtVfx > 0 && !frameReduceMotion) {
       if (state.tick !== lastCombatScanTick) {
         lastCombatScanTick = state.tick
+        const evs = state.events
+        if (evs.length > 0 && evs[evs.length - 1] !== lastEventRef) {
+          let start = evs.length
+          if (lastEventRef !== null) {
+            for (let ei = evs.length - 1; ei >= 0; ei--) {
+              if (evs[ei] === lastEventRef) { start = ei + 1; break }
+              if (ei === 0) start = Math.max(0, evs.length - 8)
+            }
+          }
+          else {
+            start = Math.max(0, evs.length - 4)
+          }
+          for (let ei = start; ei < evs.length; ei++) {
+            const ev = evs[ei]!
+            if (ev.tile === undefined || ev.tile < 0 || ev.tile >= map.width * map.height) continue
+            if (ev.player !== options.player && viewer.visible[ev.tile] !== 1) continue
+            if (ev.type === 'ship-sunk' || ev.type === 'siege-hit' || ev.type === 'ship-built') {
+              const ex = ev.tile % map.width, ey = (ev.tile - ex) / map.width
+              const evPos = toView(ex, ey, perceivedHeight(map, viewer, ev.tile))
+              if (ev.type === 'ship-sunk') {
+                ping({ x: ex, y: ey }, 'ship-sink')
+                vfx.burst('splash', evPos.x, evPos.y, 18)
+                vfx.burst('chip', evPos.x, evPos.y, 10)
+                vfx.addShake(3.0)
+              }
+              else if (ev.type === 'siege-hit') {
+                ping({ x: ex, y: ey }, 'siege-blast')
+                vfx.burst('dust', evPos.x, evPos.y, 10)
+                vfx.burst('spark', evPos.x, evPos.y, 6)
+                vfx.addShake(2.2)
+              }
+              else {
+                vfx.burst('splash', evPos.x, evPos.y, 10)
+              }
+            }
+          }
+          lastEventRef = evs[evs.length - 1]!
+        }
         seenSoldiers.clear()
         for (const s of state.settlers.values()) {
           if (!s.soldier || s.inside || s.aboard !== undefined) continue
