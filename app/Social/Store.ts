@@ -920,7 +920,7 @@ export function sendFriendRequestFor(
     targetProfile = resolveProfileRow(target.handle)
   }
   else if (target.userId !== undefined && Number.isInteger(Number(target.userId))) {
-    targetProfile = resolveProfileRow(String(target.userId))
+    targetProfile = resolveProfileRow(String(target.userId), true)
   }
   if (!targetProfile) throw new RoomError('Commander not found.', 404)
   const targetId = Number(targetProfile.user_id)
@@ -1045,7 +1045,7 @@ export function getFriendsOverview(player: { id: number, name: string }): Friend
 
   for (const rel of rows) {
     const otherId = Number(rel.requester_id) === player.id ? Number(rel.addressee_id) : Number(rel.requester_id)
-    const profileRow = profileByUserId.get(otherId) ?? resolveProfileRow(String(otherId))
+    const profileRow = profileByUserId.get(otherId) ?? resolveProfileRow(String(otherId), true)
     if (!profileRow) continue
 
     if (rel.status === 'blocked') {
@@ -1110,7 +1110,7 @@ export function getFriendsOverview(player: { id: number, name: string }): Friend
 
   const invites: RoomInviteItem[] = []
   for (const inv of inviteRows) {
-    const senderProfile = resolveProfileRow(String(inv.sender_id))
+    const senderProfile = resolveProfileRow(String(inv.sender_id), true)
     if (!senderProfile) continue
     const code = String(inv.room_code)
     const active = activeRoomExistsLookup ? activeRoomExistsLookup(code) : true
@@ -1195,7 +1195,7 @@ function hydrateMessages(rows: RawDirectMessage[]): DirectMessage[] {
   const lookup = (uid: number) => {
     const cached = names.get(uid)
     if (cached) return cached
-    const p = resolveProfileRow(String(uid))
+    const p = resolveProfileRow(String(uid), true)
     const val = { name: String(p?.display_name ?? 'Commander'), handle: String(p?.handle ?? String(uid)) }
     names.set(uid, val)
     return val
@@ -1222,7 +1222,7 @@ export function readDirectMessagesFor(
 ): { messages: DirectMessage[], friend: PlayerProfileSummary } {
   ensurePlayerProfile(player, true)
   assertFriends(player.id, friendUserId)
-  const friendRow = resolveProfileRow(String(friendUserId))
+  const friendRow = resolveProfileRow(String(friendUserId), true)
   if (!friendRow) throw new RoomError('Commander not found.', 404)
 
   const now = new Date().toISOString()

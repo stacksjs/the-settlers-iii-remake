@@ -3878,7 +3878,7 @@ export async function buildLiveSiegeForTarget(player: { id: number, name: string
 /** Completes a live Settlers III Siege battle after verifying & atomically consuming its single-use server session nonce. */
 export async function completeLiveSiegeBattle(
   player: { id: number, name: string },
-  fields: { sessionToken?: string, kingdomId: number, targetType: 'kingdom' | 'landmark', targetId: number, outcome: 'won' | 'lost', durationSeconds: number, score: number, checksum: string },
+  fields: { sessionToken?: string, kingdomId: number, targetType: 'kingdom' | 'landmark', targetId: number, outcome: 'won' | 'lost', durationSeconds: number, score: number, checksum: string, replayJson?: string },
 ) {
   ensureKingdomTables()
   const myK = fields.kingdomId > 0
@@ -3893,6 +3893,12 @@ export async function completeLiveSiegeBattle(
   const winner: 'attacker' | 'defender' = fields.outcome === 'won' ? 'attacker' : 'defender'
   if (winner === 'attacker' && cleanDuration < 45) {
     throw new RoomError('Live Siege battle duration is below minimum plausible combat time (45s).', 422)
+  }
+  if (fields.replayJson && fields.replayJson.trim()) {
+    const verified = verifySubmittedReplayJson(fields.replayJson)
+    if (!verified.ok) {
+      throw new RoomError(verified.reason || 'Live Siege replay failed deterministic engine verification.', 422)
+    }
   }
   const atkMeta = safeUserMeta(player.id)
   let reportId = 0
