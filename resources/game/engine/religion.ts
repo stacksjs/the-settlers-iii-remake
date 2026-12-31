@@ -47,19 +47,22 @@ export function templeLost(ctx: Context, b: Building): void {
   if (ctx.rules.religion && ruleOf(ctx, b).temple === 'large' && b.phase === 'active') religionOf(ctx.state.players[b.owner - 1]!).templeLost = true
 }
 
+const worshipTemplesScratch: Building[] = []
+
 /** The religion pass for one tick: small temples take offerings, large temples bring priests. */
 export function worship(ctx: Context): void {
   const r = ctx.rules.religion
   if (!r) return
-  let temples: Building[] | null = null
+  const temples = worshipTemplesScratch
+  temples.length = 0
   for (const b of ctx.state.buildings.values()) {
     if (b.phase !== 'active' || b.suspended || !ruleOf(ctx, b).temple) continue
-    if (!temples) temples = [b]
-    else temples.push(b)
+    temples.push(b)
   }
-  if (!temples) return
+  if (!temples.length) return
   if (temples.length > 1) temples.sort((a, c) => a.id - c.id)
-  for (const b of temples) {
+  for (let ti = 0; ti < temples.length; ti++) {
+    const b = temples[ti]!
     const rule = ruleOf(ctx, b), temple = rule.temple!
     if (temple === 'small') {
       // The cycle counter holds the ticks until the next offering may be taken.

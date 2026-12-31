@@ -96,25 +96,28 @@ export function nextRecruitClassForRatios(
   return best
 }
 
+const enlistBarracksPool = new Map<number, Building[]>()
+
 /** Barracks turn carriers into soldiers with weapons delivered to them, by queue or automatically. */
 function enlist(ctx: Context): void {
   const { state } = ctx
-  let barracksByOwner: Map<number, Building[]> | null = null
+  let anyBarracks = false
+  for (const list of enlistBarracksPool.values()) list.length = 0
   for (const b of state.buildings.values()) {
     if (b.type !== 'barracks' || b.phase !== 'active' || b.suspended) continue
-    const orders = state.players[b.owner - 1]?.settings.recruit
-    if (!orders || state.players[b.owner - 1]?.controller === 'observer') continue
-    barracksByOwner ??= new Map()
-    let list = barracksByOwner.get(b.owner)
-    if (!list) { list = []; barracksByOwner.set(b.owner, list) }
+    const player = state.players[b.owner - 1]
+    if (!player?.settings.recruit || player.controller === 'observer') continue
+    let list = enlistBarracksPool.get(b.owner)
+    if (!list) { list = []; enlistBarracksPool.set(b.owner, list) }
     list.push(b)
+    anyBarracks = true
   }
-  if (!barracksByOwner) return
+  if (!anyBarracks) return
   const recruitList = recruits(ctx)
   const maxRank = military(ctx).ranks
   for (const player of state.players) {
-    const barracks = barracksByOwner.get(player.id)
-    if (!barracks) continue
+    const barracks = enlistBarracksPool.get(player.id)
+    if (!barracks?.length) continue
     const orders = player.settings.recruit!
     if (barracks.length > 1) barracks.sort((a, c) => a.id - c.id)
     const armyCounts: Record<string, number> = {}
@@ -283,6 +286,8 @@ export function orderGarrison(ctx: Context, player: number, value: Record<string
 const stationFortsScratch: Building[] = []
 const stationAssignedByFortPool = new Map<number, Settler[]>()
 const stationFreeByOwnerPool = new Map<number, Settler[]>()
+const stationEnemyDistScratch = new Map<number, number>()
+const autoRetreatBusyHutsScratch = new Set<number>()
 const stationFreeScratch: Settler[] = []
 
 /** Soldiers without orders walk to their own military buildings with free places, infantry and bowmen separately. */
@@ -321,9 +326,9 @@ function station(ctx: Context): void {
   }
   const orderedForts = forts
   if (anyBorderFirst) {
-    const enemyDistCache = new Map<number, number>()
+    stationEnemyDistScratch.clear()
     const enemyDist = (fort: Building): number => {
-      const cached = enemyDistCache.get(fort.id)
+      const cached = stationEnemyDistScratch.get(fort.id)
       if (cached !== undefined) return cached
       let best = Infinity
       for (const other of ctx.state.buildings.values()) {
@@ -332,7 +337,7 @@ function station(ctx: Context): void {
           if (d < best) best = d
         }
       }
-      enemyDistCache.set(fort.id, best)
+      stationEnemyDistScratch.set(fort.id, best)
       return best
     }
     orderedForts.sort((a, c) => {
@@ -427,8 +432,15 @@ function dispatchPatient(ctx: Context, s: Settler, b: Building, spot: number): b
 
 export function autoRetreatWounded(ctx: Context): number {
   const { state } = ctx
+  let anyEnabled = false
+  for (let i = 0; i < state.players.length; i++) {
+    const p = state.players[i]!
+    if ((p.settings.autoRetreatPercent ?? 0) > 0 && p.controller !== 'observer') { anyEnabled = true; break }
+  }
+  if (!anyEnabled) return 0
   let retreated = 0
-  const busyHuts = new Set<number>()
+  const busyHuts = autoRetreatBusyHutsScratch
+  busyHuts.clear()
   for (const p of state.settlers.values()) {
     if (p.soldier?.treatment) busyHuts.add(p.soldier.treatment)
   }

@@ -27,6 +27,7 @@ interface TerrainGroupCache {
   mountainMask: Uint8Array
   walkableMask: Uint8Array
   groundMasks: Map<string, Uint8Array | null>
+  buildingById: Map<string, BuildingRule>
 }
 const terrainGroupCache = new WeakMap<RulesProfile, TerrainGroupCache>()
 function terrainGroupsOf(rules: RulesProfile): TerrainGroupCache {
@@ -43,18 +44,24 @@ function terrainGroupsOf(rules: RulesProfile): TerrainGroupCache {
       if (t.walkable) { walkable.add(t.id); walkableMask[i] = 1 }
     }
     const groundMasks = new Map<string, Uint8Array | null>()
+    const buildingById = new Map<string, BuildingRule>()
     for (let i = 0; i < rules.buildings.length; i++) {
       const b = rules.buildings[i]!
+      buildingById.set(b.id, b)
       if (!b.ground) { groundMasks.set(b.id, null); continue }
       const m = new Uint8Array(n)
       for (let ti = 0; ti < n; ti++) if (b.ground.includes(rules.terrain[ti]!.id)) m[ti] = 1
       groundMasks.set(b.id, m)
     }
-    cached = { sea, river, mountain, walkable, seaMask, riverMask, mountainMask, walkableMask, groundMasks }
+    cached = { sea, river, mountain, walkable, seaMask, riverMask, mountainMask, walkableMask, groundMasks, buildingById }
     terrainGroupCache.set(rules, cached)
   }
   return cached
 }
+
+let grainStampBuf = new Uint32Array(0)
+let grainStampVal = 0
+let grainSoilList = new Int32Array(0)
 
 function terrainPredicate(o: Observation, group: 'sea' | 'river' | 'mountain'): (tile: number) => boolean {
   const groups = terrainGroupsOf(o.rules)
@@ -523,32 +530,112 @@ function mineFoodPlan(o: Observation): Want[] {
 /** A full field can be waiting for its first harvest. Move only when no
  * crops remain, and prefer a patch with room for several planting trips. */
 function grainField(o: Observation, farm: PlayerView['buildings'][number]): Point | null {
-  const work = o.rules.buildings.find(rule => rule.id === farm.type)?.workflow
+  const bMap = terrainGroupsOf(o.rules).buildingById
+  const work = bMap.get(farm.type)?.workflow
   if (work?.kind !== 'cultivate' || work.output !== 'grain') return null
-  const current = new Set(area(o, farm.workArea, work.radius))
-  for (const tile of current) {
-    const crop = o.object(tile)
-    if (crop === work.plant || crop === work.ripe) return null
+  const w = o.width, h = o.height, size = w * h
+  if (grainStampBuf.length < size) { grainStampBuf = new Uint32Array(size); grainStampVal = 0 }
+  if (grainStampVal >= 0xFFFF_FFF0) { grainStampBuf.fill(0); grainStampVal = 0 }
+  const curStamp = ++grainStampVal
+  const resStamp = ++grainStampVal
+  const soilStamp = ++grainStampVal
+  const wr = work.radius
+  const cx0 = farm.workArea.x, cy0 = farm.workArea.y
+  for (let dy = -wr; dy <= wr; dy++) {
+    const ny = cy0 + dy
+    if (ny < 0 || ny >= h) continue
+    const dxMin = Math.max(-wr, dy - wr), dxMax = Math.min(wr, dy + wr)
+    for (let dx = dxMin; dx <= dxMax; dx++) {
+      const nx = cx0 + dx
+      if (nx < 0 || nx >= w) continue
+      const tile = ny * w + nx
+      const crop = o.object(tile)
+      if (crop === work.plant || crop === work.ripe) return null
+      grainStampBuf[tile] = curStamp
+    }
   }
   const reachable = o.workingLand(farm.id)
-  const reserved = new Set(o.view.stacks.filter(s => s.role === 'ground').map(s => s.tile))
-  for (const b of o.view.buildings) {
-    const rule = o.rules.buildings.find(rule => rule.id === b.type)!
-    for (const [dx, dy] of [...rule.protected, rule.door]) reserved.add(indexOf(o, b.x + dx, b.y + dy))
+  const stacks = o.view.stacks
+  for (let i = 0; i < stacks.length; i++) {
+    const st = stacks[i]!
+    if (st.role === 'ground') grainStampBuf[st.tile] = resStamp
   }
-  const soil = new Set(area(o, farm, work.radius * 3).filter(tile => {
-    if (!reachable.has(tile) || reserved.has(tile) || o.object(tile)) return false
-    const ground = work.groundRadius ? area(o, pointOf(o, tile), work.groundRadius) : [tile, ...neighbours(o, tile)]
-    return !work.ground || ground.every(t => work.ground!.includes(o.terrain(t) ?? ''))
-  }))
-  let field: Point | null = null, best = 0
-  for (const tile of soil) {
-    if (current.has(tile)) continue
-    const point = pointOf(o, tile)
-    const count = area(o, point, work.radius).filter(t => soil.has(t)).length
-    if (count > best || (count === best && field && distance(point, farm) < distance(field, farm))) {
-      field = point
+  const bldgs = o.view.buildings
+  for (let i = 0; i < bldgs.length; i++) {
+    const b = bldgs[i]!
+    const rule = bMap.get(b.type)!
+    const prot = rule.protected
+    for (let pi = 0; pi < prot.length; pi++) {
+      const px = b.x + prot[pi]![0], py = b.y + prot[pi]![1]
+      if (px >= 0 && py >= 0 && px < w && py < h) grainStampBuf[py * w + px] = resStamp
+    }
+    const dx = b.x + rule.door[0], dy = b.y + rule.door[1]
+    if (dx >= 0 && dy >= 0 && dx < w && dy < h) grainStampBuf[dy * w + dx] = resStamp
+  }
+  const sr = wr * 3
+  const maxSoil = (2 * sr + 1) * (2 * sr + 1)
+  if (grainSoilList.length < maxSoil) grainSoilList = new Int32Array(maxSoil)
+  let soilCount = 0
+  const gr = work.groundRadius ?? 1
+  const workGround = work.ground
+  const fx = farm.x, fy = farm.y
+  for (let dy = -sr; dy <= sr; dy++) {
+    const ny = fy + dy
+    if (ny < 0 || ny >= h) continue
+    const dxMin = Math.max(-sr, dy - sr), dxMax = Math.min(sr, dy + sr)
+    for (let dx = dxMin; dx <= dxMax; dx++) {
+      const nx = fx + dx
+      if (nx < 0 || nx >= w) continue
+      const tile = ny * w + nx
+      if (!reachable.has(tile) || grainStampBuf[tile] === resStamp || o.object(tile)) continue
+      if (workGround) {
+        let ok = true
+        for (let gdy = -gr; gdy <= gr && ok; gdy++) {
+          const gy = ny + gdy
+          if (gy < 0 || gy >= h) continue
+          const gdxMin = Math.max(-gr, gdy - gr), gdxMax = Math.min(gr, gdy + gr)
+          for (let gdx = gdxMin; gdx <= gdxMax; gdx++) {
+            const gx = nx + gdx
+            if (gx < 0 || gx >= w) continue
+            if (!workGround.includes(o.terrain(gy * w + gx) ?? '')) { ok = false; break }
+          }
+        }
+        if (!ok) continue
+      }
+      const inCurrent = grainStampBuf[tile] === curStamp
+      grainStampBuf[tile] = inCurrent ? (soilStamp | 0x80000000) >>> 0 : soilStamp
+      grainSoilList[soilCount++] = tile
+    }
+  }
+  let field: Point | null = null, best = 0, bestDist = Infinity
+  for (let si = 0; si < soilCount; si++) {
+    const tile = grainSoilList[si]!
+    // Skip tiles inside current workArea (marked with high bit)
+    if (grainStampBuf[tile] !== soilStamp) continue
+    const px = tile % w, py = (tile - px) / w
+    let count = 0
+    for (let dy = -wr; dy <= wr; dy++) {
+      const ny = py + dy
+      if (ny < 0 || ny >= h) continue
+      const dxMin = Math.max(-wr, dy - wr), dxMax = Math.min(wr, dy + wr)
+      for (let dx = dxMin; dx <= dxMax; dx++) {
+        const nx = px + dx
+        if (nx < 0 || nx >= w) continue
+        const sv = grainStampBuf[ny * w + nx]!
+        if ((sv & 0x7FFFFFFF) === soilStamp) count++
+      }
+    }
+    if (count > best) {
+      field = { x: px, y: py }
       best = count
+      bestDist = distance(field, farm)
+    }
+    else if (count === best && field) {
+      const d = distance({ x: px, y: py }, farm)
+      if (d < bestDist) {
+        field = { x: px, y: py }
+        bestDist = d
+      }
     }
   }
   return field
@@ -940,8 +1027,9 @@ function fieldPatient(o: Observation): number | undefined {
   if (!clinic?.canOrder || !clinic.wounded.length) return
   const spots = clinic.huts.filter(h => h.staffed && !h.patient).flatMap(h => [h.spot, ...neighbours(o, h.spot)])
   if (!spots.length) return
+  const bMap = terrainGroupsOf(o.rules).buildingById
   const enemies = o.view.settlers.filter(s => s.rank !== undefined && atWar(o, s.owner) && !s.inside)
-  const forts = o.view.buildings.filter(b => atWar(o, b.owner) && b.phase === 'active' && o.rules.buildings.find(rule => rule.id === b.type)?.garrison)
+  const forts = o.view.buildings.filter(b => atWar(o, b.owner) && b.phase === 'active' && bMap.get(b.type)?.garrison)
   for (const s of clinic.wounded) {
     if (!s.field || s.treatment) continue
     if (s.health * 3 > s.full && (enemies.some(e => distance(s, e) <= 6) || forts.some(b => distance(s, b) <= 6))) continue
@@ -978,7 +1066,7 @@ export function militaryOrders(o: Observation, policy: MilitaryPolicy): Order[] 
   // Soldiers standing ready go first; otherwise garrisons send all but their last soldier.
   if (intruders.length) { orders.push({ type: 'move-soldiers', soldiers: (ready.length ? ready : movable).map(s => s.id), x: intruders[0]!.x, y: intruders[0]!.y }); return orders }
   // Attack: only buildings the player currently sees are in its view at all.
-  const rules = new Map(o.rules.buildings.map(b => [b.id, b]))
+  const rules = terrainGroupsOf(o.rules).buildingById
   const targets = view.buildings.filter(b => atWar(o, b.owner) && b.phase === 'active' && rules.get(b.type)?.garrison)
     .sort((a, b) => distance(a, center) - distance(b, center) || a.id - b.id)
   if (targets.length && mine.length >= policy.attackAt) { orders.push({ type: 'attack', soldiers: movable.map(s => s.id), building: targets[0]!.id }); return orders }
