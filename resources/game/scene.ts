@@ -86,6 +86,8 @@ export interface SceneItem {
   productivity?: 'active' | 'waiting' | 'stalled'
   /** Active divine intervention aura on a settler/soldier. */
   aura?: 'bless' | 'curse' | 'frozen'
+  /** Exact 1998 DAT 01 status badge kind (`EEffectType`: 128..134). */
+  statusBadge?: 'growth' | 'fear' | 'morale' | 'shield' | 'motivate' | 'frozen' | 'no-arrows'
   /** Share of a strike or shot completed; the frame is then the direction, and the painter picks the step within it. */
   progress?: number
   /** Where an arrow flies from and to, in view coordinates. */
@@ -420,6 +422,9 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       else if (rule.id === 'ripe-vine') {
         staticItems.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vine', frame: 3 })
       }
+      else if (rule.id === 'ripe-rice') {
+        staticItems.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vfx:rice', frame: 4 })
+      }
       else {
         const age = useMem ? memAge![t]! : Math.max(0, tick - mapObjSince[t]!)
         const growth = rule.grows ? Math.min(0.999, age / rule.grows.ticks) : 1
@@ -427,6 +432,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         if (rule.id === 'sapling') staticItems.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'sapling', sprite: 'sapling', frame: 0, growth })
         else if (rule.id === 'field') staticItems.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'crop', frame: Math.floor(growth * 7) })
         else if (rule.id === 'vine') staticItems.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vine', frame: Math.floor(growth * 3) })
+        else if (rule.id === 'rice-field') staticItems.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vfx:rice', frame: Math.floor(growth * 5) })
       }
     }
   }
@@ -594,13 +600,14 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       }
     }
     let aura: SceneItem['aura']
+    let statusBadge: SceneItem['statusBadge']
     if (s.effects?.length) {
       for (let ei = 0; ei < s.effects.length; ei++) {
         const eff = s.effects[ei]!
         if (eff.until <= tick) continue
-        if (eff.kind === 'frozen') { aura = 'frozen'; break }
-        if (eff.kind === 'fear' || eff.kind === 'no-arrows') aura = 'curse'
-        else if (!aura) aura = 'bless'
+        if (eff.kind === 'frozen') { aura = 'frozen'; statusBadge = 'frozen'; break }
+        if (eff.kind === 'fear' || eff.kind === 'no-arrows') { aura = 'curse'; statusBadge = eff.kind }
+        else if (!aura) { aura = 'bless'; statusBadge = eff.kind }
       }
     }
     const exposed = s.thief && (s.owner === options.player || s.thief.uncovered.includes(options.player))
@@ -612,6 +619,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     }
     if (s.cargo) body.good = s.cargo
     if (aura) body.aura = aura
+    if (statusBadge) body.statusBadge = statusBadge
     if (exposed) body.health = s.thief!.health / rules.thieves!.health
     if (soldier) { body.rank = s.soldier!.rank; body.health = s.soldier!.health / soldier.health[s.soldier!.rank - 1]! }
     // The reference adds 20*z_per_y to fragment depth. Its ortho projection

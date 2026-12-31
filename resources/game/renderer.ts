@@ -26,7 +26,7 @@ export type { GraphicsQuality } from './i18n'
 // changes simulation state. Foreign units require current sight; persistent
 // objects outside sight use the player's retained observations.
 export interface Camera { x: number, y: number, zoom: number }
-type PaintItem = WatchItem & { entity?: number, cargoCount?: number, productivity?: 'active' | 'waiting' | 'stalled', aura?: 'bless' | 'curse' | 'frozen', diggers?: number, builders?: number, chopProgress?: number, workProgress?: number, profession?: string, deckUnits?: string[], deckCargo?: { good: string, count: number }[], shipBuild?: { kind: 'ferry' | 'cargo', progress: number } }
+type PaintItem = WatchItem & { entity?: number, cargoCount?: number, productivity?: 'active' | 'waiting' | 'stalled', aura?: 'bless' | 'curse' | 'frozen', statusBadge?: 'growth' | 'fear' | 'morale' | 'shield' | 'motivate' | 'frozen' | 'no-arrows', diggers?: number, builders?: number, chopProgress?: number, workProgress?: number, profession?: string, deckUnits?: string[], deckCargo?: { good: string, count: number }[], shipBuild?: { kind: 'ferry' | 'cargo', progress: number } }
 export type { TerrainLayer } from './terrain-view'
 
 type RendererIntervention = NonNullable<NonNullable<RulesProfile['religion']>['interventions']>[number]
@@ -192,7 +192,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     overlayIcons.set(key, url)
     return url
   }
-  type PingKind = 'gold' | 'move' | 'attack' | 'alert' | 'spell' | 'spell-lightning' | 'spell-freeze' | 'spell-curse' | 'spell-nature' | 'flare' | 'demolish' | 'siege-blast'
+  type PingKind = 'gold' | 'move' | 'attack' | 'alert' | 'spell' | 'spell-lightning' | 'spell-freeze' | 'spell-curse' | 'spell-nature' | 'flare' | 'demolish' | 'siege-blast' | 'tree-burn'
   const pings: { x: number, y: number, age: number, kind: PingKind }[] = []
   const vfx = createVfxPool(320)
   let lastVfxTime: number | null = null
@@ -1147,19 +1147,26 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
     }
     else if (slug === 'pig-farm' || slug === 'donkey-farm') {
-      // Animated original 1998 pigs (DAT 06:0 trotting, 06:1 rooting/eating, 06:3 resting) or livestock inside the pen
+      // Animated original 1998 pigs (DAT 06:0/1/3) or grazing farm donkeys (DAT 06:17 frames 72..77) inside the pen
       const trot = frameTime * 0.0014 + seed
       const pigPhase = Math.floor(frameTime * 0.00025 + seed * 3) % 3
-      const pigHit = slug === 'pig-farm'
+      const livestockHit = slug === 'pig-farm'
         ? frameWithSource(pigPhase === 0 ? 'vfx:pig' : pigPhase === 1 ? 'vfx:pig-eat' : 'vfx:pig-rest', Math.floor((frameTime * 0.006 + seed * 5) % (pigPhase === 0 ? 24 : 8)))
-        : null
-      if (pigHit?.frame.width) {
-        const pf = pigHit.frame
-        const amp = pigPhase === 0 ? 7.5 : 3.2
+        : frameWithSource('vfx:donkey-graze', Math.floor((frameTime * 0.0015 + seed * 3) % 6))
+      if (livestockHit?.frame.width) {
+        const pf = livestockHit.frame
+        const amp = slug === 'donkey-farm' ? 6.5 : pigPhase === 0 ? 7.5 : 3.2
+        const drawScale = slug === 'donkey-farm' ? 0.85 : 0.7
+        const pSlot = item.owner > 0 ? playerSlots[item.owner - 1] : undefined
+        const mask = slug === 'donkey-farm' && pf.torso && pSlot !== undefined ? frameByNumber(pf.torso, pf.frame) : null
+        const maskSrc = mask && pSlot !== undefined ? clothing(mask.frame, pSlot, mask.image) : null
         for (let i = 0; i < 2; i++) {
           const lx = px + Math.sin(trot + i * 2.4) * amp * z
-          const ly = py + (3.5 + Math.cos(trot * 0.8 + i * 2.1) * (pigPhase === 0 ? 2.8 : 1.4)) * z
-          ctx!.drawImage(pigHit.image, pf.x, pf.y, pf.width, pf.height, lx + pf.offsetX * z * 0.7, ly + pf.offsetY * z * 0.7, pf.width * z * 0.7, pf.height * z * 0.7)
+          const ly = py + (3.5 + Math.cos(trot * 0.8 + i * 2.1) * (slug === 'donkey-farm' || pigPhase === 0 ? 2.8 : 1.4)) * z
+          if (maskSrc && mask) {
+            ctx!.drawImage(maskSrc, lx + mask.frame.offsetX * z * drawScale, ly + mask.frame.offsetY * z * drawScale, mask.frame.width * z * drawScale, mask.frame.height * z * drawScale)
+          }
+          ctx!.drawImage(livestockHit.image, pf.x, pf.y, pf.width, pf.height, lx + pf.offsetX * z * drawScale, ly + pf.offsetY * z * drawScale, pf.width * z * drawScale, pf.height * z * drawScale)
         }
       }
       else {
@@ -1230,7 +1237,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           const hullKey = isAmazon ? `ship:amazon/${item.shipBuild.kind}:hull` : `ship:${item.shipBuild.kind}`
           const hullHit = frameWithSource(hullKey, 0)
           if (hullHit?.frame.width) {
-            drawFrame(hullHit.frame, { x: item.view.x + 16, y: item.view.y + 12 }, 0.95, item.shipBuild.progress, hullHit.image)
+            scratchView.x = item.view.x + 16; scratchView.y = item.view.y + 12
+            drawFrame(hullHit.frame, scratchView, 0.95, item.shipBuild.progress, hullHit.image)
           }
         }
         // Timber hull ribs gently framing up in the slipway
@@ -1261,6 +1269,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     else if (kind === 'demolish') { ping(tile, 'demolish'); vfx.burst('dust', v.x, v.y, 16); vfx.burst('chip', v.x, v.y, 8); vfx.addShake(2.6) }
     else if (kind === 'combat') { vfx.burst('spark', v.x, v.y, 6) }
     else if (kind === 'flare') { ping(tile, 'flare'); vfx.burst('spell-bless', v.x, v.y, 10) }
+    else if (kind === 'spell-bless') { ping(tile, 'spell'); vfx.burst('spell-bless', v.x, v.y, 16) }
+    else if (kind === 'spell-freeze') { ping(tile, 'spell-freeze'); vfx.burst('spell-freeze', v.x, v.y, 16) }
+    else if (kind === 'spell-curse') { ping(tile, 'spell-curse'); vfx.burst('spell-curse', v.x, v.y, 16) }
     else { vfx.burst(kind as ParticleKind, v.x, v.y, 16) }
   }
   function popup(session: Session, tile: Point, text: string, color = '#ffe58f'): void {
@@ -1310,6 +1321,18 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           if (sf.width) {
             ctx!.globalAlpha = Math.max(0.15, 1 - age * 0.7)
             ctx!.drawImage(smokeGroup.image, sf.x, sf.y, sf.width, sf.height, px + sf.offsetX * z, py + sf.offsetY * z, sf.width * z, sf.height * z)
+            ctx!.globalAlpha = 1
+          }
+          continue
+        }
+      }
+      if (p.kind === 'tree-burn') {
+        const burnGroup = lookupDirect('vfx:tree-burn')
+        if (burnGroup?.frames.length) {
+          const bf = burnGroup.frames[Math.min(burnGroup.frames.length - 1, Math.floor(age * burnGroup.frames.length))]!
+          if (bf.width) {
+            ctx!.globalAlpha = Math.max(0.2, 1 - age * 0.55)
+            ctx!.drawImage(burnGroup.image, bf.x, bf.y, bf.width, bf.height, px + bf.offsetX * z, py + bf.offsetY * z, bf.width * z, bf.height * z)
             ctx!.globalAlpha = 1
           }
           continue
@@ -2739,11 +2762,24 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
         if (item.aura) {
           const pulse = frameReduceMotion ? 1 : 0.9 + 0.16 * Math.sin(frameTime * 0.008 + (item.entity ?? 0))
-          const auraColor = item.aura === 'bless' ? 'rgba(255, 224, 118, 0.85)' : item.aura === 'frozen' ? 'rgba(130, 218, 255, 0.88)' : 'rgba(232, 96, 152, 0.84)'
+          const badge = item.statusBadge
+          const auraColor = badge === 'shield' ? 'rgba(94, 234, 212, 0.88)'
+            : badge === 'growth' ? 'rgba(134, 239, 172, 0.88)'
+              : badge === 'motivate' ? 'rgba(251, 191, 36, 0.9)'
+                : badge === 'no-arrows' ? 'rgba(248, 113, 113, 0.88)'
+                  : item.aura === 'bless' ? 'rgba(255, 224, 118, 0.85)'
+                    : item.aura === 'frozen' ? 'rgba(130, 218, 255, 0.88)'
+                      : 'rgba(232, 96, 152, 0.84)'
           ctx!.strokeStyle = auraColor
           ctx!.lineWidth = Math.max(1.2, 1.5 * z)
           ctx!.beginPath(); ctx!.ellipse(px, py - 1 * z, 8.5 * z * pulse, 4 * z * pulse, 0, 0, Math.PI * 2); ctx!.stroke()
-          const badgeKey = item.aura === 'bless' ? 'vfx:status-morale' : item.aura === 'frozen' ? 'vfx:status-frozen' : 'vfx:status-fear'
+          const badgeKey = badge === 'motivate' ? 'vfx:status-motivate'
+            : badge === 'shield' ? 'vfx:status-shield'
+              : badge === 'no-arrows' ? 'vfx:status-noarrows'
+                : badge === 'growth' ? 'vfx:status-greenthumb'
+                  : badge === 'frozen' || item.aura === 'frozen' ? 'vfx:status-frozen'
+                    : badge === 'fear' || item.aura === 'curse' ? 'vfx:status-fear'
+                      : 'vfx:status-morale'
           const badgeHit = frameWithSource(badgeKey, 0)
           if (badgeHit?.frame.width) {
             const bf = badgeHit.frame

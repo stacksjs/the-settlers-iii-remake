@@ -73,10 +73,11 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   // Original animated Roman & Amazon windmill sails (DAT 13:15 & DAT 43:20)
   { key: 'vfx:mill-roman', file: 13, gold: 15, select: 'all' },
   { key: 'vfx:mill-amazon', file: 43, gold: 20, select: 'all' },
-  // Original living animals (trotting, eating, resting pigs), multi-stage beehives, jumping fish, & water waves (DAT 06 & DAT 01)
+  // Original living animals (trotting, eating, resting pigs; grazing farm donkeys), multi-stage beehives, jumping fish, & water waves (DAT 06 & DAT 01)
   { key: 'vfx:pig', file: 6, gold: 0, select: Array.from({ length: 24 }, (_, i) => i * 3) },
   { key: 'vfx:pig-eat', file: 6, gold: 1, select: 'all' },
   { key: 'vfx:pig-rest', file: 6, gold: 3, select: 'all' },
+  { key: 'vfx:donkey-graze', file: 6, gold: 17, select: [72, 73, 74, 75, 76, 77], playerColored: true },
   { key: 'vfx:fish', file: 6, gold: 7, select: Array.from({ length: 20 }, (_, i) => i * 3) },
   { key: 'vfx:hive-empty', file: 6, gold: 8, select: 'all' },
   { key: 'vfx:hive-grow', file: 6, gold: 10, select: [0, 4, 8, 12, 16, 20, 24, 28] },

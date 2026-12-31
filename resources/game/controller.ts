@@ -769,7 +769,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const ws = sampleWorkshopAmbience(session, me, at)
       if (ws) {
         lastWorkshopSfxAt = now
-        audioScheduler.triggerWorkshopAmbience(ws.kind, session.state.tick, ws.pan, ws.distance)
+        const zoomPenalty = Math.max(0, Math.min(0.65, (1 - renderer.camera.zoom) * 0.9))
+        audioScheduler.triggerWorkshopAmbience(ws.kind, session.state.tick, ws.pan, Math.min(1, ws.distance + zoomPenalty))
       }
     }
   }
@@ -1652,7 +1653,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const outcome = session.state.events.at(-1)
       if (!error) {
         const lower = (spell ?? '').toLowerCase()
-        const pingKind = /lightning|thunder|jupiter|bolt/.test(lower) ? 'spell-lightning'
+        const pingKind = /burn|fire/.test(lower) ? 'tree-burn'
+          : /lightning|thunder|jupiter|bolt/.test(lower) ? 'spell-lightning'
           : /freeze|frost|ice|snow/.test(lower) ? 'spell-freeze'
           : /curse|ban|pest|plague|rot|spoil|weaken|fear/.test(lower) ? 'spell-curse'
           : /forest|bee|growth|fish|nature|wood/.test(lower) ? 'spell-nature' : 'spell'
