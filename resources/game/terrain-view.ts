@@ -72,6 +72,7 @@ export function createTerrainView(document: Document) {
   // The camera and land the retained view was composed for. Empty while the view holds nothing usable.
   let composed: { x: number, y: number, zoom: number, ratio: number, revision: string } | null = null
   let nativeComposed: { originX: number, originY: number, scale: number, revision: string } | null = null
+  let viewRingX = 0, viewRingY = 0
 
   function retire(key: number): void {
     const raster = rasters.get(key)
@@ -90,6 +91,8 @@ export function createTerrainView(document: Document) {
     staging.width = staging.height = view.width = view.height = nativeView.width = nativeView.height = 0
     composed = null
     nativeComposed = null
+    viewRingX = 0
+    viewRingY = 0
   }
   function reserve(bytes: number): void {
     while (rasters.size && rasterBytes + bytes > CACHE_BYTES) retire(rasters.keys().next().value!)
@@ -342,62 +345,77 @@ export function createTerrainView(document: Document) {
    * actual neighbouring raster data without enlarging any triangle or painting
    * across its edges.
    */
+  function composeExactRect(map: TerrainLayer, camX: number, camY: number, zoom: number, ratio: number, rawFactor: number, intFactor: number, sx0: number, sy0: number, rx0: number, ry0: number, rw: number, rh: number): void {
+    viewContext.setTransform(1, 0, 0, 1, 0, 0)
+    viewContext.fillStyle = '#0d1714'; viewContext.fillRect(rx0, ry0, rw, rh)
+    const left = Math.floor((sx0 / ratio - camX) / zoom * scale) - 2
+    const top = Math.floor((sy0 / ratio - camY) / zoom * scale) - 2
+    const right = Math.ceil(((sx0 + rw) / ratio - camX) / zoom * scale) + 2
+    const bottom = Math.ceil(((sy0 + rh) / ratio - camY) / zoom * scale) + 2
+    const ox = camX * ratio + (rx0 - sx0), oy = camY * ratio + (ry0 - sy0)
+    viewContext.save()
+    viewContext.beginPath()
+    viewContext.rect(rx0, ry0, rw, rh)
+    viewContext.clip()
+    viewContext.imageSmoothingEnabled = false
+    if (intFactor === 1 && Math.abs(rawFactor - 1) < 1e-9) {
+      for (let gi = 0; gi < groundList.length; gi++) {
+        const ground = groundList[gi]!
+        const { bounds } = ground
+        if (bounds.sRight < left || bounds.sLeft > right || bounds.sBottom < top || bounds.sTop > bottom) continue
+        const raster = rasterOf(map, ground)
+        drawnBytes += raster.bytes
+        viewContext.drawImage(raster.canvas, ox + bounds.sLeft, oy + bounds.sTop)
+      }
+    }
+    else {
+      const dstScale = rawFactor
+      for (let gi = 0; gi < groundList.length; gi++) {
+        const ground = groundList[gi]!
+        const { bounds } = ground
+        if (bounds.sRight < left || bounds.sLeft > right || bounds.sBottom < top || bounds.sTop > bottom) continue
+        const raster = rasterOf(map, ground)
+        drawnBytes += raster.bytes
+        viewContext.drawImage(
+          raster.canvas,
+          ox + bounds.sLeft * dstScale,
+          oy + bounds.sTop * dstScale,
+          raster.canvas.width * dstScale,
+          raster.canvas.height * dstScale,
+        )
+      }
+    }
+    viewContext.restore()
+  }
+
   function compose(map: TerrainLayer, camera: TerrainCamera, ratio: number, x0: number, y0: number, x1: number, y1: number): void {
     x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(view.width, x1); y1 = Math.min(view.height, y1)
     if (x0 >= x1 || y0 >= y1) return
     const { zoom } = camera, camX = settled(camera.x, zoom, ratio), camY = settled(camera.y, zoom, ratio)
-    viewContext.setTransform(1, 0, 0, 1, 0, 0)
-    viewContext.fillStyle = '#0d1714'; viewContext.fillRect(x0, y0, x1 - x0, y1 - y0)
     // When device pixels map to an exact integer multiple (or exact integer divisor)
     // of raster texels (e.g. 100% at DPR 1 or 2, 50% at DPR 1, 200% at DPR 1),
     // every chunk aligns on the exact same destination grid — draw directly into
-    // the clipped view without the intermediate staging copy.
+    // the toroidal ring view without staging or full-canvas scroll copies.
     const rawFactor = (zoom * ratio) / scale
     const intFactor = Math.round(rawFactor)
     const invRaw = scale / (zoom * ratio)
     const invFactor = Math.round(invRaw)
     if ((intFactor >= 1 && Math.abs(rawFactor - intFactor) < 1e-9)
       || (invFactor >= 2 && Math.abs(invRaw - invFactor) < 1e-9 && Number.isInteger(scale))) {
-      const left = Math.floor((x0 / ratio - camX) / zoom * scale) - 2
-      const top = Math.floor((y0 / ratio - camY) / zoom * scale) - 2
-      const right = Math.ceil((x1 / ratio - camX) / zoom * scale) + 2
-      const bottom = Math.ceil((y1 / ratio - camY) / zoom * scale) + 2
-      const ox = camX * ratio, oy = camY * ratio
-      viewContext.save()
-      viewContext.beginPath()
-      viewContext.rect(x0, y0, x1 - x0, y1 - y0)
-      viewContext.clip()
-      viewContext.imageSmoothingEnabled = false
-      if (intFactor === 1 && Math.abs(rawFactor - 1) < 1e-9) {
-        for (let gi = 0; gi < groundList.length; gi++) {
-          const ground = groundList[gi]!
-          const { bounds } = ground
-          if (bounds.sRight < left || bounds.sLeft > right || bounds.sBottom < top || bounds.sTop > bottom) continue
-          const raster = rasterOf(map, ground)
-          drawnBytes += raster.bytes
-          viewContext.drawImage(raster.canvas, ox + bounds.sLeft, oy + bounds.sTop)
-        }
-      }
-      else {
-        const dstScale = rawFactor
-        for (let gi = 0; gi < groundList.length; gi++) {
-          const ground = groundList[gi]!
-          const { bounds } = ground
-          if (bounds.sRight < left || bounds.sLeft > right || bounds.sBottom < top || bounds.sTop > bottom) continue
-          const raster = rasterOf(map, ground)
-          drawnBytes += raster.bytes
-          viewContext.drawImage(
-            raster.canvas,
-            ox + bounds.sLeft * dstScale,
-            oy + bounds.sTop * dstScale,
-            raster.canvas.width * dstScale,
-            raster.canvas.height * dstScale,
-          )
-        }
-      }
-      viewContext.restore()
+      const vw = view.width, vh = view.height
+      const rxStart = (viewRingX + x0) % vw
+      const ryStart = (viewRingY + y0) % vh
+      const spanW = x1 - x0, spanH = y1 - y0
+      const wA = Math.min(spanW, vw - rxStart), wB = spanW - wA
+      const hA = Math.min(spanH, vh - ryStart), hB = spanH - hA
+      composeExactRect(map, camX, camY, zoom, ratio, rawFactor, intFactor, x0, y0, rxStart, ryStart, wA, hA)
+      if (wB > 0) composeExactRect(map, camX, camY, zoom, ratio, rawFactor, intFactor, x0 + wA, y0, 0, ryStart, wB, hA)
+      if (hB > 0) composeExactRect(map, camX, camY, zoom, ratio, rawFactor, intFactor, x0, y0 + hA, rxStart, 0, wA, hB)
+      if (wB > 0 && hB > 0) composeExactRect(map, camX, camY, zoom, ratio, rawFactor, intFactor, x0 + wA, y0 + hA, 0, 0, wB, hB)
       return
     }
+    viewContext.setTransform(1, 0, 0, 1, 0, 0)
+    viewContext.fillStyle = '#0d1714'; viewContext.fillRect(x0, y0, x1 - x0, y1 - y0)
     const tile = Math.max(1, Math.floor(256 * ratio)), size = Math.ceil(tile / ratio / zoom * scale) + 6
     if (size * size * 4 > STAGING_BYTES) throw new RangeError('Terrain staging raster exceeds its supported capacity')
     if (staging.width !== size || staging.height !== size) {
@@ -484,16 +502,14 @@ export function createTerrainView(document: Document) {
     }
   }
 
-  function composeNative(map: TerrainLayer, originX: number, originY: number, x0: number, y0: number, x1: number, y1: number): void {
-    x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(nativeView.width, x1); y1 = Math.min(nativeView.height, y1)
-    if (x0 >= x1 || y0 >= y1) return
+  function composeNativeRect(map: TerrainLayer, wx0: number, wy0: number, rx0: number, ry0: number, rw: number, rh: number): void {
     nativeContext.setTransform(1, 0, 0, 1, 0, 0)
     nativeContext.fillStyle = '#0d1714'
-    nativeContext.fillRect(x0, y0, x1 - x0, y1 - y0)
-    const left = originX + x0 - 2, top = originY + y0 - 2, right = originX + x1 + 2, bottom = originY + y1 + 2
+    nativeContext.fillRect(rx0, ry0, rw, rh)
+    const left = wx0 - 2, top = wy0 - 2, right = wx0 + rw + 2, bottom = wy0 + rh + 2
     nativeContext.save()
     nativeContext.beginPath()
-    nativeContext.rect(x0, y0, x1 - x0, y1 - y0)
+    nativeContext.rect(rx0, ry0, rw, rh)
     nativeContext.clip()
     nativeContext.imageSmoothingEnabled = false
     for (let gi = 0; gi < groundList.length; gi++) {
@@ -502,9 +518,70 @@ export function createTerrainView(document: Document) {
       if (bounds.sRight < left || bounds.sLeft > right || bounds.sBottom < top || bounds.sTop > bottom) continue
       const raster = rasterOf(map, ground)
       drawnBytes += raster.bytes
-      nativeContext.drawImage(raster.canvas, bounds.sLeft - originX, bounds.sTop - originY)
+      nativeContext.drawImage(raster.canvas, rx0 + (bounds.sLeft - wx0), ry0 + (bounds.sTop - wy0))
     }
     nativeContext.restore()
+  }
+
+  /** Paints world-texel rectangle [wx0, wx1) x [wy0, wy1) into toroidal nativeView (zero self-blits on pan). */
+  function composeNativeWorld(map: TerrainLayer, wx0: number, wy0: number, wx1: number, wy1: number): void {
+    if (wx0 >= wx1 || wy0 >= wy1) return
+    const nW = nativeView.width, nH = nativeView.height
+    const spanW = Math.min(nW, wx1 - wx0), spanH = Math.min(nH, wy1 - wy0)
+    const rx0 = ((wx0 % nW) + nW) % nW, ry0 = ((wy0 % nH) + nH) % nH
+    const wA = Math.min(spanW, nW - rx0), wB = spanW - wA
+    const hA = Math.min(spanH, nH - ry0), hB = spanH - hA
+    composeNativeRect(map, wx0, wy0, rx0, ry0, wA, hA)
+    if (wB > 0) composeNativeRect(map, wx0 + wA, wy0, 0, ry0, wB, hA)
+    if (hB > 0) composeNativeRect(map, wx0, wy0 + hA, rx0, 0, wA, hB)
+    if (wB > 0 && hB > 0) composeNativeRect(map, wx0 + wA, wy0 + hA, 0, 0, wB, hB)
+  }
+
+  const nativeSlicesX: { s0: number, sw: number, d0: number, dw: number }[] = [
+    { s0: 0, sw: 0, d0: 0, dw: 0 },
+    { s0: 0, sw: 0, d0: 0, dw: 0 },
+    { s0: 0, sw: 0, d0: 0, dw: 0 },
+  ]
+  const nativeSlicesY: { s0: number, sw: number, d0: number, dw: number }[] = [
+    { s0: 0, sw: 0, d0: 0, dw: 0 },
+    { s0: 0, sw: 0, d0: 0, dw: 0 },
+    { s0: 0, sw: 0, d0: 0, dw: 0 },
+  ]
+  function buildRingSlices(
+    out: { s0: number, sw: number, d0: number, dw: number }[],
+    rStart: number,
+    srcSpan: number,
+    ringSize: number,
+    dstSize: number,
+  ): number {
+    if (rStart + srcSpan <= ringSize) {
+      const s = out[0]!
+      s.s0 = rStart; s.sw = srcSpan; s.d0 = 0; s.dw = dstSize
+      return 1
+    }
+    const step = srcSpan / dstSize
+    const split = Math.floor((ringSize - rStart) / step)
+    let count = 0
+    if (split > 0) {
+      const s = out[count++]!
+      s.s0 = rStart; s.sw = split * step; s.d0 = 0; s.dw = split
+    }
+    // Single 1px seam slice samples the exact nearest-neighbor texel at pixel center (split + 0.5).
+    if (split < dstSize) {
+      const center = rStart + (split + 0.5) * step
+      const wrapped = Math.floor(((center % ringSize) + ringSize) % ringSize)
+      const s = out[count++]!
+      s.s0 = wrapped; s.sw = 1; s.d0 = split; s.dw = 1
+    }
+    const nextDst = split + 1
+    if (nextDst < dstSize) {
+      const s = out[count++]!
+      s.s0 = rStart + nextDst * step - ringSize
+      s.sw = (dstSize - nextDst) * step
+      s.d0 = nextDst
+      s.dw = dstSize - nextDst
+    }
+    return count
   }
 
   return {
@@ -597,37 +674,46 @@ export function createTerrainView(document: Document) {
             for (let i = 0; i < dirty.length; i += 2) area += (dirty[i + 1]!.sRight - dirty[i + 1]!.sLeft) * (dirty[i + 1]!.sBottom - dirty[i + 1]!.sTop)
             whole = area > nW * nH * 0.7
           }
-          if (whole) composeNative(map, originX, originY, 0, 0, nW, nH)
+          if (whole) composeNativeWorld(map, originX, originY, originX + nW, originY + nH)
           else {
             if (dx || dy) {
-              nativeContext.setTransform(1, 0, 0, 1, 0, 0)
-              nativeContext.globalCompositeOperation = 'copy'
-              nativeContext.drawImage(nativeView, dx, dy)
-              nativeContext.globalCompositeOperation = 'source-over'
-              if (dx > 0) composeNative(map, originX, originY, 0, 0, dx, nH)
-              else if (dx < 0) composeNative(map, originX, originY, nW + dx, 0, nW, nH)
-              const yStripX0 = dx > 0 ? dx : 0
-              const yStripX1 = dx < 0 ? nW + dx : nW
-              if (dy > 0) composeNative(map, originX, originY, yStripX0, 0, yStripX1, dy)
-              else if (dy < 0) composeNative(map, originX, originY, yStripX0, nH + dy, yStripX1, nH)
+              const prevX = nativeComposed!.originX, prevY = nativeComposed!.originY
+              if (dx > 0) composeNativeWorld(map, originX, originY, prevX, originY + nH)
+              else if (dx < 0) composeNativeWorld(map, prevX + nW, originY, originX + nW, originY + nH)
+              const wxMid0 = dx > 0 ? prevX : originX
+              const wxMid1 = dx < 0 ? prevX + nW : originX + nW
+              if (dy > 0) composeNativeWorld(map, wxMid0, originY, wxMid1, prevY)
+              else if (dy < 0) composeNativeWorld(map, wxMid0, prevY + nH, wxMid1, originY + nH)
             }
             for (const b of dirty) {
-              composeNative(map, originX, originY,
-                Math.floor(b.sLeft - originX) - 1, Math.floor(b.sTop - originY) - 1,
-                Math.ceil(b.sRight - originX) + 1, Math.ceil(b.sBottom - originY) + 1)
+              const cx0 = Math.max(originX, Math.floor(b.sLeft) - 1)
+              const cy0 = Math.max(originY, Math.floor(b.sTop) - 1)
+              const cx1 = Math.min(originX + nW, Math.ceil(b.sRight) + 1)
+              const cy1 = Math.min(originY + nH, Math.ceil(b.sBottom) + 1)
+              composeNativeWorld(map, cx0, cy0, cx1, cy1)
             }
           }
           nativeComposed = { originX, originY, scale, revision }
         }
-        const sx = (-camX / zoom) * scale - originX
-        const sy = (-camY / zoom) * scale - originY
+        const wxStart = (-camX / zoom) * scale
+        const wyStart = (-camY / zoom) * scale
         const sw = (width / (zoom * ratio)) * scale
         const sh = (height / (zoom * ratio)) * scale
+        const rxStart = ((wxStart % nW) + nW) % nW
+        const ryStart = ((wyStart % nH) + nH) % nH
+        const xCount = buildRingSlices(nativeSlicesX, rxStart, sw, nW, width)
+        const yCount = buildRingSlices(nativeSlicesY, ryStart, sh, nH, height)
         context.save()
         context.setTransform(1, 0, 0, 1, 0, 0)
-        context.globalCompositeOperation = 'copy'
+        context.globalCompositeOperation = xCount === 1 && yCount === 1 ? 'copy' : 'source-over'
         context.imageSmoothingEnabled = false
-        context.drawImage(nativeView, sx, sy, sw, sh, 0, 0, width, height)
+        for (let yi = 0; yi < yCount; yi++) {
+          const ys = nativeSlicesY[yi]!
+          for (let xi = 0; xi < xCount; xi++) {
+            const xs = nativeSlicesX[xi]!
+            context.drawImage(nativeView, xs.s0, ys.s0, xs.sw, ys.sh, xs.d0, ys.d0, xs.dw, ys.dh)
+          }
+        }
         context.restore()
         return
       }
@@ -693,13 +779,19 @@ export function createTerrainView(document: Document) {
           for (let i = 0; i < dirty.length; i += 2) area += (dirty[i + 1]!.right - dirty[i + 1]!.left) * (dirty[i + 1]!.bottom - dirty[i + 1]!.realTop) * (zoom * ratio) ** 2
           whole = area > width * height * 0.7
         }
-        if (whole) compose(map, at, ratio, 0, 0, width, height)
+        if (whole) { viewRingX = 0; viewRingY = 0; compose(map, at, ratio, 0, 0, width, height) }
         else {
           if (shiftX || shiftY) {
-            viewContext.setTransform(1, 0, 0, 1, 0, 0)
-            viewContext.globalCompositeOperation = 'copy'
-            viewContext.drawImage(view, shiftX, shiftY)
-            viewContext.globalCompositeOperation = 'source-over'
+            if (isExactScale) {
+              viewRingX = ((viewRingX - shiftX) % width + width) % width
+              viewRingY = ((viewRingY - shiftY) % height + height) % height
+            }
+            else {
+              viewContext.setTransform(1, 0, 0, 1, 0, 0)
+              viewContext.globalCompositeOperation = 'copy'
+              viewContext.drawImage(view, shiftX, shiftY)
+              viewContext.globalCompositeOperation = 'source-over'
+            }
             if (shiftX > 0) compose(map, at, ratio, 0, 0, shiftX, height)
             else if (shiftX < 0) compose(map, at, ratio, width + shiftX, 0, width, height)
             const yStripX0 = shiftX > 0 ? shiftX : 0
@@ -717,8 +809,18 @@ export function createTerrainView(document: Document) {
       }
       context.save()
       context.setTransform(1, 0, 0, 1, 0, 0)
-      context.globalCompositeOperation = 'copy'
-      context.drawImage(view, 0, 0)
+      if (viewRingX === 0 && viewRingY === 0) {
+        context.globalCompositeOperation = 'copy'
+        context.drawImage(view, 0, 0)
+      }
+      else {
+        context.globalCompositeOperation = 'source-over'
+        const w1 = width - viewRingX, h1 = height - viewRingY
+        context.drawImage(view, viewRingX, viewRingY, w1, h1, 0, 0, w1, h1)
+        if (viewRingX > 0) context.drawImage(view, 0, viewRingY, viewRingX, h1, w1, 0, viewRingX, h1)
+        if (viewRingY > 0) context.drawImage(view, viewRingX, 0, w1, viewRingY, 0, h1, w1, viewRingY)
+        if (viewRingX > 0 && viewRingY > 0) context.drawImage(view, 0, 0, viewRingX, viewRingY, w1, h1, viewRingX, viewRingY)
+      }
       context.restore()
     },
     /** Retained capacity and summed raster bytes drawn this frame, not RSS/GPU memory. */

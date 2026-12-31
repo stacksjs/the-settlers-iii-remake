@@ -72,6 +72,8 @@ export interface ScreenProjector {
   yMin?: number
   yMax?: number
   columns?: (y: number) => [number, number]
+  /** When true, skips synthetic fallback circles/emoji badges already rendered by authentic 1998 DAT 01 sprites. */
+  hasAtlasSprites?: boolean
 }
 
 /** True when a small world marker anchored here, at most 48 view units across, cannot touch the canvas. */
@@ -430,6 +432,8 @@ export function drawLivingWorldEffects(
   const z = proj.zoom
   const phase = proj.reduceMotion ? 0 : (proj.frameTime * 0.004)
   const tick = session.state.tick
+  const hasDirectCam = proj.camX !== undefined && proj.camY !== undefined
+  const camX = proj.camX ?? 0, camY = proj.camY ?? 0
   let championAuras = 0
   let groupBadges = 0
   let healerPulses = 0
@@ -453,14 +457,16 @@ export function drawLivingWorldEffects(
     const tile = s.y * map.width + s.x
     if (tile < 0 || tile >= map.width * map.height) continue
     if (s.owner !== player && !viewer.visible[tile]) continue
-    scratchViewPt.x = s.x * 16 - s.y * 8
-    scratchViewPt.y = s.y * 9 - perceivedHeight(map, viewer, tile) * 2
-    const pt = proj.toScreen(scratchViewPt)
-    const visibleOnScreen = !offscreen(proj, pt)
+    const vx = s.x * 16 - s.y * 8
+    const vy = s.y * 9 - perceivedHeight(map, viewer, tile) * 2
+    let ptx: number, pty: number
+    if (hasDirectCam) { ptx = camX + vx * z; pty = camY + vy * z }
+    else { scratchViewPt.x = vx; scratchViewPt.y = vy; const pt = proj.toScreen(scratchViewPt); ptx = pt.x; pty = pt.y }
+    const visibleOnScreen = !offscreenXY(proj, ptx, pty)
 
     if (isDoneGeo && visibleOnScreen) {
       // Compact finished-survey indicator above idle geologists so players can reassign them
-      const gx = pt.x, gy = pt.y - 24 * z
+      const gx = ptx, gy = pty - 24 * z
       ctx.fillStyle = '#1c1208e6'
       ctx.strokeStyle = '#fbbf24'
       ctx.lineWidth = 1.1
@@ -478,7 +484,7 @@ export function drawLivingWorldEffects(
     if (s.owner === player && s.soldier) {
       if (isFightingHome && visibleOnScreen) {
         // Subtle golden home-territory Kampfkraft defense shield glint during active duels on own soil
-        const sx = pt.x - 8 * z, sy = pt.y - 16 * z, sr = Math.max(3.2, 3.8 * z)
+        const sx = ptx - 8 * z, sy = pty - 16 * z, sr = Math.max(3.2, 3.8 * z)
         ctx.fillStyle = '#f5c542'
         ctx.strokeStyle = '#1c1208'
         ctx.lineWidth = 1
@@ -500,7 +506,7 @@ export function drawLivingWorldEffects(
           ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)'
           ctx.lineWidth = Math.max(1.2, 1.6 * z)
           ctx.beginPath()
-          ctx.arc(pt.x, pt.y + 1 * z, pulseR, 0, Math.PI * 2)
+          ctx.arc(ptx, pty + 1 * z, pulseR, 0, Math.PI * 2)
           ctx.stroke()
         }
       }
@@ -509,8 +515,8 @@ export function drawLivingWorldEffects(
       if (groupNum !== undefined && z >= 0.65) {
         groupBadges++
         if (visibleOnScreen) {
-          const gx = pt.x + 8 * z
-          const gy = pt.y - 16 * z
+          const gx = ptx + 8 * z
+          const gy = pty - 16 * z
           const r = Math.max(5.5, 6 * z)
           ctx.fillStyle = '#1c1208'
           ctx.strokeStyle = '#f5c542'
@@ -536,11 +542,11 @@ export function drawLivingWorldEffects(
       }
       if (liveCount > 0) {
         spellBadges += liveCount
-        if (visibleOnScreen) {
+        if (visibleOnScreen && !proj.hasAtlasSprites) {
           const r = Math.max(5.5, 6.2 * z)
           const spacing = r * 2.2
-          const startX = pt.x - ((liveCount - 1) * spacing) / 2
-          const by = pt.y - 24 * z
+          const startX = ptx - ((liveCount - 1) * spacing) / 2
+          const by = pty - 24 * z
           let drawnIdx = 0
           for (let ei = 0; ei < effects.length; ei++) {
             const ef = effects[ei]!
@@ -578,10 +584,12 @@ export function drawLivingWorldEffects(
     const tile = b.y * map.width + b.x
     if (tile < 0 || tile >= map.width * map.height) continue
     if (b.owner !== player && !viewer.visible[tile]) continue
-    scratchViewPt.x = b.x * 16 - b.y * 8
-    scratchViewPt.y = b.y * 9 - perceivedHeight(map, viewer, tile) * 2
-    const pt = proj.toScreen(scratchViewPt)
-    const visibleOnScreen = !offscreen(proj, pt)
+    const vx = b.x * 16 - b.y * 8
+    const vy = b.y * 9 - perceivedHeight(map, viewer, tile) * 2
+    let ptx: number, pty: number
+    if (hasDirectCam) { ptx = camX + vx * z; pty = camY + vy * z }
+    else { scratchViewPt.x = vx; scratchViewPt.y = vy; const pt = proj.toScreen(scratchViewPt); ptx = pt.x; pty = pt.y }
+    const visibleOnScreen = !offscreenXY(proj, ptx, pty)
 
     if (isActiveHealer) {
       healerPulses++
@@ -591,30 +599,30 @@ export function drawLivingWorldEffects(
         ctx.font = `800 ${Math.max(10, Math.round(11 * z))}px ui-sans-serif, system-ui`
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
-        ctx.fillText('+HP', pt.x, pt.y - lift)
+        ctx.fillText('+HP', ptx, pty - lift)
       }
     }
 
     if (isDamaged) {
       buildingFires++
-      if (visibleOnScreen) {
+      if (visibleOnScreen && !proj.hasAtlasSprites) {
         const ratio = b.health! / maxHp
         const smokeLift = proj.reduceMotion ? 14 * z : (10 + ((proj.frameTime * 0.018 + b.id * 11) % 18)) * z
         const smokeR = (ratio < 0.5 ? 6.5 : 4.8) * z
         ctx.fillStyle = ratio < 0.5 ? 'rgba(40, 34, 30, 0.58)' : 'rgba(110, 102, 94, 0.45)'
         ctx.beginPath()
-        ctx.arc(pt.x + 4 * z, pt.y - smokeLift - 10 * z, smokeR, 0, Math.PI * 2)
+        ctx.arc(ptx + 4 * z, pty - smokeLift - 10 * z, smokeR, 0, Math.PI * 2)
         ctx.fill()
         if (ratio < 0.5) {
           const flicker = proj.reduceMotion ? 1 : 0.8 + 0.3 * Math.sin(phase * 3.1 + b.id * 5)
           const flameH = (ratio < 0.25 ? 11 : 7.5) * z * flicker
           ctx.fillStyle = ratio < 0.25 ? 'rgba(249, 115, 22, 0.88)' : 'rgba(251, 146, 60, 0.8)'
           ctx.beginPath()
-          ctx.arc(pt.x - 3 * z, pt.y - 10 * z, flameH * 0.55, 0, Math.PI * 2)
+          ctx.arc(ptx - 3 * z, pty - 10 * z, flameH * 0.55, 0, Math.PI * 2)
           ctx.fill()
           ctx.fillStyle = 'rgba(254, 240, 138, 0.9)'
           ctx.beginPath()
-          ctx.arc(pt.x - 3 * z, pt.y - 11 * z, flameH * 0.28, 0, Math.PI * 2)
+          ctx.arc(ptx - 3 * z, pty - 11 * z, flameH * 0.28, 0, Math.PI * 2)
           ctx.fill()
         }
       }
@@ -625,8 +633,6 @@ export function drawLivingWorldEffects(
   const liq = liquidsOf(session.rules)
   const { swamp, water } = liq
   const mapLiq = (swamp || water) && !proj.reduceMotion ? mapLiquidsOf(map, liq) : null
-  const hasDirectCam = proj.camX !== undefined && proj.camY !== undefined
-  const camX = proj.camX ?? 0, camY = proj.camY ?? 0
   if (swamp && mapLiq?.hasSwamp && !proj.reduceMotion && z >= 0.65) {
     const stride = 2
     for (let b = 0; b < 16; b++) swampBubbleBuckets[b]!.length = 0
