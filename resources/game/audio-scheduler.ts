@@ -113,17 +113,17 @@ export function sampleWorkshopAmbience(session: Session, player: number, center:
     else if (activeCycle && (b.type === 'mill' || b.type === 'windmill')) { kind = 'mill'; prio = 3 }
     else if (activeCycle && b.type === 'bakery') { kind = 'bakery'; prio = 3 }
     else if (activeCycle && b.type === 'waterworks') { kind = 'waterworks'; prio = 3 }
-    else if (activeCycle && (b.type === 'winery' || b.type === 'brewery' || b.type === 'mead-brewery')) { kind = 'winery'; prio = 3 }
+    else if (activeCycle && (b.type === 'winery' || b.type === 'brewery' || b.type === 'mead-brewery' || b.type === 'distillery')) { kind = 'winery'; prio = 3 }
     else if (activeCycle && (b.type === 'coal-mine' || b.type === 'iron-mine' || b.type === 'gold-mine' || b.type === 'sulfur-mine' || b.type === 'gem-mine')) { kind = 'miner'; prio = 3 }
     else if (activeCycle && b.type === 'forester') { kind = 'forester'; prio = 2 }
-    else if (activeCycle && (b.type === 'small-temple' || b.type === 'large-temple' || b.type === 'big-temple')) { kind = 'temple'; prio = 2 }
-    else if (activeCycle && b.type === 'grain-farm') { kind = 'farm'; prio = 3 }
-    else if (activeCycle && b.type === 'charcoal-maker') { kind = 'charcoal'; prio = 3 }
+    else if (activeCycle && (b.type === 'small-temple' || b.type === 'large-temple' || b.type === 'big-temple' || b.type === 'alchemist')) { kind = 'temple'; prio = 2 }
+    else if (activeCycle && (b.type === 'grain-farm' || b.type === 'rice-farm')) { kind = 'farm'; prio = 3 }
+    else if (activeCycle && (b.type === 'charcoal-maker' || b.type === 'gunpowder-maker')) { kind = 'charcoal'; prio = 3 }
     else if (activeCycle && b.type === 'pig-farm') { kind = 'pigs'; prio = 2 }
     else if (activeCycle && b.type === 'donkey-farm') { kind = 'donkey'; prio = 2 }
     else if (activeCycle && b.type === 'slaughterhouse') { kind = 'butcher'; prio = 2 }
     else if (activeCycle && b.type === 'fisher') { kind = 'fisher'; prio = 2 }
-    else if (activeCycle && (b.type === 'siege-workshop' || b.type === 'catapult-workshop')) { kind = 'siege-workshop'; prio = 3 }
+    else if (activeCycle && (b.type === 'siege-workshop' || b.type === 'catapult-workshop' || b.type === 'catapult-hall' || b.type === 'ballista-hall' || b.type === 'cannon-hall' || b.type === 'gong-hall')) { kind = 'siege-workshop'; prio = 3 }
     else if (b.phase === 'active' && (b.type === 'harbor' || b.type === 'shipyard')) { kind = 'harbor'; prio = 2 }
     if (kind && (prio > bestPriority || (prio === bestPriority && dist < bestDist))) {
       bestKind = kind
@@ -167,7 +167,7 @@ export function sampleWorkshopAmbience(session: Session, player: number, center:
         }
       }
       if (treeCount >= 3 && sampleTile >= 0) {
-        bestKind = (session.state.tick % 3 === 0) ? 'wildlife' : 'birds'
+        bestKind = 'wildlife'
         bestTile = sampleTile
       }
     }
@@ -1179,22 +1179,23 @@ export class AudioScheduler {
     else if (buildingType === 'toolsmith') cueName = 'anvil-clang'
     else if (buildingType === 'iron-smelter') cueName = 'iron-smelter'
     else if (buildingType === 'gold-smelter') cueName = 'melter'
-    else if (buildingType === 'charcoal-maker') cueName = 'charcoal-burner'
+    else if (buildingType === 'charcoal-maker' || buildingType === 'gunpowder-maker') cueName = 'charcoal-burner'
     else if (buildingType === 'bakery') cueName = 'bakery'
     else if (buildingType === 'mill') cueName = 'mill'
     else if (buildingType === 'waterworks') cueName = 'waterworks'
-    else if (buildingType === 'winery' || buildingType === 'brewery' || buildingType === 'mead-brewery') cueName = 'winery'
+    else if (buildingType === 'winery' || buildingType === 'brewery' || buildingType === 'mead-brewery' || buildingType === 'distillery') cueName = 'winery'
     else if (buildingType === 'pig-farm') cueName = 'pigs'
     else if (buildingType === 'slaughterhouse') cueName = 'butcher'
     else if (buildingType === 'fisher') cueName = 'fisherman'
-    else if (buildingType === 'grain-farm') cueName = 'farmer-harvest'
+    else if (buildingType === 'grain-farm' || buildingType === 'rice-farm') cueName = 'farmer-harvest'
     else if (buildingType === 'beekeeper' || buildingType === 'apiary') cueName = 'bee-buzz'
     else if (buildingType.endsWith('-mine')) cueName = 'miner'
     else if (buildingType === 'small-temple' || buildingType === 'large-temple' || buildingType === 'big-temple') cueName = 'temple-chant'
+    else if (buildingType === 'alchemist') cueName = 'spell-chime'
     else if (buildingType === 'shipyard' || buildingType === 'harbor') cueName = 'harbor-bell'
     else if (buildingType === 'marketplace' || buildingType === 'donkey-farm') cueName = 'donkey-bell'
     else if (buildingType === 'healers-hut' || buildingType === 'healer') cueName = 'healer'
-    else if (buildingType === 'siege-workshop' || buildingType === 'catapult-workshop') cueName = 'catapult-load'
+    else if (buildingType === 'siege-workshop' || buildingType === 'catapult-workshop' || buildingType === 'catapult-hall' || buildingType === 'ballista-hall' || buildingType === 'cannon-hall' || buildingType === 'gong-hall') cueName = 'catapult-load'
     else if (buildingType === 'barracks' || buildingType === 'castle' || buildingType.includes('tower')) cueName = 'recruit'
     return this.trigger({
       id: 'sfx.inspect.' + buildingType,

@@ -77,7 +77,7 @@ export const OFFICIAL_MUSIC_TRACKS: Record<Race | 'battle' | 'title', readonly s
   egyptian: ['/audio/music/egyptian-1.mp3', '/audio/music/egyptian-2.mp3', '/audio/music/egyptian-3.mp3'],
   asian: ['/audio/music/asian-1.mp3', '/audio/music/asian-2.mp3', '/audio/music/asian-3.mp3'],
   amazon: ['/audio/music/amazon-1.mp3', '/audio/music/amazon-2.mp3', '/audio/music/amazon-3.mp3'],
-  battle: ['/audio/music/title-1.mp3'],
+  battle: ['/audio/music/roman-3.mp3', '/audio/music/egyptian-3.mp3', '/audio/music/asian-3.mp3', '/audio/music/amazon-3.mp3'],
   title: ['/audio/music/title-1.mp3'],
 }
 
@@ -134,7 +134,8 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.bee-buzz': 'bees',
   'sfx.ship-launch': 'shipLaunch',
   'sfx.ship-sail': 'shipSail',
-  'sfx.ship-sink': 'shipSink',
+  // Group 92 in Siedler3_00.dat is byte-identical to charcoalBurner; use authentic collapsing timber/impact instead.
+  'sfx.ship-sink': 'burningCollapse',
   'sfx.harbor-bell': 'harbor',
   'sfx.tower-horn': 'towerHorn',
   'sfx.thief-steal': 'thiefSteal',
@@ -159,7 +160,8 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.siege-impact': 'siege',
   'sfx.wildlife': 'wildlife',
   'sfx.forest-birds': 'birds',
-  'sfx.tool-missing': 'toolMissing',
+  // Group 106 in Siedler3_00.dat is byte-identical to the raid/under-attack siren (109); use a crisp UI reject cue instead.
+  'sfx.tool-missing': 'uiReject',
   'sfx.demolish': 'demolish',
   'sfx.divine-intervention': 'divine',
   'sfx.temple-chant': 'templeChant',
@@ -171,7 +173,8 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.spell-transform': 'spellTransform',
   'sfx.magic-eye': 'magicEye',
   'sfx.recruit': 'towerHorn',
-  'sfx.promotion': 'promotion',
+  // Group 90 v0 in Siedler3_00.dat is byte-identical to earthRumble; use the authentic brass fanfare instead.
+  'sfx.promotion': 'spellFanfare',
   'sfx.ui-click': 'click',
   'sfx.ui-confirm': 'uiConfirm',
   'sfx.ui-tab': 'uiTab',
@@ -704,11 +707,12 @@ export function createWebAudioBackend(): WebAudioBackend {
 
       // Stream genuine 1998/1999 CD-Audio faction soundtrack on demand via HTMLAudioElement
       // (zero PCM decode spike, works offline in desktop .app and streamed over HTTP/2 on web).
+      const officialRaceTracks = OFFICIAL_MUSIC_TRACKS[race] ?? OFFICIAL_MUSIC_TRACKS.roman
       const trackUrls = titleMode
         ? OFFICIAL_MUSIC_TRACKS.title
         : battleMode
-          ? OFFICIAL_MUSIC_TRACKS.battle
-          : (OFFICIAL_MUSIC_TRACKS[race] ?? OFFICIAL_MUSIC_TRACKS.roman)
+          ? [officialRaceTracks[2] ?? officialRaceTracks[0]!, ...officialRaceTracks]
+          : officialRaceTracks
       if (typeof Audio !== 'undefined' && trackUrls.length > 0) {
         let trackIdx = 0
         let consecutiveErrors = 0
@@ -859,19 +863,44 @@ export function createWebAudioBackend(): WebAudioBackend {
         return handle
       }
       if (cue.id === 'weather.dusk') {
-        // Gentle twilight crickets chirp loop.
-        repeat(() => {
-          playRecipe({
-            tones: [
-              { freq: 3920, type: 'sine', duration: 0.06, gain: 0.018 },
-              { freq: 3960, type: 'sine', delay: 0.09, duration: 0.06, gain: 0.016 },
-              { freq: 3920, type: 'sine', delay: 0.18, duration: 0.07, gain: 0.014 },
-            ],
-          })
-        }, 4200)
+        // Prefer warm filtered original forest/wildlife bed at dusk rather than harsh sine oscillators.
+        const duskBuf = pickBuffer(cue.id, 'forest') ?? pickBuffer(cue.id, 'wildlife')
+        if (duskBuf) {
+          const src = ctx.createBufferSource()
+          src.buffer = duskBuf
+          src.loop = true
+          const extras: AudioNode[] = []
+          if (typeof ctx.createBiquadFilter === 'function') {
+            const lp = ctx.createBiquadFilter()
+            lp.type = 'lowpass'
+            lp.frequency.value = 1800
+            extras.push(lp)
+          }
+          const level = ctx.createGain()
+          level.gain.value = 0.09
+          start(src, level, undefined, 0, extras)
+          return handle
+        }
         return handle
       }
       if (cue.id === 'weather.mist') {
+        const mistBuf = pickBuffer(cue.id, 'mountain') ?? pickBuffer(cue.id, 'forest')
+        if (mistBuf) {
+          const src = ctx.createBufferSource()
+          src.buffer = mistBuf
+          src.loop = true
+          const extras: AudioNode[] = []
+          if (typeof ctx.createBiquadFilter === 'function') {
+            const lp = ctx.createBiquadFilter()
+            lp.type = 'lowpass'
+            lp.frequency.value = 900
+            extras.push(lp)
+          }
+          const level = ctx.createGain()
+          level.gain.value = 0.08
+          start(src, level, undefined, 0, extras)
+          return handle
+        }
         const nb = ensureNoiseBuffer(ctx)
         const src = ctx.createBufferSource()
         src.buffer = nb
@@ -885,7 +914,7 @@ export function createWebAudioBackend(): WebAudioBackend {
           extras.push(bp)
         }
         const level = ctx.createGain()
-        level.gain.value = 0.055
+        level.gain.value = 0.045
         start(src, level, undefined, 0, extras)
         return handle
       }
@@ -904,25 +933,8 @@ export function createWebAudioBackend(): WebAudioBackend {
           }
           breezeBuffer = breeze
         }
+        // Gentle open-meadow breeze bed; stereo bird chirps are scheduled cleanly by AudioScheduler.updateBiomeMix().
         sample(breezeBuffer, cue.id === 'ambience.mountain' ? 0.056 : 0.028, true)
-        if (decoded) {
-          // Organic randomized interval so meadow bird chirps never sound metronomic.
-          let chirpTimer: ReturnType<typeof setTimeout> | null = null
-          const scheduleChirp = () => {
-            if (handle.stopped || disposed) return
-            const waitMs = 9000 + Math.round(Math.random() * 11000)
-            chirpTimer = setTimeout(() => {
-              if (handle.stopped || disposed) return
-              if (!handle.suspended && ctx.state === 'running') {
-                const birdSample = pickBuffer(cue.id, mappedKey) ?? decoded
-                sample(birdSample, 0.24, false, true)
-              }
-              scheduleChirp()
-            }, waitMs)
-          }
-          cleanup.push(() => { if (chirpTimer) clearTimeout(chirpTimer) })
-          scheduleChirp()
-        }
       }
       return handle
     }
