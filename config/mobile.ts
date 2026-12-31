@@ -52,7 +52,44 @@ export default {
     urlSchemes: ['settlers3'],
     privacy: {
       tracking: false,
-      collectedDataTypes: [],
+      collectedDataTypes: [
+        {
+          type: 'NSPrivacyCollectedDataTypeEmailAddress',
+          linked: true,
+          tracking: false,
+          purposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+        },
+        {
+          type: 'NSPrivacyCollectedDataTypeName',
+          linked: true,
+          tracking: false,
+          purposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+        },
+        {
+          type: 'NSPrivacyCollectedDataTypeUserID',
+          linked: true,
+          tracking: false,
+          purposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+        },
+        {
+          type: 'NSPrivacyCollectedDataTypeGameplayContent',
+          linked: true,
+          tracking: false,
+          purposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+        },
+        {
+          type: 'NSPrivacyCollectedDataTypeOtherUserContent',
+          linked: true,
+          tracking: false,
+          purposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+        },
+        {
+          type: 'NSPrivacyCollectedDataTypeDeviceID',
+          linked: true,
+          tracking: false,
+          purposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+        },
+      ],
       accessedApiTypes: [
         {
           type: 'NSPrivacyAccessedAPICategoryUserDefaults',

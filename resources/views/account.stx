@@ -1,0 +1,186 @@
+<script server>
+definePageMeta({ middleware: ['auth'] })
+</script>
+<script client>
+import { accountApiRequest, signOutSession } from '../game/engagement-client'
+
+const currentPassword = state('')
+const newPassword = state('')
+const confirmPassword = state('')
+const deletePassword = state('')
+const deleteConfirmText = state('')
+const busy = state('')
+const notice = state('')
+const error = state('')
+
+async function handleChangePassword(): Promise<void> {
+  if (busy()) return
+  if (newPassword().length < 8) { error.set('New password must be at least 8 characters.'); return }
+  if (newPassword() !== confirmPassword()) { error.set('New passwords do not match.'); return }
+  busy.set('password')
+  error.set('')
+  notice.set('')
+  try {
+    await accountApiRequest('PUT', '/me/password', {
+      current_password: currentPassword(),
+      password: newPassword(),
+      password_confirmation: confirmPassword(),
+    })
+    currentPassword.set('')
+    newPassword.set('')
+    confirmPassword.set('')
+    notice.set('Password updated and other active sessions signed out.')
+    toast.success('Password updated.')
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Could not update password.')
+  }
+  finally {
+    busy.set('')
+  }
+}
+
+async function handleSignOutAll(): Promise<void> {
+  if (busy()) return
+  busy.set('logout-all')
+  error.set('')
+  notice.set('')
+  try {
+    await accountApiRequest('POST', '/logout-all')
+    await signOutSession()
+    navigate('/login', { reload: true })
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Could not sign out all devices.')
+  }
+  finally {
+    busy.set('')
+  }
+}
+
+async function handleResendVerification(): Promise<void> {
+  if (busy()) return
+  busy.set('verify')
+  error.set('')
+  notice.set('')
+  try {
+    await accountApiRequest('POST', '/email/verification-notification')
+    notice.set('Verification email dispatched. Check your inbox.')
+    toast.success('Verification email sent.')
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Could not resend verification email.')
+  }
+  finally {
+    busy.set('')
+  }
+}
+
+async function handleDeleteAccount(): Promise<void> {
+  if (busy()) return
+  if (deleteConfirmText().trim().toUpperCase() !== 'DELETE') {
+    error.set('Type DELETE in the confirmation box to permanently erase your account.')
+    return
+  }
+  if (!deletePassword().trim()) {
+    error.set('Enter your current password to confirm account deletion.')
+    return
+  }
+  busy.set('delete')
+  error.set('')
+  notice.set('')
+  try {
+    await accountApiRequest('DELETE', '/api/me', { password: deletePassword() })
+    await signOutSession()
+    navigate('/', { reload: true })
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Could not delete account.')
+  }
+  finally {
+    busy.set('')
+  }
+}
+</script>
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="apple-touch-icon" href="/images/logo-512.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <title>Account, Security &amp; Privacy | The Settlers III Remake</title>
+</head>
+<body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950">
+  <SiteShell>
+    <main class="mx-auto px-4 py-10 max-w-3xl space-y-6">
+      <div class="flex flex-wrap gap-3 items-center justify-between">
+        <div>
+          <h1 class="m-0 font-bold font-serif text-3xl text-stone-950 dark:text-amber-100">Account, Security &amp; Privacy</h1>
+          <p class="m-0 mt-1 text-sm text-stone-700 dark:text-amber-200/75">Manage your password, active sessions, GDPR data export, and permanent account erasure.</p>
+        </div>
+        <a href="/profile" class="px-3.5 py-2 font-semibold no-underline text-xs text-stone-900 dark:text-amber-200 bg-amber-200/60 dark:bg-stone-900 border border-amber-600/35 rounded-xl">Commander Profile →</a>
+      </div>
+
+      <div role="status" aria-live="polite" :class="notice() ? 'p-3.5 text-sm text-emerald-950 dark:text-emerald-100 bg-emerald-500/15 border border-emerald-500/45 rounded-xl' : 'sr-only'">{{ notice() }}</div>
+      <div :if="error()" role="alert" class="p-3.5 text-sm text-red-900 dark:text-amber-200 bg-red-500/15 border border-red-500/45 rounded-xl">{{ error() }}</div>
+
+      <!-- Change Password -->
+      <section class="p-5 space-y-3 bg-white/85 dark:bg-stone-900/85 border border-amber-700/25 rounded-2xl">
+        <h2 class="m-0 font-bold font-serif text-lg">Change Password</h2>
+        <p class="m-0 text-xs text-stone-600 dark:text-stone-400">Updating your password automatically revokes all other active sessions across web and native devices.</p>
+        <div class="grid gap-3 sm:grid-cols-3">
+          <label class="text-xs font-semibold">Current Password
+            <input type="password" autocomplete="current-password" class="block mt-1 px-3 py-2 w-full text-sm bg-amber-50/70 dark:bg-stone-950 border border-amber-700/35 rounded-lg" :value="currentPassword()" @input="currentPassword.set($event.target.value)">
+          </label>
+          <label class="text-xs font-semibold">New Password
+            <input type="password" autocomplete="new-password" class="block mt-1 px-3 py-2 w-full text-sm bg-amber-50/70 dark:bg-stone-950 border border-amber-700/35 rounded-lg" :value="newPassword()" @input="newPassword.set($event.target.value)">
+          </label>
+          <label class="text-xs font-semibold">Confirm New Password
+            <input type="password" autocomplete="new-password" class="block mt-1 px-3 py-2 w-full text-sm bg-amber-50/70 dark:bg-stone-950 border border-amber-700/35 rounded-lg" :value="confirmPassword()" @input="confirmPassword.set($event.target.value)">
+          </label>
+        </div>
+        <button type="button" class="px-4 py-2.5 min-h-11 font-bold text-xs text-stone-950 bg-amber-400 hover:bg-amber-300 border-0 rounded-xl cursor-pointer" :disabled="busy() === 'password'" @click="handleChangePassword()">{{ busy() === 'password' ? 'Updating...' : 'Update Password' }}</button>
+      </section>
+
+      <!-- Sessions & Email Verification -->
+      <section class="p-5 space-y-3 bg-white/85 dark:bg-stone-900/85 border border-amber-700/25 rounded-2xl">
+        <h2 class="m-0 font-bold font-serif text-lg">Sessions &amp; Email Verification</h2>
+        <div class="flex flex-wrap gap-3">
+          <button type="button" class="px-4 py-2.5 min-h-11 font-semibold text-xs text-stone-900 dark:text-amber-100 bg-amber-200/60 dark:bg-stone-800 border border-amber-600/40 rounded-xl cursor-pointer" :disabled="busy() === 'verify'" @click="handleResendVerification()">{{ busy() === 'verify' ? 'Sending...' : 'Resend Verification Email' }}</button>
+          <button type="button" class="px-4 py-2.5 min-h-11 font-semibold text-xs text-amber-100 bg-stone-800 hover:bg-stone-700 border border-amber-500/35 rounded-xl cursor-pointer" :disabled="busy() === 'logout-all'" @click="handleSignOutAll()">{{ busy() === 'logout-all' ? 'Signing Out...' : 'Sign Out All Devices' }}</button>
+        </div>
+      </section>
+
+      <!-- GDPR Data Export -->
+      <section class="p-5 space-y-3 bg-white/85 dark:bg-stone-900/85 border border-amber-700/25 rounded-2xl">
+        <h2 class="m-0 font-bold font-serif text-lg">Download Your Data (GDPR Art. 15 / 20)</h2>
+        <p class="m-0 text-xs text-stone-600 dark:text-stone-400">Export a portable JSON archive of your account profile, Eternal Empire, highscores, daily trials, cloud save metadata, Workshop items, and notification settings.</p>
+        <div class="flex flex-wrap gap-3">
+          <a href="/api/social/export" download="settlers-iii-account-export.json" class="inline-flex items-center px-4 py-2.5 min-h-11 font-bold no-underline text-xs text-stone-950 bg-amber-400 hover:bg-amber-300 rounded-xl">Download Game Data (JSON)</a>
+          <a href="/me/data-export" download="stacks-account-export.json" class="inline-flex items-center px-4 py-2.5 min-h-11 font-semibold no-underline text-xs text-stone-900 dark:text-amber-100 bg-amber-200/60 dark:bg-stone-800 border border-amber-600/35 rounded-xl">Download Core Auth Export</a>
+        </div>
+      </section>
+
+      <!-- Permanent Account Deletion (Apple 5.1.1(v) & GDPR Art. 17) -->
+      <section class="p-5 space-y-3 bg-red-950/10 dark:bg-red-950/35 border border-red-500/45 rounded-2xl" aria-label="Delete account permanently">
+        <h2 class="m-0 font-bold font-serif text-lg text-red-900 dark:text-red-300">Permanently Delete Account</h2>
+        <p class="m-0 text-xs text-stone-700 dark:text-stone-300">This immediately and irreversibly deletes your account, Eternal Empire capitals, cloud saves, highscores, Daily streaks, friendships, DMs, Workshop items, and push tokens. Guild leadership automatically transfers to the next senior member.</p>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="text-xs font-semibold">Current Password
+            <input type="password" autocomplete="current-password" class="block mt-1 px-3 py-2 w-full text-sm bg-white dark:bg-stone-950 border border-red-500/40 rounded-lg" :value="deletePassword()" @input="deletePassword.set($event.target.value)">
+          </label>
+          <label class="text-xs font-semibold">Type DELETE to confirm
+            <input type="text" placeholder="DELETE" class="block mt-1 px-3 py-2 w-full font-mono text-sm uppercase bg-white dark:bg-stone-950 border border-red-500/40 rounded-lg" :value="deleteConfirmText()" @input="deleteConfirmText.set($event.target.value)">
+          </label>
+        </div>
+        <button type="button" class="px-5 py-2.5 min-h-11 font-bold text-xs text-white bg-red-700 hover:bg-red-600 border-0 rounded-xl cursor-pointer" :disabled="busy() === 'delete'" @click="handleDeleteAccount()">{{ busy() === 'delete' ? 'Erasing Account...' : 'Delete My Account Permanently' }}</button>
+      </section>
+    </main>
+  </SiteShell>
+</body>
+</html>

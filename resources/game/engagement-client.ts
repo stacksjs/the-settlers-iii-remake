@@ -323,6 +323,17 @@ export const saveNotificationPrefs = (patch: Partial<NotificationPrefsMatrix>) =
 export const postOneClickUnsubscribe = (token: string) =>
   engagementApi<{ ok: boolean, channel: string, category: string }>('POST', '/api/engagement/unsubscribe', { token })
 
+export const accountApiRequest = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: Record<string, unknown>) =>
+  engagementApi<Record<string, unknown>>(method, path, body)
+
+export const reportAbuseContent = (payload: {
+  targetType: 'player' | 'dm' | 'guild_chat' | 'workshop_map' | 'workshop_comment' | 'tournament' | 'kingdom'
+  targetId: string
+  targetUserId?: number
+  reason: 'harassment' | 'hate_speech' | 'spam' | 'cheating' | 'inappropriate_name' | 'other'
+  details?: string
+}) => engagementApi<{ ok: true, id: number, status: 'open' }>('POST', '/api/social/report', payload)
+
 export function detectBrowserTimezone(): string {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' }
 }

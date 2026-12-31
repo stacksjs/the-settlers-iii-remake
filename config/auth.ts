@@ -1,5 +1,6 @@
 import type { AuthConfig } from '@stacksjs/types'
 import { env } from '@stacksjs/env'
+import { eraseGameAccountData } from '../app/Security/AccountErasure'
 
 const tokenExpiry = env.AUTH_TOKEN_EXPIRY || 60 * 60 * 1000
 
@@ -164,6 +165,8 @@ export default {
    * Registration policy, including the Terms of Service and Privacy Policy
    * links shown on `/register` and verified by `RegisterAction`.
    */
+  beforeUserDelete: eraseGameAccountData,
+
   registration: {
     terms: {
       url: '/terms',

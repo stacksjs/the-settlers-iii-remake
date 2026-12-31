@@ -2,29 +2,38 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="apple-touch-icon" href="/images/logo-512.png">
   <link rel="manifest" href="/manifest.webmanifest">
-  <title>Privacy | The Settlers III Remake</title>
+  <title>Privacy Policy | The Settlers III Remake</title>
 </head>
 <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-page-body">
-  <LegalPage title="Privacy" summary="What this site keeps about you, and what it does not.">
+  <LegalPage title="Privacy Policy" summary="Exactly what data this service stores, why we keep it, and how you can export or delete it anytime.">
     <section>
-      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">What we store</h2>
-      <p class="m-0 text-stone-700 dark:text-stone-300">Your name, email address and a hashed password, plus the session token that keeps you signed in. Nothing else about you is collected on the server.</p>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">1. Account &amp; Authentication Data</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">When you register, we store your display name, email address, bcrypt-hashed password, and session/refresh tokens (and optional 2FA/passkey credentials). We also process IP addresses temporarily in memory for rate limiting, abuse prevention, and security logging. Legal basis: performance of contract (GDPR Art. 6(1)(b)) and legitimate interest in service security (Art. 6(1)(f)).</p>
     </section>
     <section>
-      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">Your game</h2>
-      <p class="m-0 text-stone-700 dark:text-stone-300">Settlements are saved in your browser on your device and are not uploaded.</p>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">2. Gameplay, Cloud Saves &amp; Social Data</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">If you sign in, we store your commander profile (handle, favorite civilization, optional bio, motto, guild tag, last-seen status), up to 8 cloud settlement saves, campaign progress, Hall of Fame scores and optional match replays, Daily Frontier Trial/Puzzle records, Royal Chronicle streaks and deeds, Eternal Empire persistent colony/world/battle records, friendships, blocks, direct messages, guild chat, and Community Workshop maps/comments/votes. Guest solo settlements stay in your browser local storage until you choose to sign in.</p>
     </section>
     <section>
-      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">Cookies</h2>
-      <p class="m-0 text-stone-700 dark:text-stone-300">A sign-in cookie and a security token that protects forms. There is no advertising or tracking cookie.</p>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">3. Opt-In Notifications &amp; Push Tokens</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">Email reminders (Streak Rescue, Weekly Chronicle) and Web/Native Push notifications (APNs, FCM, Web Push) are strictly opt-in. When enabled, we store encrypted push endpoint tokens and your notification preferences, timezone, quiet hours, and language. Every email contains a one-click RFC 8058 unsubscribe link, and push devices can be disconnected anytime in Account or Profile Alert Settings.</p>
     </section>
     <section>
-      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">Your choices</h2>
-      <p class="m-0 text-stone-700 dark:text-stone-300">Email <a href="mailto:chris@stacksjs.com" class="font-semibold text-red-900 dark:text-amber-400">chris@stacksjs.com</a> to see or delete your account data.</p>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">4. Cookies &amp; Privacy-First Analytics</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">We use strictly necessary first-party cookies for authentication (<code>HttpOnly</code>, <code>SameSite=Lax</code>, <code>Secure</code>) and CSRF form protection. We do not use advertising cookies, cross-site trackers, or sell personal data. We record aggregate product milestones (such as first daily trial or empire age reached) and cookieless pageview counts via AnalyticsHQ to monitor game health.</p>
+    </section>
+    <section>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">5. Retention, Subprocessors &amp; Age Requirement</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">Account data is retained while your account is active. Expired marches, old battle reports (beyond 50 per player or 90 days), read notifications (30 days), and stale room invites are automatically pruned nightly. Infrastructure subprocessors include Hetzner (hosting), CommsHQ/SES (transactional email), Apple APNs / Google FCM (opt-in native push), and AnalyticsHQ (cookieless metrics). You must be at least 13 years old (or 16 in the EEA/UK where required) to create an account.</p>
+    </section>
+    <section>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">6. Your Rights: Self-Service Export &amp; Account Deletion</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">Signed-in players can download a complete JSON copy of their account and game data or permanently delete their account and all associated records immediately from <a href="/account" class="font-semibold text-red-900 dark:text-amber-400">Account &amp; Privacy Settings</a> (and inside Settings on the iOS/macOS app). You may also contact <a href="mailto:chris@stacksjs.com" class="font-semibold text-red-900 dark:text-amber-400">chris@stacksjs.com</a> for any privacy request.</p>
     </section>
   </LegalPage>
 </body>

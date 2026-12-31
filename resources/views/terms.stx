@@ -2,29 +2,34 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="apple-touch-icon" href="/images/logo-512.png">
   <link rel="manifest" href="/manifest.webmanifest">
-  <title>Terms | The Settlers III Remake</title>
+  <title>Terms of Service | The Settlers III Remake</title>
 </head>
 <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-page-body">
-  <LegalPage title="Terms of Service" summary="Plain terms for using this free fan project.">
+  <LegalPage title="Terms of Service" summary="Fair-play rules and plain terms for using this free community project.">
     <section>
-      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">The service</h2>
-      <p class="m-0 text-stone-700 dark:text-stone-300">This site lets you create a free account and play a browser remake of The Settlers III. It is provided as is, without warranty, and may change or stop at any time. Your settlement is saved on your device; clearing browser data removes it.</p>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">1. The Service</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">This site and its companion macOS/iOS apps provide a free, non-commercial strategy game with solo play, online multiplayer, Daily Trials, the persistent Eternal Empire, and a Community Map Workshop. The service is provided as is, without warranty, and may evolve over time.</p>
     </section>
     <section>
-      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">Your account</h2>
-      <p class="m-0 text-stone-700 dark:text-stone-300">Keep your password private and use an email address you control. You are responsible for activity under your account. Do not attack, overload or probe the service, or use it to harm others.</p>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">2. Accounts, Fair Play &amp; Community Conduct</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">You must be at least 13 years old (or 16 in the EEA/UK where required) to register. Keep your credentials private. Cheating, score forgery, multi-account alt-feeding, win-trading, hate speech, harassment, spam, or exploiting bugs to harm other players is prohibited and may result in chat mutes, content removal, or account suspension. Use the in-app Report tool or email <a href="mailto:chris@stacksjs.com" class="font-semibold text-red-900 dark:text-amber-400">chris@stacksjs.com</a> to report abuse.</p>
     </section>
     <section>
-      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">Original game material</h2>
-      <p class="m-0 text-stone-700 dark:text-stone-300">The Settlers III art and sound belong to Blue Byte and Ubisoft and are shown here as an unofficial fan project, with credit. They are for playing in this remake only; do not copy them out of it. See <a href="/credits" class="font-semibold text-red-900 dark:text-amber-400">Credits</a>. Rights holders can ask for removal at <a href="mailto:chris@stacksjs.com" class="font-semibold text-red-900 dark:text-amber-400">chris@stacksjs.com</a>.</p>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">3. User-Generated Content</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">Maps, scenarios, comments, and profiles you publish to the Community Workshop remain yours, and you grant us a non-exclusive license to host and display them to other players. You may delete your own maps and comments at any time; moderators may remove abusive content.</p>
     </section>
     <section>
-      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">Ending your account</h2>
-      <p class="m-0 text-stone-700 dark:text-stone-300">You may stop using the site at any time, and ask for your account to be deleted by email. Accounts may be removed for abuse.</p>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">4. Original Game Material</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">The Settlers III art and sound belong to Blue Byte and Ubisoft and are referenced here as an unofficial non-commercial fan project with full attribution. Do not redistribute original assets. See <a href="/credits" class="font-semibold text-red-900 dark:text-amber-400">Credits</a>. Rights holders may contact <a href="mailto:chris@stacksjs.com" class="font-semibold text-red-900 dark:text-amber-400">chris@stacksjs.com</a> for immediate removal.</p>
+    </section>
+    <section>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">5. Ending Your Account</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">You may permanently export or delete your account at any time from <a href="/account" class="font-semibold text-red-900 dark:text-amber-400">Account Settings</a> or inside the iOS/macOS app Settings screen. See our <a href="/privacy" class="font-semibold text-red-900 dark:text-amber-400">Privacy Policy</a> for full deletion details.</p>
     </section>
   </LegalPage>
 </body>
