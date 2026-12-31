@@ -15,6 +15,7 @@ export interface SelectedUnitCard {
   x: number
   y: number
   canHeal: boolean
+  breakdown: { profession: string, count: number }[]
 }
 
 export interface PlacementHint {
@@ -73,6 +74,21 @@ export function buildSelectedUnitCard(
   const maxHp = rule ? soldierMaxHealthFor(session.context, player, baseMaxHp) : baseMaxHp
   const hp = s.soldier?.health ?? s.thief?.health ?? maxHp
   const thiefDuty = s.thief ? (s.thief.steal ? 'stealing' : s.thief.target >= 0 ? 'infiltrating' : 'scouting') : 'standing'
+  const classCounts = new Map<string, number>()
+  if (troopIds.length > 0) {
+    for (let i = 0; i < troopIds.length; i++) {
+      const unit = session.state.settlers.get(troopIds[i]!)
+      if (!unit || unit.owner !== player || unit.inside || unit.aboard !== undefined) continue
+      classCounts.set(unit.profession, (classCounts.get(unit.profession) ?? 0) + 1)
+    }
+  }
+  else {
+    classCounts.set(s.profession, 1)
+  }
+  const CLASS_ORDER: Record<string, number> = { swordsman: 0, pikeman: 1, bowman: 2 }
+  const breakdown = [...classCounts.entries()]
+    .sort((a, b) => (CLASS_ORDER[a[0]] ?? 9) - (CLASS_ORDER[b[0]] ?? 9) || a[0].localeCompare(b[0]))
+    .map(([profession, count]) => ({ profession, count }))
   return {
     id: s.id,
     count: troopIds.length > 0 ? troopIds.length : 1,
@@ -85,5 +101,6 @@ export function buildSelectedUnitCard(
     x: s.x,
     y: s.y,
     canHeal: Boolean(s.soldier && hp < maxHp && hasHealerHut),
+    breakdown,
   }
 }

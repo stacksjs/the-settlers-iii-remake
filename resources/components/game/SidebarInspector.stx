@@ -13,6 +13,12 @@
     </div>
     <progress :value="view().selectedUnit!.health" :max="view().selectedUnit!.maxHealth" aria-label="Unit health"></progress>
   </div>
+  <div :if="view().selectedUnit!.breakdown.length > 1" class="flex flex-wrap gap-1 mt-1.5" role="group" aria-label="Filter squad by unit class">
+    <button :for="cls in view().selectedUnit!.breakdown" :key="cls.profession" type="button" class="text-button inline-flex items-center gap-1 capitalize" :title="'Select only ' + cls.profession + 's'" @click="game?.filterMarkedClass(cls.profession)">
+      <img :src="unitIconDataUrl(cls.profession, view().civilization)" alt="" width="16" height="16" class="block h-4 w-4 shrink-0">
+      <span>{{ cls.count }} {{ cls.profession }}</span>
+    </button>
+  </div>
   <div class="flex flex-wrap gap-1.5 mt-2">
     <button type="button" class="text-button" :aria-pressed="view().selectedUnit!.stance === 'aggressive'" @click="game?.setSoldierStance('aggressive')">Aggressive</button>
     <button type="button" class="text-button" :aria-pressed="view().selectedUnit!.stance === 'hold'" @click="game?.setSoldierStance('hold')">Hold Ground</button>
@@ -53,6 +59,13 @@
     </div>
   </div>
   <progress :if="view().selected?.progress != null" :value="view().selected?.progress" max="1" :aria-label="label('play.progress')"></progress>
+  <div :if="view().selected?.progress == null && view().selected?.cycleProgress != null && !view().selected?.suspended" class="my-1.5">
+    <div class="flex justify-between text-[11px] mb-0.5 tabular-nums opacity-85">
+      <span>Production cycle</span>
+      <span>{{ Math.round((view().selected?.cycleProgress ?? 0) * 100) }}%</span>
+    </div>
+    <progress :value="view().selected?.cycleProgress ?? 0" max="1" aria-label="Production cycle progress"></progress>
+  </div>
   <ol :if="view().selected?.position" class="build-stepper" aria-label="Construction stages">
     <li :data-state="view().selected?.phase === 'leveling' ? 'active' : 'done'">1. Level</li>
     <li :data-state="view().selected?.phase === 'leveling' ? 'pending' : (view().selected?.supplies?.some(s => s.missing > 0) ? 'active' : 'done')">2. Supply</li>
@@ -94,8 +107,9 @@
     </div>
     <p class="guard-refusal" :if="view().selected?.fort?.refusal" role="alert">{{ view().selected?.fort?.refusal }}</p>
     <div :for="guard in fortRoster()" :key="guard.id" class="guard-row" :data-guard="guard.id" :data-duty="guard.duty">
-      <strong>{{ label('guard.' + guard.profession) }} #{{ guard.id }}</strong>
+      <strong>{{ label('guard.' + guard.profession) }} #{{ guard.id }} <span class="text-amber-300" aria-hidden="true">{{ '★'.repeat(Math.max(1, Math.min(3, guard.rank))) }}</span></strong>
       <div>{{ t('guard.rank', locale(), { rank: guard.rank, hp: guard.health, max: guard.full }) }}</div>
+      <progress class="guard-hp-bar" :value="guard.health" :max="guard.full" aria-label="Guard health"></progress>
       <span>{{ label('guard.' + guard.duty) }}</span>
       <button type="button" class="text-button" :if="view().selected?.fort?.canOrder && guard.duty === 'incoming'" data-duty-action="cancel" @click="game?.guardOrder({ action: 'cancel', soldier: guard.id })">{{ label('guard.cancel') }}</button>
       <button type="button" class="text-button" :if="view().selected?.fort?.canOrder && guard.duty === 'inside'" data-duty-action="release" :disabled="(view().selected?.fort?.inside ?? 0) <= 1" @click="game?.guardOrder({ action: 'release', soldier: guard.id })">{{ label('guard.release') }}</button>
@@ -184,6 +198,7 @@
     <button type="button" class="text-button" @click="choose('trade-target:' + view().selected?.id + ':stone')">Send stone</button>
     <button type="button" class="text-button" @click="choose('trade-target:' + view().selected?.id + ':iron')">Send iron</button>
     <button type="button" class="text-button" @click="choose('trade-target:' + view().selected?.id + ':gold')">Send gold</button>
+    <button type="button" class="text-button" @click="choose('trade-target:' + view().selected?.id + ':' + (view().civilization === 'egyptian' ? 'beer' : view().civilization === 'asian' ? 'rice-wine' : view().civilization === 'amazon' ? 'mead' : 'wine'))">Send {{ view().civilization === 'egyptian' ? 'beer' : view().civilization === 'asian' ? 'rice wine' : view().civilization === 'amazon' ? 'mead' : 'wine' }}</button>
   </div>
   <div :if="view().canLandOnShore && view().selected?.phase === 'active' && view().selected?.type === 'harbor'" class="mt-2" aria-label="Land goods on your own shore">
     <p class="worker-line">Land goods on your own shore, for land that has no landing dock yet. Choose the goods, then click the shore.</p>
@@ -242,4 +257,5 @@
 .unit-inspector { padding:10px 6px; border-bottom:1px solid var(--line); }
 .unit-inspector .building-status { display:block; margin:4px 0 0; }
 .unit-inspector .text-button { white-space:normal; overflow-wrap:anywhere; max-width:100%; }
+.guard-hp-bar { width:100%; height:4px; margin:2px 0 3px; }
 </style>

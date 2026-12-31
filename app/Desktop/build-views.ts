@@ -263,7 +263,7 @@ try {
   }
   const targetImages = join(outDir, 'images')
   mkdirSync(targetImages, { recursive: true })
-  for (const name of ['favicon-32x32.png', 'favicon-64x64.png', 'app-icon-128.png', 'apple-touch-icon.png', 'app-icon-192.png', 'logo-512.png', 'icon-maskable-512.png', 'logo-helm.webp', 'logo-heads.webp', 'start-screen-bg.webp']) {
+  for (const name of ['favicon-32x32.png', 'favicon-64x64.png', 'logo-helm.webp', 'logo-heads.webp', 'start-screen-bg.webp']) {
     const file = join(root, 'public/images', name)
     if (existsSync(file)) cpSync(file, join(targetImages, name))
   }

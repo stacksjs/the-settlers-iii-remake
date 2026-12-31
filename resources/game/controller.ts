@@ -519,9 +519,23 @@ function inspect(session: Session, id: number, me: number, locale: SupportedLoca
     if (amt > 0) refundParts.push(`${amt} ${locale === 'en' ? good : t('good.' + good, locale)}`)
   }
   const demolishRefund = b.type !== 'castle' && refundParts.length ? `Returns ${refundParts.join(' + ')}` : null
+  const workflowTicks = (() => {
+    if (b.phase !== 'active' || b.cycle <= 0) return 0
+    const wf = rule.workflow
+    if ('work' in wf && typeof wf.work === 'number' && wf.work > 0) return wf.work
+    if (rule.siege?.buildWork) return rule.siege.buildWork
+    if (rule.shipyard?.buildWork) return rule.shipyard.buildWork
+    if (rule.donkeyBreed?.work) return rule.donkeyBreed.work
+    if (rule.heal?.ticks) return rule.heal.ticks
+    if (rule.temple === 'small') return session.rules.religion?.offerTicks ?? 0
+    if (rule.temple === 'large') return session.rules.religion?.priestTicks ?? 0
+    return 0
+  })()
+  const cycleProgress = workflowTicks > 0 ? Math.max(0.04, Math.min(1, 1 - (b.cycle / workflowTicks))) : null
   return {
     id: b.id, type: b.type, name: entry?.name ?? rule.name, phase: b.phase, suspended: b.suspended, castle: b.type === 'castle',
     ...detail,
+    cycleProgress,
     fort, hut,
     garrison: rule.garrison ? `${fort?.inside ?? 0} of ${rule.garrison.infantry + rule.garrison.bowmen} soldiers inside` : null,
     workArea: hasWorkingArea(session.rules, rule.workflow) ? { ...b.workArea, radius: rule.workflow.radius } : null,
@@ -811,6 +825,40 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       }
     }
   }
+  const playerCivMap = (current: Session): ReadonlyMap<number, Faction> => {
+    const map = new Map<number, Faction>()
+    for (let i = 0; i < current.state.players.length; i++) {
+      const p = current.state.players[i]!
+      if (p.civilization === 'roman' || p.civilization === 'egyptian' || p.civilization === 'asian' || p.civilization === 'amazon') {
+        map.set(p.id, p.civilization)
+      }
+    }
+    return map
+  }
+  let camGlide: { fromX: number, fromY: number, toX: number, toY: number, started: number, duration: number } | null = null
+  const cancelCameraGlide = (): void => { camGlide = null }
+  const moveCameraToTile = (tile: Point, elevation: number, smooth: boolean): void => {
+    const prevX = renderer.camera.x, prevY = renderer.camera.y
+    renderer.home(tile, elevation)
+    const targetX = renderer.camera.x, targetY = renderer.camera.y
+    const reduced = accessibility.reduceMotion || reduceMotion()
+    const dist = Math.hypot(targetX - prevX, targetY - prevY)
+    if (!smooth || reduced || dist < 16 || dist > 6000) {
+      camGlide = null
+      return
+    }
+    renderer.camera.x = prevX
+    renderer.camera.y = prevY
+    camGlide = {
+      fromX: prevX,
+      fromY: prevY,
+      toX: targetX,
+      toY: targetY,
+      started: typeof performance !== 'undefined' ? performance.now() : Date.now(),
+      duration: Math.min(220, Math.max(110, Math.round(90 + dist * 0.08))),
+    }
+    drawDirty = true
+  }
   const startLoops = () => {
     if (!session || !sound || audioScheduler.isSuspended) return
     audioScheduler.startMusic(session.state.players[me - 1]!.civilization as Faction, session.state.tick)
@@ -821,7 +869,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (disposed) return
     if (hidden) audioScheduler.suspend()
     else if (audioScheduler.isSuspended) {
-      if (session && sound) audioScheduler.updateSession(session.state.events, me, spatialAudio())
+      if (session && sound) audioScheduler.updateSession(session.state.events, me, spatialAudio(), playerCivMap(session))
       audioScheduler.resume()
       startLoops()
     }
@@ -857,6 +905,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     })
   }
   canvas.addEventListener('pointerdown', armAudioOnGesture, { once: true, passive: true, signal: lifetime.signal })
+  canvas.addEventListener('pointerdown', cancelCameraGlide, { passive: true, signal: lifetime.signal })
+  canvas.addEventListener('wheel', cancelCameraGlide, { passive: true, signal: lifetime.signal })
   canvas.addEventListener('pointermove', (event: PointerEvent) => {
     if (!edgeScroll || event.pointerType !== 'mouse') { edgePointer = null; return }
     const rect = measureCanvas()
@@ -1134,7 +1184,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     value.bootError = bootError; value.prototypeKept = prototypeKept; value.minimap = minimap; value.accessibility = accessibility
     if (session && sound) {
       const spatial = spatialAudio()
-      audioScheduler.updateSession(session.state.events, me, spatial)
+      audioScheduler.updateSession(session.state.events, me, spatial, playerCivMap(session))
       audioScheduler.updateBattle(session.state.settlers.values(), me, value.invaders, session.state.tick, spatial)
       if (speed > 0) audioScheduler.updateWorkerSounds(session, me, spatial)
     }
@@ -1212,6 +1262,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     const { x, y } = tile
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= map.width || y >= map.height) return
     const player = players[me - 1]!, at = y * map.width + x
+    cancelCameraGlide()
     renderer.home(tile, player.explored[at] ? perceivedHeight(map, player, at) : 0)
     cursor = tile
     drawOverview(false)
@@ -1222,7 +1273,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     const { x, y } = tile
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= map.width || y >= map.height) return
     const player = players[me - 1]!, at = y * map.width + x
-    renderer.home(tile, player.explored[at] ? perceivedHeight(map, player, at) : 0)
+    moveCameraToTile(tile, player.explored[at] ? perceivedHeight(map, player, at) : 0, true)
     renderer.ping(tile)
     cursor = tile
     drawOverview()
@@ -1341,7 +1392,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     }
     return null
   }
-  const center = (): void => { const c = castle(); if (c && session) renderer.home(c, session.state.map.elevation[c.y * session.state.map.width + c.x]) }
+  const center = (smooth = false): void => { const c = castle(); if (c && session) moveCameraToTile(c, session.state.map.elevation[c.y * session.state.map.width + c.x]!, smooth) }
   const syncPlayerColors = (next: Session): void => {
     drawDirty = true
     playerSlots = playerSlotsForContent(next.identity.content, next.state.players.length, playerCatalog)
@@ -2397,6 +2448,15 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       }
     }
     if (session) {
+      if (camGlide) {
+        const glideNow = typeof performance !== 'undefined' ? performance.now() : Date.now()
+        const p = Math.min(1, Math.max(0, (glideNow - camGlide.started) / camGlide.duration))
+        const ease = 1 - (1 - p) * (1 - p) * (1 - p)
+        renderer.camera.x = Math.round(camGlide.fromX + (camGlide.toX - camGlide.fromX) * ease)
+        renderer.camera.y = Math.round(camGlide.fromY + (camGlide.toY - camGlide.fromY) * ease)
+        drawDirty = true
+        if (p >= 1) camGlide = null
+      }
       if (edgeScroll && edgePointer && canvasW > 80 && canvasH > 80 && !gestures.band()) {
         const margin = 28
         let dirX = 0, dirY = 0, edgeDepth = 0
@@ -2412,6 +2472,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
           const step = Math.floor(edgeTravel)
           edgeTravel -= step
           if (step > 0) {
+            cancelCameraGlide()
             renderer.camera.x += dirX * step
             renderer.camera.y += dirY * step
             drawDirty = true
@@ -2845,7 +2906,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       visit(event.at)
       return true
     },
-    home() { cursor = castle(); center(); emit() },
+    home() { cursor = castle(); center(true); emit() },
     save: persist, load,
     isRecording: () => !!localGame?.isRecording(),
     hasReplay: () => !!lastRecording || !!localGame?.isRecording(),
@@ -3956,6 +4017,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         if (sound) audioScheduler.playUi('rally', session.state.tick)
       }
       report(error ?? (target ? `Barracks rally banner planted at (${target.x}, ${target.y}).` : 'Barracks rally flag cleared.'))
+    },
+    filterMarkedClass(profession: string) {
+      if (!session || !ready) return
+      const matching = troops.selected().filter(id => session!.state.settlers.get(id)?.profession === profession)
+      if (!matching.length) return
+      troops.band(matching, { shift: false })
+      if (sound) audioScheduler.playUi('select', session.state.tick)
+      report(`Filtered selection to ${matching.length} ${profession}${matching.length === 1 ? '' : 's'}.`)
     },
     setSoldierStance(stance: 'aggressive' | 'hold') {
       if (!session || !ready) return

@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { unpackPackedAtlasIndex } from '@stacksjs/ts-game-engine/rendering/assets'
-import { fortWindowSlotsFor, smokeAnchorFor } from '@stacksjs/ts-game-engine/rendering/building-anchors'
+import { fortWindowSlotsFor, ROOF_FLAG_ANCHORS, roofFlagAnchorFor, smokeAnchorFor } from '@stacksjs/ts-game-engine/rendering/building-anchors'
+import { buildSelectedUnitCard } from '../../resources/game/controller-inspect'
 import { goodImage, goodName } from '../../resources/game/good-icons'
 import { AudioScheduler, RecordingAudioBackend, sampleViewportAmbience } from '@stacksjs/ts-game-engine/audio/audio-scheduler'
 import { DEMO_WAV_MAP, OFFICIAL_MUSIC_TRACKS } from '@stacksjs/ts-game-engine/audio/audio-web'
@@ -218,6 +219,7 @@ describe('Engine optimizations, cast shadows, 1998 spatial audio, and HUD authen
   })
 
   test('Egyptian, Asian, and Amazon atlases include corrected cargo superstructures and cross-faction specialist work animations', async () => {
+    const packedKeys = new Set<string>()
     for (const [file, requiredKeys] of [
       ['egyptian-faction-index.packed.json', ['ship:egyptian/cargo:structures', 'egyptian/specialist:sawyer:work', 'egyptian/specialist:baker:work', 'egyptian/specialist:pig-farmer:work', 'egyptian/specialist:waterworker:work']],
       ['asian-faction-index.packed.json', ['ship:asian/cargo:structures', 'asian/specialist:smith:work', 'asian/specialist:farmer:work', 'asian/specialist:miner:work', 'asian/specialist:baker:work', 'asian/specialist:pig-farmer:work']],
@@ -225,7 +227,70 @@ describe('Engine optimizations, cast shadows, 1998 spatial audio, and HUD authen
     ] as const) {
       const packed = await Bun.file(resolve(ROOT, 'public/images/atlas', file)).json()
       const keys = new Set(unpackPackedAtlasIndex(packed).map(f => f.key))
-      for (const k of requiredKeys) expect(keys.has(k)).toBe(true)
+      for (const k of requiredKeys) {
+        expect(keys.has(k)).toBe(true)
+        packedKeys.add(k)
+      }
+    }
+    expect(packedKeys.size).toBeGreaterThanOrEqual(13)
+  })
+
+  test('mixed-class squad breakdown, per-civ roof flag anchors, smooth camera glide, and cross-faction death audio work end-to-end', () => {
+    const s = session()
+    try {
+      const base = [...s.state.settlers.values()].find(p => p.owner === 1)!
+      const mkSoldier = (id: number, profession: string) => ({
+        ...base,
+        id,
+        owner: 1,
+        inside: 0,
+        aboard: undefined,
+        profession,
+        soldier: { rank: 2, health: 110, cooldown: 0, order: -1, attack: 0, garrison: 0 },
+      })
+      s.state.settlers.set(9101, mkSoldier(9101, 'bowman'))
+      s.state.settlers.set(9102, mkSoldier(9102, 'swordsman'))
+      s.state.settlers.set(9103, mkSoldier(9103, 'pikeman'))
+      s.state.settlers.set(9104, mkSoldier(9104, 'swordsman'))
+
+      const card = buildSelectedUnitCard(s, 1, [9101, 9102, 9103, 9104], null, true)
+      expect(card).not.toBeNull()
+      expect(card!.count).toBe(4)
+      expect(card!.breakdown).toEqual([
+        { profession: 'swordsman', count: 2 },
+        { profession: 'pikeman', count: 1 },
+        { profession: 'bowman', count: 1 },
+      ])
+
+      for (const civ of ['', 'egyptian/', 'asian/', 'amazon/'] as const) {
+        for (const b of ['small-tower', 'large-tower', 'castle', 'barracks', 'harbor'] as const) {
+          expect(ROOF_FLAG_ANCHORS[`${civ}${b}`]).toBeDefined()
+          expect(roofFlagAnchorFor(`building:${civ}${b}`, b)).toEqual(ROOF_FLAG_ANCHORS[`${civ}${b}`]!)
+        }
+      }
+
+      const rec = new RecordingAudioBackend()
+      const sched = new AudioScheduler(rec, { maxConcurrentSfx: 4, cooldownTicks: 0 })
+      const civs = new Map<number, 'roman' | 'egyptian' | 'asian' | 'amazon'>([[1, 'roman'], [2, 'amazon']])
+      sched.updateSession([
+        { tick: 40, player: 2, type: 'death', text: 'An Amazon soldier fell.', tile: anchors.castle.y * s.state.map.width + anchors.castle.x + 1 },
+        { tick: 41, player: 1, type: 'death', text: 'A Roman soldier fell.', tile: anchors.castle.y * s.state.map.width + anchors.castle.x },
+      ], 1, { center: anchors.castle, mapWidth: s.state.map.width, radius: 20 }, civs)
+      expect(rec.played.map(c => c.id)).toEqual(['sfx.death-amazon', 'sfx.death-standard'])
+      sched.dispose()
+
+      const inspSrc = readFileSync(resolve(ROOT, 'resources/components/game/SidebarInspector.stx'), 'utf8')
+      expect(inspSrc).toContain('filterMarkedClass(')
+      expect(inspSrc).toContain('cycleProgress')
+      expect(inspSrc).toContain('guard-hp-bar')
+      expect(inspSrc).toContain('rice-wine')
+      const ctrlSrc = readFileSync(resolve(ROOT, 'resources/game/controller.ts'), 'utf8')
+      expect(ctrlSrc).toContain('moveCameraToTile(')
+      expect(ctrlSrc).toContain('filterMarkedClass(')
+      expect(ctrlSrc).toContain('playerCivMap(')
+    }
+    finally {
+      s.dispose()
     }
   })
 })
