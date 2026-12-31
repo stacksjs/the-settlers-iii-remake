@@ -157,3 +157,56 @@ export function doorFlagAnchorFor(sprite: string, slug: string): readonly [numbe
   const prefix = sprite.includes('egyptian/') ? 'egyptian/' : sprite.includes('asian/') ? 'asian/' : sprite.includes('amazon/') ? 'amazon/' : ''
   return (prefix ? DOOR_FLAG_ANCHORS[`${prefix}${slug}`] : undefined) ?? DOOR_FLAG_ANCHORS[slug] ?? DEFAULT_DOOR_FLAG
 }
+
+// Exact original 1998/1999 Settlers III chimney smoke view offsets [vx, vy, withFire]
+// derived from JSettlers XML <smokePosition dx dy fire/> via toView(dx, dy) with SMOKE_HEIGHT = 30.
+export const SMOKE_ANCHORS: Record<string, readonly [number, number, boolean]> = {
+  'bakery': [-16, -12, false],
+  'charcoal-maker': [-16, -12, false],
+  'gold-smelter': [-40, -57, false],
+  'iron-smelter': [-40, -57, false],
+  'toolsmith': [-40, 15, true],
+  'weaponsmith': [-40, 15, true],
+  'egyptian/bakery': [32, 6, false],
+  'egyptian/gold-smelter': [-32, -30, false],
+  'egyptian/iron-smelter': [-24, -21, false],
+  'egyptian/toolsmith': [-32, 24, true],
+  'egyptian/weaponsmith': [-40, 15, true],
+  'asian/bakery': [-8, -3, false],
+  'asian/gold-smelter': [-40, -21, false],
+  'asian/iron-smelter': [-32, -48, false],
+  'asian/toolsmith': [-32, 24, true],
+  'asian/weaponsmith': [-40, 15, true],
+  'amazon/bakery': [32, -30, false],
+  'amazon/gold-smelter': [-32, -66, false],
+  'amazon/iron-smelter': [-24, -57, false],
+  'amazon/toolsmith': [-40, 15, true],
+  'amazon/weaponsmith': [-40, 15, true],
+}
+
+export function smokeAnchorFor(sprite: string, slug: string): readonly [number, number, boolean] | null {
+  const prefix = sprite.includes('egyptian/') ? 'egyptian/' : sprite.includes('asian/') ? 'asian/' : sprite.includes('amazon/') ? 'amazon/' : ''
+  return (prefix ? SMOKE_ANCHORS[`${prefix}${slug}`] : undefined) ?? SMOKE_ANCHORS[slug] ?? null
+}
+
+// Exact original 1998/1999 Settlers III military fort window infantry garrison slots [ox, oy, looksRight]
+// derived from JSettlers XML <occupyer type="INFANTRY" offsetX offsetY looksRight/> (OpenGL Y flipped to Canvas2D Y).
+export const FORT_WINDOW_SLOTS: Record<string, readonly (readonly [number, number, boolean])[]> = {
+  'small-tower': [[-16, -23, false]],
+  'large-tower': [[-1, 0, true], [18, -13, true], [34, -24, true]],
+  'castle': [[-85, -41, false], [-25, 1, false], [-5, 2, true], [44, -23, true], [-23, -81, false]],
+  'egyptian/small-tower': [[-16, -37, false]],
+  'egyptian/large-tower': [[-1, -9, false], [18, -22, false], [1, -67, false]],
+  'egyptian/castle': [[-45, -4, false], [-27, 9, false], [22, -31, false], [68, -20, true], [48, 41, true], [-47, -26, true]],
+  'asian/small-tower': [[12, -28, false]],
+  'asian/large-tower': [[21, -12, true], [18, -83, true], [-8, -83, false]],
+  'asian/castle': [[-87, -30, false], [-15, 21, false], [11, 22, true], [78, -37, true], [43, -41, false], [-40, -36, false]],
+  'amazon/small-tower': [[-28, -18, false]],
+  'amazon/large-tower': [[-7, -12, false], [14, -20, true], [2, -77, true]],
+  'amazon/castle': [[-82, -25, false], [0, 31, false], [28, 32, true], [60, -22, true], [-45, -30, false], [-30, -26, false]],
+}
+
+export function fortWindowSlotsFor(sprite: string, slug: string): readonly (readonly [number, number, boolean])[] | undefined {
+  const prefix = sprite.includes('egyptian/') ? 'egyptian/' : sprite.includes('asian/') ? 'asian/' : sprite.includes('amazon/') ? 'amazon/' : ''
+  return (prefix ? FORT_WINDOW_SLOTS[`${prefix}${slug}`] : undefined) ?? FORT_WINDOW_SLOTS[slug]
+}

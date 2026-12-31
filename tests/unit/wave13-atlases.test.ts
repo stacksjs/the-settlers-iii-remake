@@ -79,7 +79,7 @@ describe('Wave 13 original 1998 Amazon extras & World VFX overlay atlases', () =
     expect(byKey.get('vfx:desert-deco')?.length).toBe(5)
     expect(byKey.get('vfx:swamp-deco')?.length).toBe(6)
     expect(byKey.get('vfx:rice')?.length).toBe(6)
-    expect(byKey.get('vfx:manna-bowl')?.length).toBe(8)
+    expect(byKey.get('vfx:manna-bowl')?.length).toBe(9)
     expect(byKey.get('vfx:site-post')?.length).toBe(1)
     expect(byKey.get('vfx:site-sign')?.length).toBe(1)
     expect(byKey.get('vfx:demolish-smoke')?.length).toBe(16)

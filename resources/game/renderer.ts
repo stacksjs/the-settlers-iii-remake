@@ -4,7 +4,7 @@ import { createTerrainView, type TerrainLayer } from './terrain-view'
 import { colorTorsoPixelsInPlace, DEFAULT_PLAYER_SLOTS, playerCSS } from './player-colors'
 import type { Atlas, AtlasFrame, AtlasOverlay } from './assets'
 import { loadFactionOverlay, type LazyFactionId } from './assets'
-import { doorFlagAnchorFor } from './building-anchors'
+import { doorFlagAnchorFor, fortWindowSlotsFor, smokeAnchorFor } from './building-anchors'
 import type { Point, Session, RulesProfile } from './engine'
 import type { WatchItem } from './watch-frame'
 import { pick, toView } from './engine/runtime'
@@ -27,7 +27,8 @@ export type { GraphicsQuality } from './i18n'
 // changes simulation state. Foreign units require current sight; persistent
 // objects outside sight use the player's retained observations.
 export interface Camera { x: number, y: number, zoom: number }
-type PaintItem = WatchItem & { tile?: number, from?: Point, to?: Point, entity?: number, amount?: number, cargoCount?: number, productivity?: 'active' | 'waiting' | 'stalled', aura?: 'bless' | 'curse' | 'frozen', statusBadge?: 'growth' | 'fear' | 'morale' | 'shield' | 'motivate' | 'frozen' | 'no-arrows', diggers?: number, builders?: number, chopProgress?: number, workProgress?: number, profession?: string, deckUnits?: string[], deckCargo?: { good: string, count: number }[], shipBuild?: { kind: 'ferry' | 'cargo', progress: number }, roofBowmen?: { sprite: string, dir: number, progress?: number }[], storedGoods?: { good: string, amount: number }[] }
+type PaintItem = WatchItem & { tile?: number, from?: Point, to?: Point, entity?: number, amount?: number, cargoCount?: number, productivity?: 'active' | 'waiting' | 'stalled', aura?: 'bless' | 'curse' | 'frozen', statusBadge?: 'growth' | 'fear' | 'morale' | 'shield' | 'motivate' | 'frozen' | 'no-arrows', diggers?: number, builders?: number, chopProgress?: number, workProgress?: number, profession?: string, deckUnits?: string[], deckCargo?: { good: string, count: number }[], shipBuild?: { kind: 'ferry' | 'cargo', progress: number }, roofBowmen?: { sprite: string, dir: number, progress?: number }[], windowInfantry?: { civ: string, variant: number }[], moving?: boolean, storedGoods?: { good: string, amount: number }[] }
+const TREE_CHANGE_SPECIES = [0, 0, 1, 2, 2, 3, 3] as const
 export type { TerrainLayer } from './terrain-view'
 
 type RendererIntervention = NonNullable<NonNullable<RulesProfile['religion']>['interventions']>[number]
@@ -229,7 +230,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const lastSoldierPos = new Map<number, { vx: number, vy: number, owner: number, dir: number }>()
   const lastBuildingHp = new Map<number, number>()
   const seenSoldiers = new Set<number>()
-  const drawnTargetsScratch = new Set<number>()
   const scratchView: Point = { x: 0, y: 0 }
   let trackedSession: object | null = null
   let sessionTrails: Uint8Array | undefined
@@ -759,31 +759,31 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const el = memElev && !isVis ? memElev[t]! : mapElev[t]!
         const px = camX + (x * 16 + rowBaseX) * z, py = camY + (rowBaseY - el * 2) * z
         if (px < -12 || px > width + 12 || py < -12 || py > height + 12) continue
-        // Shoreline foam where water borders dry land.
+        // Shoreline surf waves (authentic 1998 DAT 01:26) and subtle coastal foam where water borders dry land.
         if ((wf & 1) !== 0) {
-          const wave = Math.sin(timeSec * 2.1 + (hash & 63) * 0.25)
-          const alpha = (0.14 + 0.1 * wave) * (isVis ? 1 : 0.45)
-          const bucket = Math.max(0, Math.min(7, (((alpha - 0.04) / 0.21) * 7) | 0))
-          pushFoam(bucket, px, py, wave)
-          anyFoam = true
-        }
-        else if ((wf & 2) !== 0) {
-          if (waveGroup && isVis && (hash & 15) === 0 && waveDrawCount < 96) {
+          if (waveGroup && isVis && (hash & 7) === 0 && waveDrawCount < 96) {
             const wLen = waveGroup.frames.length
-            const wIdx = Math.floor(timeSec * 5.2 + (hash & 255) * 0.37) % wLen
+            const wIdx = Math.floor(timeSec * 5.6 + (x + y) * 0.65) % wLen
             waveDrawBuf[waveDrawCount * 3] = px
             waveDrawBuf[waveDrawCount * 3 + 1] = py
             waveDrawBuf[waveDrawCount * 3 + 2] = wIdx
             waveDrawCount++
           }
           else {
-            const glint = 0.5 + 0.5 * Math.sin(timeSec * 2.6 + (hash & 255) * 0.17)
-            if (glint > 0.62) {
-              const alpha = (glint - 0.62) * 0.72 * (isVis ? 1 : 0.4)
-              const bucket = Math.max(0, Math.min(7, (((alpha - 0.03) / 0.25) * 7) | 0))
-              pushGlint(bucket, px, py)
-              anyGlint = true
-            }
+            const wave = Math.sin(timeSec * 2.1 + (hash & 63) * 0.25)
+            const alpha = (0.14 + 0.1 * wave) * (isVis ? 1 : 0.45)
+            const bucket = Math.max(0, Math.min(7, (((alpha - 0.04) / 0.21) * 7) | 0))
+            pushFoam(bucket, px, py, wave)
+            anyFoam = true
+          }
+        }
+        else if ((wf & 2) !== 0) {
+          const glint = 0.5 + 0.5 * Math.sin(timeSec * 2.6 + (hash & 255) * 0.17)
+          if (glint > 0.62) {
+            const alpha = (glint - 0.62) * 0.72 * (isVis ? 1 : 0.4)
+            const bucket = Math.max(0, Math.min(7, (((alpha - 0.03) / 0.25) * 7) | 0))
+            pushGlint(bucket, px, py)
+            anyGlint = true
           }
         }
         // Original 1998 animated coastal cliff waterfall cascades (DAT 01:113, 12f).
@@ -893,8 +893,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.quadraticCurveTo(px + 1.5 * z, py - 2 * z, px + 4.5 * z, py + flap)
       ctx!.stroke()
     }
-    // Subtle sunlit water glints across visible ocean and river tiles.
-    if (z >= 0.65) {
+    // Subtle sunlit water glints only when the original 1998 wave atlas is absent.
+    if (z >= 0.65 && !atlas) {
       for (let i = 0; i < 10; i++) {
         const seedX = ((Math.floor(t * 0.35 + i * 7) * 37 + i * 53) % mapW + mapW) % mapW
         const seedY = ((Math.floor(t * 0.25 + i * 11) * 41 + i * 29) % mapH + mapH) % mapH
@@ -1085,24 +1085,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
       }
       else if (p.kind === 'death') {
-        const dir = ((p.dir ?? 0) % 6 + 6) % 6
-        const baseKey = p.variant === 'amazon' ? 'vfx:death-amazon' : p.variant === 'egyptian' ? 'vfx:death-egyptian' : p.variant === 'asian' ? 'vfx:death-asian' : 'vfx:death-roman'
-        const deathHit = frameWithSource(`${baseKey}-${dir}`, t < 0.45 ? 0 : 1) ?? frameWithSource(baseKey, t < 0.45 ? 0 : 1) ?? frameWithSource(`vfx:death-roman-${dir}`, t < 0.45 ? 0 : 1)
-        if (deathHit?.frame.width) {
-          ctx!.globalAlpha = Math.max(0.15, (1 - t) * 1.15)
-          const df = deathHit.frame
-          const maskHit = df.torso ? frameByNumber(df.torso, df.frame) : null
-          const slot = p.owner && p.owner > 0 ? playerSlots[p.owner - 1] : undefined
-          const comp = maskHit && slot !== undefined
-            ? composedPlayerSprite(df, deathHit.image, maskHit.frame, maskHit.image, slot)
-            : null
-          if (comp) {
-            ctx!.drawImage(comp.surface, px + comp.ox * z, py + comp.oy * z, comp.w * z, comp.h * z)
-          }
-          else {
-            ctx!.drawImage(deathHit.image, df.x, df.y, df.width, df.height, px + df.offsetX * z, py + df.offsetY * z, df.width * z, df.height * z)
-          }
-        }
+        // Original 1998 Settlers III plays only the rising spirit ghost on soldier death
+        // (DAT 12:28..33 / 22:33..38 / 32:28..33 / 42:26..31 are tower-window infantry sprites).
       }
       else if (p.kind === 'ghost') {
         const ghostKey = p.variant === 'amazon' ? 'vfx:ghost-amazon' : p.variant === 'egyptian' ? 'vfx:ghost-egyptian' : p.variant === 'asian' ? 'vfx:ghost-asian' : 'vfx:ghost'
@@ -1196,33 +1180,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     if (frameReduceMotion || z < 0.45) return
     const slug = buildingSlugOf(item.sprite)
     const seed = (item.entity ?? 1) * 0.73
-    if (slug === 'mill' || slug === 'windmill') {
-      const millKey = item.sprite.includes('amazon/') ? 'vfx:mill-amazon' : item.sprite.includes('egyptian/') ? 'vfx:mill-egyptian' : item.sprite.includes('asian/') ? 'vfx:mill-asian' : 'vfx:mill-roman'
-      const millHit = frameWithSource(millKey, Math.floor((frameTime * 0.008 + seed * 3) % 12)) ?? frameWithSource('vfx:mill-roman', Math.floor((frameTime * 0.008 + seed * 3) % 12))
-      if (millHit?.frame.width) {
-        drawFrame(millHit.frame, item.view, 1, 1, millHit.image)
-      }
-      else {
-        const cx = px + 3 * z, cy = py - 27 * z
-        const angle = frameTime * 0.0022 + seed
-        const len = 13 * z
-        ctx!.save()
-        ctx!.translate(cx, cy)
-        ctx!.rotate(angle)
-        for (let b = 0; b < 4; b++) {
-          ctx!.rotate(Math.PI / 2)
-          ctx!.strokeStyle = '#5c3b1e'
-          ctx!.lineWidth = Math.max(1.2, 1.5 * z)
-          ctx!.beginPath(); ctx!.moveTo(0, 0); ctx!.lineTo(len, 0); ctx!.stroke()
-          ctx!.fillStyle = 'rgba(246, 234, 206, 0.84)'
-          ctx!.fillRect(3.2 * z, 0.8 * z, len - 3.6 * z, 3.2 * z)
-        }
-        ctx!.fillStyle = '#3b2412'
-        ctx!.beginPath(); ctx!.arc(0, 0, 2 * z, 0, Math.PI * 2); ctx!.fill()
-        ctx!.restore()
-      }
-    }
-    else if (slug === 'waterworks' || slug === 'sawmill') {
+    if (slug === 'waterworks' || slug === 'sawmill') {
       const cx = px - 12 * z, cy = py - 8 * z
       const r = 6.2 * z
       const angle = frameTime * 0.0032 + seed
@@ -1242,12 +1200,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.beginPath(); ctx!.arc(cx + Math.sin(splash * 8) * 3 * z, cy + r + 1 * z - splash * 3 * z, 1.4 * z, 0, Math.PI * 2); ctx!.fill()
     }
     else if (slug === 'small-temple' || slug === 'big-temple' || slug === 'large-temple') {
-      const templeCiv = item.sprite.includes('amazon/') ? 'amazon' : item.sprite.includes('egyptian/') ? 'egyptian' : item.sprite.includes('asian/') ? 'asian' : 'roman'
-      const brazierHit = frameWithSource(`vfx:brazier-${templeCiv}`, Math.floor((frameTime * 0.009 + seed * 3) % 9)) ?? frameWithSource('vfx:brazier-roman', Math.floor((frameTime * 0.009 + seed * 3) % 9))
-      if (brazierHit?.frame.width) {
-        const bf = brazierHit.frame
-        ctx!.drawImage(brazierHit.image, bf.x, bf.y, bf.width, bf.height, px + (bf.offsetX - 8) * z, py + (bf.offsetY + 2) * z, bf.width * 0.65 * z, bf.height * 0.65 * z)
-      }
+      // Subtle golden incense motes rising above active temples (real 9-frame offering bowl is rendered inside the colonnade).
       ctx!.fillStyle = '#ffe082'
       for (let i = 0; i < 3; i++) {
         const phase = ((frameTime * 0.0007 + seed + i * 0.33) % 1 + 1) % 1
@@ -1266,30 +1219,17 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.beginPath(); ctx!.ellipse(px + 2 * z, py - 9 * z, 6.2 * z, 3.6 * z, 0, 0, Math.PI * 2); ctx!.fill()
       ctx!.globalAlpha = 1
     }
-    else if (item.working && (slug === 'weaponsmith' || slug === 'toolsmith' || slug === 'iron-smelter' || slug === 'gold-smelter' || slug === 'charcoal-maker')) {
-      // Authentic 1998 forge smoke column (DAT 13:40) + animated faction furnace flame jet (DAT 13/23/33/43)
+    else if (item.working && (slug === 'iron-smelter' || slug === 'gold-smelter')) {
+      // Authentic 1998 molten gold (DAT 13:36/23:36/33:38/43:39) & molten iron (13:37/23:37/33:39/43:40) pouring stream at native DAT offsets.
       const flameCiv = item.sprite.includes('amazon/') ? 'amazon' : item.sprite.includes('egyptian/') ? 'egyptian' : item.sprite.includes('asian/') ? 'asian' : 'roman'
-      const flameHit = frameWithSource(`vfx:flame-${flameCiv}`, Math.floor((frameTime * 0.011 + seed * 4) % 8)) ?? frameWithSource('vfx:flame-roman', Math.floor((frameTime * 0.011 + seed * 4) % 8))
-      if (flameHit?.frame.width) {
-        const fl = flameHit.frame
-        ctx!.drawImage(flameHit.image, fl.x, fl.y, fl.width, fl.height, px + (2 - fl.width * 0.5) * z, py + (-14 - fl.height * 0.7) * z, fl.width * z, fl.height * z)
+      const metalKey = slug === 'iron-smelter' ? `vfx:flame-${flameCiv}-2` : `vfx:flame-${flameCiv}`
+      const metalHit = frameWithSource(metalKey, Math.floor((frameTime * 0.011 + seed * 4) % 8)) ?? frameWithSource(slug === 'iron-smelter' ? 'vfx:flame-roman-2' : 'vfx:flame-roman', Math.floor((frameTime * 0.011 + seed * 4) % 8))
+      if (metalHit?.frame.width) {
+        drawFrame(metalHit.frame, item.view, 1, 1, metalHit.image)
       }
-      if (slug === 'weaponsmith' || slug === 'gold-smelter') {
-        const flame2Hit = frameWithSource(`vfx:flame-${flameCiv}-2`, Math.floor((frameTime * 0.013 + seed * 7) % 8)) ?? frameWithSource('vfx:flame-roman-2', Math.floor((frameTime * 0.013 + seed * 7) % 8))
-        if (flame2Hit?.frame.width) {
-          const fl2 = flame2Hit.frame
-          ctx!.drawImage(flame2Hit.image, fl2.x, fl2.y, fl2.width, fl2.height, px + (-5 - fl2.width * 0.5) * z, py + (-11 - fl2.height * 0.7) * z, fl2.width * z, fl2.height * z)
-        }
-      }
-      const forgeHit = frameWithSource('vfx:smoke-forge', Math.floor((frameTime * 0.008 + seed * 3) % 12))
-      if (forgeHit?.frame.width) {
-        const ff = forgeHit.frame
-        ctx!.drawImage(forgeHit.image, ff.x, ff.y, ff.width, ff.height, px + (ff.offsetX + 1) * z, py + (ff.offsetY - 22) * z, ff.width * z, ff.height * z)
-      }
-      const pulse = 0.55 + 0.45 * Math.sin(frameTime * 0.011 + seed)
-      ctx!.fillStyle = '#ff8c2e'
-      ctx!.globalAlpha = 0.32 * pulse
-      ctx!.beginPath(); ctx!.ellipse(px + 2 * z, py - 10 * z, 6.5 * z, 3.8 * z, 0, 0, Math.PI * 2); ctx!.fill()
+    }
+    else if (item.working && (slug === 'weaponsmith' || slug === 'toolsmith')) {
+      // Crisp anvil hammer sparks on working smithies (chimney fire/smoke is handled at exact XML <smokePosition>).
       const sparkPhase = ((frameTime * 0.0024 + seed) % 1 + 1) % 1
       if (sparkPhase < 0.55) {
         const sp = sparkPhase / 0.55
@@ -1297,8 +1237,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         ctx!.globalAlpha = 0.9 * (1 - sp)
         ctx!.fillRect(px + (2 + sp * 7) * z, py - (13 + sp * 9 - sp * sp * 6) * z, 1.8 * z, 1.8 * z)
         ctx!.fillRect(px - (1 + sp * 6) * z, py - (12 + sp * 10 - sp * sp * 7) * z, 1.5 * z, 1.5 * z)
+        ctx!.globalAlpha = 1
       }
-      ctx!.globalAlpha = 1
     }
     else if (item.working && slug === 'stonecutter') {
       // Flying limestone chips on rhythmic chisel cadence
@@ -1367,28 +1307,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         ctx!.fillRect(bx, by, 1.6 * z, 1.2 * z)
       }
     }
-    else if (item.working && (slug === 'bakery' || slug === 'winery' || slug === 'brewery' || slug === 'mead-brewery')) {
-      // Authentic 1998 bakery/hearth smoke column (DAT 13:41) + puffing white steam (DAT 13:49)
-      const hearthHit = frameWithSource('vfx:smoke-hearth', Math.floor((frameTime * 0.007 + seed * 2) % 12))
-      if (hearthHit?.frame.width) {
-        const hf = hearthHit.frame
-        ctx!.drawImage(hearthHit.image, hf.x, hf.y, hf.width, hf.height, px + (hf.offsetX - 2) * z, py + (hf.offsetY - 22) * z, hf.width * z, hf.height * z)
-      }
+    else if (item.working && (slug === 'winery' || slug === 'brewery' || slug === 'mead-brewery')) {
+      // Subtle steam puffs on working breweries & wineries (bakeries use exact XML chimney smoke).
       const steamKey = item.sprite.includes('amazon/') ? 'vfx:steam-amazon' : 'vfx:steam-puff'
       const steamHit = frameWithSource(steamKey, Math.floor((frameTime * 0.005 + seed * 3) % 9)) ?? frameWithSource('vfx:steam-puff', Math.floor((frameTime * 0.005 + seed * 3) % 9))
       if (steamHit?.frame.width) {
         const sf = steamHit.frame
         ctx!.globalAlpha = 0.52
         ctx!.drawImage(steamHit.image, sf.x, sf.y, sf.width, sf.height, px + (sf.offsetX * 0.55 + 4) * z, py + (sf.offsetY * 0.55 - 24) * z, sf.width * 0.55 * z, sf.height * 0.55 * z)
-        ctx!.globalAlpha = 1
-      }
-      else if (!hearthHit?.frame.width) {
-        ctx!.fillStyle = '#f8f2e4'
-        for (let i = 0; i < 2; i++) {
-          const ph = ((frameTime * 0.0009 + seed + i * 0.5) % 1 + 1) % 1
-          ctx!.globalAlpha = 0.32 * (1 - ph)
-          ctx!.beginPath(); ctx!.arc(px - 3 * z + Math.sin(ph * 4 + i) * 2.5 * z, py - (24 + ph * 14) * z, (1.8 + ph * 2.2) * z, 0, Math.PI * 2); ctx!.fill()
-        }
         ctx!.globalAlpha = 1
       }
     }
@@ -2439,20 +2365,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const sx = camXCur + item.view.x * z, sy = camYCur + item.view.y * z
       if (sx < cullXMin || sx > cullXMax || sy < cullYMin || sy > cullYMax) continue
       paint(item, options.player)
-      // Timber scaffolding frame on active building-phase construction sites proportional to progress.
-      if (item.kind === 'site' && item.progress !== undefined && item.progress > 0.08 && item.progress < 0.96) {
-        const sp = toScreen(item.view)
-        const h = (10 + item.progress * 18) * z
-        const w = 16 * z
-        ctx!.strokeStyle = 'rgba(216, 174, 102, 0.58)'
-        ctx!.lineWidth = Math.max(1, 1.3 * z)
-        ctx!.beginPath()
-        ctx!.moveTo(sp.x - w, sp.y + 4 * z); ctx!.lineTo(sp.x - w, sp.y - h)
-        ctx!.moveTo(sp.x + w, sp.y + 4 * z); ctx!.lineTo(sp.x + w, sp.y - h)
-        ctx!.moveTo(sp.x - w, sp.y - h * 0.55); ctx!.lineTo(sp.x + w, sp.y - h * 0.55)
-        ctx!.moveTo(sp.x - w, sp.y - h); ctx!.lineTo(sp.x + w, sp.y - h * 0.55)
-        ctx!.stroke()
-      }
       // Emit subtle ambient living-world particles only while simulation time is advancing
       if (dtVfx > 0 && !frameReduceMotion && Math.random() < 0.065) {
         if (item.kind === 'building' && item.working && FORGE_BUILDINGS.has(buildingSlugOf(item.sprite))) {
@@ -2520,54 +2432,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       drawSelectedMineVeinsOverlay(ctx!, session, options.player, options.selected, overlayProj)
     }
     if (options.logisticsHeatmap) drawLogisticsHeatmapOverlay(ctx!, session, options.player, overlayProj)
-    // Draw golden dashed march & multi-waypoint route lines for currently marked soldiers.
-    if (options.marked && options.marked.size > 0) {
-      ctx!.save()
-      ctx!.strokeStyle = 'rgba(246, 209, 114, 0.72)'
-      ctx!.lineWidth = Math.max(1.1, 1.4 * z)
-      ctx!.setLineDash([4 * z, 3.5 * z])
-      drawnTargetsScratch.clear()
-      const mapLimit = map.width * map.height
-      for (const id of options.marked) {
-        const s = state.settlers.get(id)
-        if (!s || s.owner !== options.player || !s.soldier || s.inside || s.aboard !== undefined) continue
-        const orderTile = s.soldier.order
-        if (orderTile < 0 || orderTile >= mapLimit) continue
-        const route = s.soldier.route
-        const sEl = perceivedHeight(map, viewer, s.y * map.width + s.x)
-        let curX = camera.x + (s.x * 16 - s.y * 8) * z
-        let curY = camera.y + (s.y * 9 - sEl * 2) * z
-        ctx!.beginPath()
-        ctx!.moveTo(curX, curY)
-        const ox = orderTile % map.width, oy = (orderTile - ox) / map.width
-        const oEl = perceivedHeight(map, viewer, orderTile)
-        curX = camera.x + (ox * 16 - oy * 8) * z
-        curY = camera.y + (oy * 9 - oEl * 2) * z
-        ctx!.lineTo(curX, curY)
-        let finalTile = orderTile
-        if (route) {
-          for (let ri = 0; ri < route.length; ri++) {
-            const wt = route[ri]!
-            if (wt < 0 || wt >= mapLimit) continue
-            const wx = wt % map.width, wy = (wt - wx) / map.width
-            const wEl = perceivedHeight(map, viewer, wt)
-            curX = camera.x + (wx * 16 - wy * 8) * z
-            curY = camera.y + (wy * 9 - wEl * 2) * z
-            ctx!.lineTo(curX, curY)
-            finalTile = wt
-          }
-        }
-        ctx!.stroke()
-        if (!drawnTargetsScratch.has(finalTile)) {
-          drawnTargetsScratch.add(finalTile)
-          ctx!.setLineDash([])
-          ctx!.fillStyle = '#f5c542'
-          ctx!.beginPath(); ctx!.arc(curX, curY, 3.2 * z, 0, Math.PI * 2); ctx!.fill()
-          ctx!.setLineDash([4 * z, 3.5 * z])
-        }
-      }
-      ctx!.restore()
-    }
     // Draw per-barracks persisted rally flags and selected Marketplace/Harbor route ribbons (using per-tick cached list)
     for (let i = 0; i < cachedLevelingAndRally.rallyBarracks.length; i++) {
       const b = cachedLevelingAndRally.rallyBarracks[i]!
@@ -2867,16 +2731,19 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         return
       }
       case 'tree': {
+        // Authentic 1998 0x5982 cast shadow under every tree (DAT 01 seqs 1,2,4,7,8,16,17).
+        const shHit = frameWithSource(`shadow:${item.sprite}`, 0)
+        if (shHit?.frame.width) drawFrame(shHit.frame, item.view, 1, 1, shHit.image)
         const chop = item.chopProgress
+        const speciesIdx = item.sprite.startsWith('tree-') ? Number(item.sprite.slice(5)) : 0
         if (chop !== undefined && chop > 0 && !frameReduceMotion) {
           const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
-          // Prefer authentic 1998 17-frame tree-felling sequences from world-vfx overlay when available.
-          const fallKey = item.sprite.startsWith('tree-') ? `tree-fall-${item.sprite.slice(5)}` : ''
-          const fallGroup = fallKey ? lookupDirect(fallKey) : null
-          if (fallGroup && fallGroup.frames.length > 1) {
-            const idx = Math.min(fallGroup.frames.length - 1, Math.floor(chop * fallGroup.frames.length))
-            const ff = fallGroup.frames[idx]!
-            drawFrame(ff, item.view, 1, 1, fallGroup.image)
+          // Authentic 1998 tree-felling sequences (DAT 01:3, 6, 9, 18 frames 0..3: falling trunk).
+          const changeIdx = TREE_CHANGE_SPECIES[speciesIdx] ?? 0
+          const changeGroup = lookupDirect(`tree-change-${changeIdx}`)
+          if (changeGroup && changeGroup.frames.length >= 4) {
+            const idx = Math.min(3, Math.floor(chop * 4))
+            drawFrame(changeGroup.frames[idx]!, item.view, 1, 1, changeGroup.image)
           }
           else {
             const hit = frameWithSource(item.sprite, item.frame)
@@ -2935,12 +2802,30 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
           return
         }
+        // Authentic 1998 17-frame standing tree wind-sway loop (DAT 01:1,2,4,7,8,16,17) when in motion.
+        if (!frameReduceMotion && z >= 0.55 && item.sprite.startsWith('tree-')) {
+          const swayGroup = lookupDirect(`tree-fall-${speciesIdx}`)
+          if (swayGroup && swayGroup.frames.length > 1) {
+            const swayIdx = (Math.floor(frameTime * 0.0085) + (item.tile ?? 0) * 167) % swayGroup.frames.length
+            drawFrame(swayGroup.frames[swayIdx]!, item.view, 1, 1, swayGroup.image)
+            return
+          }
+        }
         sprite(item.sprite, item.view, item.frame)
         return
       }
       case 'sapling': {
+        // Authentic 1998 3-stage sapling growth: tiny sprout (DAT 01:22) -> small tree (frame 12) -> medium tree (frame 11).
+        const g = item.growth ?? 0
+        if (g >= 0.35) {
+          const changeGroup = lookupDirect('tree-change-0')
+          if (changeGroup && changeGroup.frames.length >= 13) {
+            drawFrame(changeGroup.frames[g >= 0.7 ? 11 : 12]!, item.view, 1, 1, changeGroup.image)
+            return
+          }
+        }
         const group = resolveGroup(item.sprite)
-        if (group?.frames.length) drawFrame(group.frames[Math.floor((item.growth ?? 0) * group.frames.length) % group.frames.length]!, item.view, 1, 1, group.image)
+        if (group?.frames.length) drawFrame(group.frames[Math.floor(g * group.frames.length) % group.frames.length]!, item.view, 1, 1, group.image)
         return
       }
       case 'shadow': {
@@ -2961,20 +2846,53 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const group = lookupDirect(item.sprite)
         const bSlug = buildingSlugOf(item.sprite)
         if (group?.frames.length) {
-          drawFrame(group.frames[0]!, item.view, 1, 1, group.image)
-          // Authentic 1998 temple wine/mead offering bowl (DAT 01:46) layered inside the colonnade behind frames[1..].
-          if ((bSlug === 'small-temple' || bSlug === 'big-temple' || bSlug === 'large-temple') && z >= 0.45) {
-            const bowlIdx = item.working && !frameReduceMotion
-              ? Math.floor((frameTime * 0.004 + (item.entity ?? 1) * 0.71) % 8)
-              : 0
-            const bowlHit = frameWithSource('vfx:manna-bowl', bowlIdx)
-            if (bowlHit?.frame.width) {
-              const bf = bowlHit.frame
-              ctx!.drawImage(bowlHit.image, bf.x, bf.y, bf.width, bf.height, px + (2 + bf.offsetX) * z, py + (-4 + bf.offsetY) * z, bf.width * z, bf.height * z)
+          // Authentic 1998 0x5982 cast shadow under every completed building.
+          const bShadow = frameWithSource(`shadow:${item.sprite}`, 0)
+          if (bShadow?.frame.width) drawFrame(bShadow.frame, item.view, 1, 1, bShadow.image)
+          // Active working windmills swap static building:mill for the animated 1998 rotating-sail sequence (no double blades).
+          let drewAnimatedMill = false
+          if ((bSlug === 'mill' || bSlug === 'windmill') && item.working && !frameReduceMotion && !item.suspended) {
+            const millKey = item.sprite.includes('amazon/') ? 'vfx:mill-amazon' : item.sprite.includes('egyptian/') ? 'vfx:mill-egyptian' : item.sprite.includes('asian/') ? 'vfx:mill-asian' : 'vfx:mill-roman'
+            const millSeed = (item.entity ?? 1) * 0.73
+            const millHit = frameWithSource(millKey, Math.floor((frameTime * 0.008 + millSeed * 3) % 12)) ?? frameWithSource('vfx:mill-roman', Math.floor((frameTime * 0.008 + millSeed * 3) % 12))
+            if (millHit?.frame.width) {
+              drawFrame(millHit.frame, item.view, 1, 1, millHit.image)
+              drewAnimatedMill = true
             }
           }
-          // Authentic 1998 stored goods piles visibly stocked inside Storage & Marketplace bays behind front eaves.
-          if (item.storedGoods?.length && z >= 0.45) {
+          if (!drewAnimatedMill) drawFrame(group.frames[0]!, item.view, 1, 1, group.image)
+          // Authentic 1998 faction temple offering bowl (DAT 13:46 / 23:47 / 33:49 / 43:49) layered inside the colonnade behind frames[1..].
+          if ((bSlug === 'small-temple' || bSlug === 'big-temple' || bSlug === 'large-temple') && z >= 0.45) {
+            const templeCiv = item.sprite.includes('amazon/') ? 'amazon' : item.sprite.includes('egyptian/') ? 'egyptian' : item.sprite.includes('asian/') ? 'asian' : 'roman'
+            const bowlIdx = item.working && !frameReduceMotion
+              ? Math.floor((frameTime * 0.007 + (item.entity ?? 1) * 0.71) % 9)
+              : 0
+            const bowlHit = frameWithSource(`vfx:brazier-${templeCiv}`, bowlIdx) ?? frameWithSource('vfx:brazier-roman', bowlIdx)
+            if (bowlHit?.frame.width) {
+              drawFrame(bowlHit.frame, item.view, 1, 1, bowlHit.image)
+            }
+          }
+          // Authentic 1998 stored goods piles: for 6-layer Storage areas, depth-interleave back/front bays between pillars.
+          const interleavedStorage = bSlug === 'storage' && group.frames.length >= 6 && !!item.storedGoods?.length && z >= 0.45
+          if (interleavedStorage) {
+            drawFrame(group.frames[1]!, item.view, 1, 1, group.image)
+            for (let si = 0; si < item.storedGoods!.length && si < 3; si++) {
+              const bay = item.storedGoods![si]!, [ox, oy] = STORAGE_BAY_SLOTS[si]!
+              const sHit = frameWithSource(`stack:${bay.good}`, Math.max(0, Math.min(7, bay.amount - 1)))
+              if (!sHit?.frame.width) continue
+              scratchView.x = item.view.x + ox; scratchView.y = item.view.y + oy
+              drawFrame(sHit.frame, scratchView, 1, 1, sHit.image)
+            }
+            drawFrame(group.frames[2]!, item.view, 1, 1, group.image)
+            for (let si = 3; si < item.storedGoods!.length && si < STORAGE_BAY_SLOTS.length; si++) {
+              const bay = item.storedGoods![si]!, [ox, oy] = STORAGE_BAY_SLOTS[si]!
+              const sHit = frameWithSource(`stack:${bay.good}`, Math.max(0, Math.min(7, bay.amount - 1)))
+              if (!sHit?.frame.width) continue
+              scratchView.x = item.view.x + ox; scratchView.y = item.view.y + oy
+              drawFrame(sHit.frame, scratchView, 1, 1, sHit.image)
+            }
+          }
+          else if (item.storedGoods?.length && z >= 0.45) {
             for (let si = 0; si < item.storedGoods.length && si < STORAGE_BAY_SLOTS.length; si++) {
               const bay = item.storedGoods[si]!
               const [ox, oy] = STORAGE_BAY_SLOTS[si]!
@@ -2983,6 +2901,34 @@ export function createRenderer(canvas: HTMLCanvasElement) {
               scratchView.x = item.view.x + ox
               scratchView.y = item.view.y + oy
               drawFrame(sHit.frame, scratchView, 1, 1, sHit.image)
+            }
+          }
+          // Authentic 1998 garrisoned melee infantry peeking out of military tower & castle windows (GARRISON_LEFT/RIGHT).
+          if (item.windowInfantry?.length && z >= 0.45) {
+            const wSlots = fortWindowSlotsFor(item.sprite, bSlug)
+            if (wSlots) {
+              const pSlot = item.owner > 0 ? playerSlots[item.owner - 1] : undefined
+              for (let wi = 0; wi < item.windowInfantry.length && wi < wSlots.length; wi++) {
+                const inf = item.windowInfantry[wi]!
+                const [ox, oy, looksRight] = wSlots[wi]!
+                const baseKey = inf.civ === 'amazon' ? 'vfx:death-amazon' : inf.civ === 'egyptian' ? 'vfx:death-egyptian' : inf.civ === 'asian' ? 'vfx:death-asian' : 'vfx:death-roman'
+                const wHit = frameWithSource(`${baseKey}-${inf.variant}`, looksRight ? 1 : 0) ?? frameWithSource(baseKey, looksRight ? 1 : 0)
+                if (!wHit?.frame.width) continue
+                scratchView.x = item.view.x + ox; scratchView.y = item.view.y + oy
+                const wMask = wHit.frame.torso && pSlot !== undefined ? frameByNumber(wHit.frame.torso, wHit.frame.frame) : null
+                if (wMask && pSlot !== undefined) {
+                  const comp = composedPlayerSprite(wHit.frame, wHit.image, wMask.frame, wMask.image, pSlot)
+                  if (comp) {
+                    const dx = camera.x + (scratchView.x + comp.ox) * z, dy = camera.y + (scratchView.y + comp.oy) * z
+                    const dw = comp.w * z, dh = comp.h * z
+                    if (dx <= width + 1 && dy <= height + 1 && dx + dw >= -1 && dy + dh >= -1) {
+                      ctx!.drawImage(comp.surface, dx, dy, dw, dh)
+                    }
+                    continue
+                  }
+                }
+                drawFrame(wHit.frame, scratchView, 1, 1, wHit.image)
+              }
             }
           }
           // Authentic 1998 rooftop archers standing on tower/castle battlements behind the front stone merlons (frames[1]).
@@ -3020,11 +2966,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
               }
             }
           }
-          for (let i = 1; i < group.frames.length; i++) drawFrame(group.frames[i]!, item.view, 1, 1, group.image)
+          const restStart = interleavedStorage ? 3 : 1
+          for (let i = restStart; i < group.frames.length; i++) drawFrame(group.frames[i]!, item.view, 1, 1, group.image)
         }
         else drawFallbackBuilding(item, z, px, py, 1)
         if (item.working && !frameReduceMotion && CHIMNEY_BUILDINGS.has(bSlug)) {
-          drawChimneySmoke(px, py, z, item.entity ?? item.view.x, frameTime)
+          drawChimneySmoke(item.sprite, bSlug, item.view.x, item.view.y, px, py, z, item.entity ?? item.view.x, frameTime)
         }
         if (!item.suspended && !frameReduceMotion) {
           drawBuildingMotion(item, px, py, z)
@@ -3242,41 +3189,35 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.fillStyle = '#8cc7e8'; ctx!.fillRect(px - 14 * z, py + 10 * z, 28 * z * lvl, 3 * z)
         }
         else if (item.phase === 'building') {
-          const group = lookupDirect(item.sprite)
+          const siteGroup = lookupDirect(item.sprite)
+          const finalKey = item.sprite.startsWith('site:') ? `building:${item.sprite.slice(5)}` : item.sprite
+          const finalGroup = lookupDirect(finalKey)
           const pct = Math.max(0, Math.min(1, item.reveal ?? 0))
-          if (group?.frames.length) {
-            const reveal = Math.max(0.08, pct)
-            for (let i = 0; i < group.frames.length; i++) drawFrame(group.frames[i]!, item.view, 1, reveal, group.image)
+          // Authentic 1998 two-phase building construction:
+          // 0%..50%: site timber-frame artwork rises from the ground;
+          // 50%..100%: completed site frame remains beneath the rising final masonry & roof.
+          if (siteGroup?.frames.length) {
+            if (pct <= 0.5) {
+              const stage1 = Math.max(0.1, pct * 2)
+              for (let i = 0; i < siteGroup.frames.length; i++) drawFrame(siteGroup.frames[i]!, item.view, 1, stage1, siteGroup.image)
+            }
+            else {
+              for (let i = 0; i < siteGroup.frames.length; i++) drawFrame(siteGroup.frames[i]!, item.view, 1, 1, siteGroup.image)
+              if (finalGroup?.frames.length) {
+                const stage2 = Math.max(0.06, (pct - 0.5) * 2)
+                for (let i = 0; i < finalGroup.frames.length; i++) drawFrame(finalGroup.frames[i]!, item.view, 1, stage2, finalGroup.image)
+              }
+            }
           }
           else drawFallbackBuilding(item, z, px, py, Math.max(0.15, pct))
-          // Timber scaffolding poles, stacked staging planks & crossbeam framing the rising structure until nearly complete.
-          if (pct < 0.94) {
+          if (pct < 0.94 && item.working && !frameReduceMotion) {
             const sh = (12 + pct * 22) * z
-            // Ground-staged timber beams & dressed stone beside construction site
-            ctx!.fillStyle = '#9c6b36'
-            ctx!.fillRect(px - 22 * z, py + 2.5 * z, 7.5 * z, 2 * z)
-            ctx!.fillRect(px - 21 * z, py + 0.3 * z, 6.5 * z, 2 * z)
-            ctx!.fillStyle = '#c4bdb0'
-            ctx!.fillRect(px + 15 * z, py + 2 * z, 5 * z, 3 * z)
-            ctx!.strokeStyle = 'rgba(196, 146, 86, 0.78)'
-            ctx!.lineWidth = Math.max(1, 1.5 * z)
-            ctx!.beginPath()
-            ctx!.moveTo(px - 16 * z, py + 3 * z); ctx!.lineTo(px - 16 * z, py - sh)
-            ctx!.moveTo(px + 16 * z, py + 3 * z); ctx!.lineTo(px + 16 * z, py - sh)
-            ctx!.moveTo(px - 16 * z, py - sh * 0.55); ctx!.lineTo(px + 16 * z, py - sh * 0.55)
-            ctx!.stroke()
-            // Leveling earth mounds around freshly excavated foundation
-            ctx!.fillStyle = '#5c4630'
-            ctx!.beginPath(); ctx!.ellipse(px - 10 * z, py + 4 * z, 4.5 * z, 2.1 * z, 0, 0, Math.PI * 2); ctx!.fill()
-            ctx!.beginPath(); ctx!.ellipse(px + 11 * z, py + 3 * z, 4 * z, 1.9 * z, 0, 0, Math.PI * 2); ctx!.fill()
-            if (item.working && !frameReduceMotion) {
-              const phase = ((frameTime * 0.0022 + (item.entity ?? 0) * 0.19) % 1 + 1) % 1
-              if (phase < 0.55) {
-                const sa = (1 - phase / 0.55) * 0.85
-                ctx!.fillStyle = rgbaAt(LUT_BUILD_SPARK, sa)
-                ctx!.fillRect(px + (Math.sin(phase * 14) * 5) * z, py - sh - phase * 6 * z, 2 * z, 2 * z)
-                ctx!.fillRect(px - (Math.cos(phase * 11) * 4) * z, py - sh - phase * 8 * z, 1.6 * z, 1.6 * z)
-              }
+            const phase = ((frameTime * 0.0022 + (item.entity ?? 0) * 0.19) % 1 + 1) % 1
+            if (phase < 0.55) {
+              const sa = (1 - phase / 0.55) * 0.85
+              ctx!.fillStyle = rgbaAt(LUT_BUILD_SPARK, sa)
+              ctx!.fillRect(px + (Math.sin(phase * 14) * 5) * z, py - sh - phase * 6 * z, 2 * z, 2 * z)
+              ctx!.fillRect(px - (Math.cos(phase * 11) * 4) * z, py - sh - phase * 8 * z, 1.6 * z, 1.6 * z)
             }
           }
           if (pct < 1) {
@@ -3493,8 +3434,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       case 'siege': {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
+        const shHit = frameWithSource(`shadow:${item.sprite}`, item.frame)
+        if (shHit?.frame.width) drawFrame(shHit.frame, item.view, 1, 1, shHit.image)
         let hit = null
-        if (!frameReduceMotion && (item.sprite === 'siege:catapult' || item.sprite === 'siege:war-gong') && item.progress !== undefined && item.progress > 0 && item.progress < 0.85) {
+        if (!frameReduceMotion && item.progress !== undefined && item.progress > 0 && item.progress < 0.85) {
           const fireKey = `${item.sprite}:fire-${item.frame % 6}`
           const fireGroup = lookupDirect(fireKey)
           if (fireGroup?.frames.length) {
@@ -3505,7 +3448,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         hit ??= frameWithSource(item.sprite, item.frame)
         if (hit) {
           drawFrame(hit.frame, item.view, 1, 1, hit.image)
-          if (item.sprite === 'siege:catapult' && !frameReduceMotion) {
+          if (item.sprite === 'siege:catapult' && item.moving && !frameReduceMotion) {
             const wheelStep = Math.floor((frameTime * 0.006 + (item.entity ?? 0) * 2) % 4)
             const wheelHit = frameWithSource('siege:catapult:wheels', (item.frame % 6) * 4 + wheelStep)
             if (wheelHit?.frame.width) drawFrame(wheelHit.frame, item.view, 1, 1, wheelHit.image)
@@ -3585,6 +3528,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
           ctx!.globalAlpha = 1
         }
+        const shHit = frameWithSource(`shadow:${item.sprite}`, item.frame)
+        if (shHit?.frame.width) drawFrame(shHit.frame, item.view, 1, 1, shHit.image)
         const hit = frameWithSource(item.sprite, item.frame)
         if (hit) {
           drawFrame(hit.frame, item.view, 1, 1, hit.image)
@@ -3867,7 +3812,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             ctx!.fillStyle = 'rgba(242, 159, 75, 0.32)'
             ctx!.beginPath(); ctx!.arc(px + 4.5 * z, py + 3 * z, 3.4 * z, 0, Math.PI * 2); ctx!.fill()
           }
-          const hit = frameWithSource('vfx:cannonball', 0)
+          const spinFrame = frameReduceMotion ? 0 : Math.floor((frameTime * 0.02 + (item.entity ?? 0) * 3) % 12)
+          const hit = frameWithSource('vfx:cannonball-spin', spinFrame) ?? frameWithSource('vfx:cannonball', 0)
           if (hit?.frame.width) {
             const f = hit.frame
             ctx!.drawImage(hit.image, f.x, f.y, f.width, f.height, px - f.width * 0.5 * z, py - f.height * 0.5 * z, f.width * z, f.height * z)
@@ -3886,7 +3832,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
         else if (item.variant === 'bolt') {
           const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
-          const hit = frameWithSource('vfx:ballista-bolt', 0)
+          const boltDir = item.from && item.to
+            ? (Math.floor(((Math.atan2(item.to.y - item.from.y, item.to.x - item.from.x) + Math.PI) / (Math.PI * 2)) * 6) % 6)
+            : 0
+          const hit = frameWithSource(`vfx:ballista-bolt-${boltDir}`, 0) ?? frameWithSource('vfx:ballista-bolt', 0)
           if (hit?.frame.width) {
             const f = hit.frame
             ctx!.drawImage(hit.image, f.x, f.y, f.width, f.height, px - f.width * 0.45 * z, py - f.height * 0.45 * z, f.width * 0.72 * z, f.height * 0.72 * z)
@@ -3957,6 +3906,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         return
       }
       case 'stone': {
+        const shHit = frameWithSource('shadow:stone', item.frame)
+        if (shHit?.frame.width) drawFrame(shHit.frame, item.view, 1, 1, shHit.image)
         if (item.amount !== undefined && item.amount <= 1 && z >= 0.6) {
           // Authentic CUT_OFF_STONE low quarried slab dust halo for nearly-exhausted stone blocks.
           const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
@@ -3995,13 +3946,17 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       default: sprite(item.sprite, item.view, item.frame)
     }
   }
-  /** Subtle rising chimney smoke wisps for active workshops (authentic 1998 DAT 13 smoke when available). */
-  function drawChimneySmoke(px: number, py: number, z: number, seed: number, time: number): void {
-    const smokeHit = frameWithSource('vfx:smoke', Math.floor((time * 0.008 + seed * 3) % 32))
+  /** Rising chimney smoke/fire wisps positioned at exact 1998 JSettlers XML <smokePosition> coordinates. */
+  function drawChimneySmoke(spriteKey: string, slug: string, viewX: number, viewY: number, px: number, py: number, z: number, seed: number, time: number): void {
+    const anchor = smokeAnchorFor(spriteKey, slug)
+    const sxView = anchor ? viewX + anchor[0] : viewX + 2
+    const syView = anchor ? viewY + anchor[1] : viewY - 28
+    const smokeKey = anchor?.[2] ? 'vfx:fire' : 'vfx:smoke'
+    const smokeHit = frameWithSource(smokeKey, Math.floor((time * 0.008 + seed * 3) % 32)) ?? frameWithSource('vfx:smoke', Math.floor((time * 0.008 + seed * 3) % 32))
     if (smokeHit?.frame.width) {
       const sf = smokeHit.frame
-      ctx!.globalAlpha = 0.72
-      ctx!.drawImage(smokeHit.image, sf.x, sf.y, sf.width, sf.height, px + (sf.offsetX + 2) * z, py + (sf.offsetY - 28) * z, sf.width * z, sf.height * z)
+      ctx!.globalAlpha = anchor?.[2] ? 0.85 : 0.72
+      ctx!.drawImage(smokeHit.image, sf.x, sf.y, sf.width, sf.height, camera.x + (sxView + sf.offsetX) * z, camera.y + (syView + sf.offsetY) * z, sf.width * z, sf.height * z)
       ctx!.globalAlpha = 1
       return
     }

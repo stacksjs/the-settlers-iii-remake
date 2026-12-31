@@ -85,6 +85,10 @@ export interface SceneItem {
   shipBuild?: { kind: 'ferry' | 'cargo', progress: number }
   /** Garrisoned bowmen standing on tower and castle battlements (drawn between back wall and front merlons). */
   roofBowmen?: { sprite: string, dir: number, progress?: number }[]
+  /** Garrisoned melee infantry peeking out of tower and castle window embrasures (DAT 12:28..33, 22:33..38, 32:28..33, 42:26..31). */
+  windowInfantry?: { civ: string, variant: number }[]
+  /** True when a siege engine is actively rolling between tiles (gates wheel rotation animation). */
+  moving?: boolean
   /** Visible stored good stacks inside active storage and marketplace bays. */
   storedGoods?: { good: string, amount: number }[]
   /** True when an active workshop is mid-production cycle (chimney smoke cue) or a site has crew working. */
@@ -258,6 +262,7 @@ const staticItemsScratch: SceneItem[] = []
 const staticLayerCache = new WeakMap<Session['state'], { key: string, border: SceneItem[], static: SceneItem[], treesByTile: Map<number, SceneItem>, choppedTiles: number[] }>()
 const storedByBuildingScratch = new Map<number, { good: string, amount: number }[]>()
 const roofBowmenScratch = new Map<number, { sprite: string, dir: number, progress?: number }[]>()
+const windowInfantryScratch = new Map<number, { civ: string, variant: number }[]>()
 
 export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const { state, rules, context } = session, { map } = state, viewer = state.players[options.player - 1]!
@@ -331,11 +336,13 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   // Single pre-pass over settlers indexes both chopping trees and garrisoned parapet bowmen (cuts settler scans per frame by 33%).
   choppingTrees.clear()
   roofBowmenScratch.clear()
+  windowInfantryScratch.clear()
   const mapSize = width * height
   for (const s of state.settlers.values()) {
     if (s.inside) {
       if (s.soldier) {
         const sRule = professionRecord[s.profession]?.soldier
+        const civ = state.players[s.owner - 1]?.civilization ?? 'roman'
         if (sRule?.ranged) {
           let list = roofBowmenScratch.get(s.inside)
           if (!list) {
@@ -344,10 +351,21 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
           }
           if (list.length < 6) {
             const striking = s.soldier.cooldown > 0
-            const civ = state.players[s.owner - 1]?.civilization ?? 'roman'
             const spr = settlerArt(civ, soldierSprite(striking, s.profession, s.soldier.rank))
             const progress = striking && !options.reduceMotion ? Math.max(0, Math.min(1, 1 - s.soldier.cooldown / Math.max(1, sRule.attackTicks))) : undefined
             list.push({ sprite: spr, dir: spriteDirection(s.dir), ...(progress !== undefined ? { progress } : {}) })
+          }
+        }
+        else if (sRule) {
+          let wList = windowInfantryScratch.get(s.inside)
+          if (!wList) {
+            wList = []
+            windowInfantryScratch.set(s.inside, wList)
+          }
+          if (wList.length < 6) {
+            const rankIdx = Math.max(0, Math.min(2, s.soldier.rank - 1))
+            const variant = s.profession === 'pikeman' ? 3 + rankIdx : rankIdx
+            wList.push({ civ, variant })
           }
         }
       }
@@ -587,6 +605,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         ? { kind: shipQueue[0]!, progress: Math.max(0.08, Math.min(1, 1 - (b.cycle ?? 0) / Math.max(1, rule.shipyard.buildWork))) }
         : undefined
       const roofBowmen = !remembered && rule.garrison && roofBowmenScratch.size > 0 ? roofBowmenScratch.get(b.id) : undefined
+      const windowInfantry = !remembered && rule.garrison && windowInfantryScratch.size > 0 ? windowInfantryScratch.get(b.id) : undefined
       const storedGoods = !remembered && (b.type === 'storage' || b.type === 'marketplace') && storedByBuildingScratch.size > 0 ? storedByBuildingScratch.get(b.id) : undefined
       const bItem: SceneItem = { kind: 'building', sprite: buildingArt('building', civilization(b.owner), b.type), frame: 0, view, depth: b.y, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, suspended }
       if (working) bItem.working = true
@@ -595,6 +614,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       if (health !== undefined) bItem.health = health
       if (shipBuild) bItem.shipBuild = shipBuild
       if (roofBowmen?.length) bItem.roofBowmen = roofBowmen
+      if (windowInfantry?.length) bItem.windowInfantry = windowInfantry
       if (storedGoods?.length) bItem.storedGoods = storedGoods
       items.push(bItem)
     }
@@ -745,6 +765,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const fireProgress = eng.cooldown > 0 ? Math.max(0, Math.min(1, 1 - eng.cooldown / Math.max(1, sRule?.reloadTicks ?? 60))) : undefined
     const engItem: SceneItem = { kind: 'siege', sprite: `siege:${eng.kind}`, frame: spriteDirection(eng.dir), view, depth: eng.y, tile: t, entity: eng.id, owner: eng.owner, health: Math.max(0, Math.min(1, eng.health / (sRule?.health ?? 100))), ammo: eng.ammo, variant: eng.kind }
     if (fireProgress !== undefined) engItem.progress = fireProgress
+    if (eng.next >= 0) engItem.moving = true
     items.push(engItem)
   }
   const shipMaxHealth = rules.buildings.find(b => b.shipyard)?.shipyard?.health ?? 200

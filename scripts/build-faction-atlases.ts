@@ -382,25 +382,30 @@ async function buildFaction(civ: 'egyptian' | 'asian', specs: readonly SequenceS
     }
   }
 
-  // 3. Paired player-colored torso & shadow masks
+  // 3. Paired player-colored torso & authentic 1998 0x5982 cast shadow masks (settlers, buildings, ships, siege)
   const extras: RawEntry[] = []
   for (const entry of entries) {
-    if (!entry.playerColored) continue
+    const wantBuildingShadow = entry.key.startsWith('building:') && entry.frame === 0
+    const wantShipShadow = (entry.key === `ship:${civ}/cargo` || entry.key === `ship:${civ}/ferry`)
+    const wantSiegeShadow = entry.key === 'siege:ballista' || entry.key === 'siege:cannon'
+    if (!entry.playerColored && !entry.withShadow && !wantBuildingShadow && !wantShipShadow && !wantSiegeShadow) continue
     const reader = await getDat(entry.file)
-    entry.torso = null
-    if (reader.has(entry.seq, 0x3112)) {
-      const at = reader.frames(entry.seq, 0x3112)[entry.srcFrame]
-      if (at !== undefined) {
-        entry.torso = `torso:${entry.key}`
-        extras.push({
-          key: entry.torso,
-          frame: entry.frame,
-          file: entry.file,
-          seq: entry.seq,
-          srcFrame: entry.srcFrame,
-          sprite: reader.decode(at, 'torso'),
-          playerColored: false,
-        })
+    if (entry.playerColored) {
+      entry.torso = null
+      if (reader.has(entry.seq, 0x3112)) {
+        const at = reader.frames(entry.seq, 0x3112)[entry.srcFrame]
+        if (at !== undefined) {
+          entry.torso = `torso:${entry.key}`
+          extras.push({
+            key: entry.torso,
+            frame: entry.frame,
+            file: entry.file,
+            seq: entry.seq,
+            srcFrame: entry.srcFrame,
+            sprite: reader.decode(at, 'torso'),
+            playerColored: false,
+          })
+        }
       }
     }
     entry.shadow = null
@@ -408,16 +413,22 @@ async function buildFaction(civ: 'egyptian' | 'asian', specs: readonly SequenceS
     if (shadowGold !== null && reader.layerSequence(shadowGold, 0x5982) !== null) {
       const at = reader.frames(shadowGold, 0x5982)[entry.srcFrame]
       if (at !== undefined) {
-        entry.shadow = `shadow:${entry.key}`
-        extras.push({
-          key: entry.shadow,
-          frame: entry.frame,
-          file: entry.file,
-          seq: shadowGold,
-          srcFrame: entry.srcFrame,
-          sprite: reader.decode(at, 'shadow'),
-          playerColored: false,
-        })
+        try {
+          const ss = reader.decode(at, 'shadow')
+          if (ss.width && ss.height) {
+            entry.shadow = `shadow:${entry.key}`
+            extras.push({
+              key: entry.shadow,
+              frame: entry.frame,
+              file: entry.file,
+              seq: shadowGold,
+              srcFrame: entry.srcFrame,
+              sprite: ss,
+              playerColored: false,
+            })
+          }
+        }
+        catch {}
       }
     }
   }

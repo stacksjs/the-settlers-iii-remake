@@ -849,8 +849,8 @@ export function drawLivingWorldEffects(
     }
   }
 
-  // 4. Animated diagonal ocean swell sunlit glitter on visible water tiles
-  if (water && mapLiq?.hasWater && !proj.reduceMotion && z >= 0.65) {
+  // 4. Animated diagonal ocean swell sunlit glitter on visible water tiles (skipped when authentic 1998 DAT waves are loaded)
+  if (water && mapLiq?.hasWater && !proj.reduceMotion && !proj.hasAtlasSprites && z >= 0.65) {
     const stride = 3
     for (let b = 0; b < 16; b++) oceanGlintBuckets[b]!.length = 0
     let anyGlint = false
@@ -1079,8 +1079,8 @@ export function drawAmbientWildlife(
       if (!terrain) continue
 
       if (terrain.water) {
-        if (fishCode && resArr[tile] === fishCode && (resAmt[tile] ?? 0) > 0 && (hash & 1) === 0) {
-          // Leaping silver fish & expanding water ripple
+        if (!proj.hasAtlasSprites && fishCode && resArr[tile] === fishCode && (resAmt[tile] ?? 0) > 0 && (hash & 1) === 0) {
+          // Leaping silver fish & expanding water ripple (fallback only when DAT 06:7 vfx:fish is absent)
           const cycle = proj.reduceMotion ? 0.35 : ((tSec * 0.45 + (hash % 17) * 0.13) % 1)
           const vx = x * 16 - y * 8, vy = y * 9 - elevArr[tile]! * 2
           let px: number, py: number
@@ -1113,8 +1113,8 @@ export function drawAmbientWildlife(
           wildlifeGullCoords.push(px, py, flap)
         }
       }
-      else if (terrain.walkable && !objArr[tile] && hash % 7 === 0) {
-        // Woodland deer grazing near forests or open meadows
+      else if (!proj.hasAtlasSprites && terrain.walkable && !objArr[tile] && hash % 7 === 0) {
+        // Woodland deer silhouette fallback only when original 1998 sprite atlas is absent
         const nearTree = treeCode > 0 && (
           objArr[Math.max(0, tile - 1)] === treeCode
           || objArr[Math.min(objArr.length - 1, tile + 1)] === treeCode
@@ -1447,46 +1447,47 @@ export function drawGrowthAndWorldDetails(
     fortShields++
     if (offscreenXY(proj, ptx, pty)) continue
     const px = Math.round(ptx), py = Math.round(pty - 42 * z)
-    // Authentic Settlers III fluttering roof pennant on manned forts & castles
-    const poleX = px + Math.round(10 * z)
-    const poleBaseY = py + Math.round(4 * z)
-    const poleTopY = poleBaseY - Math.round(11 * z)
-    ctx.strokeStyle = '#3b2412'
-    ctx.lineWidth = Math.max(1, 1.3 * z)
-    ctx.beginPath()
-    ctx.moveTo(poleX, poleBaseY)
-    ctx.lineTo(poleX, poleTopY)
-    ctx.stroke()
-    if (inside > 0) {
-      const teamColor = b.owner === 1 ? '#dc2626' : b.owner === 2 ? '#2563eb' : b.owner === 3 ? '#16a34a' : '#d97706'
-      const wave = proj.reduceMotion ? 0 : Math.sin(proj.frameTime * 0.008 + b.id * 1.7) * 1.8 * z
-      const flagLen = Math.round((5 + Math.min(4, inside)) * z)
-      const flagH = Math.round(4.5 * z)
-      ctx.fillStyle = teamColor
+    // Procedural roof pennant & battlement stick sentinels only when authentic 1998 DAT roof flags & parapet archers are absent.
+    if (!proj.hasAtlasSprites) {
+      const poleX = px + Math.round(10 * z)
+      const poleBaseY = py + Math.round(4 * z)
+      const poleTopY = poleBaseY - Math.round(11 * z)
+      ctx.strokeStyle = '#3b2412'
+      ctx.lineWidth = Math.max(1, 1.3 * z)
       ctx.beginPath()
-      ctx.moveTo(poleX, poleTopY)
-      ctx.lineTo(poleX + flagLen, poleTopY + Math.round(flagH * 0.45 + wave))
-      ctx.lineTo(poleX, poleTopY + flagH)
-      ctx.closePath()
-      ctx.fill()
-      // Battlement sentinel silhouettes standing guard along the tower/castle ramparts
-      const sentinels = Math.min(3, inside)
-      const parapetY = py + Math.round(7 * z)
-      for (let si = 0; si < sentinels; si++) {
-        const sx = px + Math.round(((si - (sentinels - 1) * 0.5) * 7 - 3) * z)
-        // Tunic / armor shoulder + bronze helmet + spear tip
+      ctx.moveTo(poleX, poleBaseY)
+      ctx.lineTo(poleX, poleTopY)
+      ctx.stroke()
+      if (inside > 0) {
+        const teamColor = b.owner === 1 ? '#dc2626' : b.owner === 2 ? '#2563eb' : b.owner === 3 ? '#16a34a' : '#d97706'
+        const wave = proj.reduceMotion ? 0 : Math.sin(proj.frameTime * 0.008 + b.id * 1.7) * 1.8 * z
+        const flagLen = Math.round((5 + Math.min(4, inside)) * z)
+        const flagH = Math.round(4.5 * z)
         ctx.fillStyle = teamColor
-        ctx.fillRect(sx - Math.round(1.6 * z), parapetY, Math.max(2, Math.round(3.2 * z)), Math.max(2, Math.round(3 * z)))
-        ctx.fillStyle = '#e5c98a'
         ctx.beginPath()
-        ctx.arc(sx, parapetY - Math.round(1.2 * z), Math.max(1.2, 1.5 * z), 0, Math.PI * 2)
+        ctx.moveTo(poleX, poleTopY)
+        ctx.lineTo(poleX + flagLen, poleTopY + Math.round(flagH * 0.45 + wave))
+        ctx.lineTo(poleX, poleTopY + flagH)
+        ctx.closePath()
         ctx.fill()
-        ctx.strokeStyle = '#cbd5e1'
-        ctx.lineWidth = Math.max(0.8, 1 * z)
-        ctx.beginPath()
-        ctx.moveTo(sx + Math.round(1.8 * z), parapetY + Math.round(2 * z))
-        ctx.lineTo(sx + Math.round(1.8 * z), parapetY - Math.round(4.5 * z))
-        ctx.stroke()
+        // Battlement sentinel silhouettes standing guard along the tower/castle ramparts
+        const sentinels = Math.min(3, inside)
+        const parapetY = py + Math.round(7 * z)
+        for (let si = 0; si < sentinels; si++) {
+          const sx = px + Math.round(((si - (sentinels - 1) * 0.5) * 7 - 3) * z)
+          ctx.fillStyle = teamColor
+          ctx.fillRect(sx - Math.round(1.6 * z), parapetY, Math.max(2, Math.round(3.2 * z)), Math.max(2, Math.round(3 * z)))
+          ctx.fillStyle = '#e5c98a'
+          ctx.beginPath()
+          ctx.arc(sx, parapetY - Math.round(1.2 * z), Math.max(1.2, 1.5 * z), 0, Math.PI * 2)
+          ctx.fill()
+          ctx.strokeStyle = '#cbd5e1'
+          ctx.lineWidth = Math.max(0.8, 1 * z)
+          ctx.beginPath()
+          ctx.moveTo(sx + Math.round(1.8 * z), parapetY + Math.round(2 * z))
+          ctx.lineTo(sx + Math.round(1.8 * z), parapetY - Math.round(4.5 * z))
+          ctx.stroke()
+        }
       }
     }
     // Pulsing crimson alert halo when a military fort has sustained structural damage

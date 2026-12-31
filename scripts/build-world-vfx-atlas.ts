@@ -18,6 +18,7 @@ import { resolve } from 'node:path'
 import { png } from '@stacksjs/ts-png'
 import { S3Dat, type Sprite } from './lib/s3-dat'
 import { packSprites } from './lib/atlas-layout'
+import { shadowSequence } from '../resources/game/shadow-images'
 
 const root = resolve(import.meta.dir, '..')
 const demoGfx = resolve(root, 'storage/reference/demo/Gfx')
@@ -61,13 +62,13 @@ interface RawEntry {
   torso?: string | null
 }
 
-const SPECS: readonly { key: string, file: number, gold: number, select: 'all' | number[], playerColored?: boolean, preferGog?: boolean }[] = [
+const SPECS: readonly { key: string, file: number, gold: number, select: 'all' | number[], playerColored?: boolean, withShadow?: boolean, preferGog?: boolean }[] = [
   // Original 1998 Roman Cargo Ship & Ferry (GOG DAT 36: body, hull, structures/ramp, player-colored sails)
-  { key: 'ship:cargo', file: 36, gold: 3, select: 'all', preferGog: true },
+  { key: 'ship:cargo', file: 36, gold: 3, select: 'all', withShadow: true, preferGog: true },
   { key: 'ship:cargo:hull', file: 36, gold: 0, select: 'all', preferGog: true },
   { key: 'ship:cargo:structures', file: 36, gold: 2, select: 'all', preferGog: true },
   { key: 'ship:cargo:sail', file: 36, gold: 28, select: 'all', playerColored: true, preferGog: true },
-  { key: 'ship:ferry', file: 36, gold: 7, select: 'all', preferGog: true },
+  { key: 'ship:ferry', file: 36, gold: 7, select: 'all', withShadow: true, preferGog: true },
   { key: 'ship:ferry:hull', file: 36, gold: 4, select: 'all', preferGog: true },
   { key: 'ship:ferry:ramp', file: 36, gold: 6, select: 'all', preferGog: true },
   { key: 'ship:ferry:sail', file: 36, gold: 29, select: 'all', playerColored: true, preferGog: true },
@@ -80,7 +81,7 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   { key: 'stack:sulfur', file: 1, gold: 80, select: 'all' },
   { key: 'stack:gunpowder', file: 1, gold: 82, select: 'all' },
   // Roman Catapult chassis (6 directions, DAT 12 seq 0), rolling wheels (DAT 12 seq 1: 4 frames × 6 dirs), & firing per direction (DAT 12 seq 2..7, 8f sampled)
-  { key: 'siege:catapult', file: 12, gold: 0, select: 'all' },
+  { key: 'siege:catapult', file: 12, gold: 0, select: 'all', withShadow: true },
   { key: 'siege:catapult:wheels', file: 12, gold: 1, select: Array.from({ length: 24 }, (_, i) => Math.floor(i / 4) * 36 + (i % 4) * 9) },
   { key: 'siege:catapult:fire-0', file: 12, gold: 2, select: [0, 3, 6, 9, 12, 15, 18, 21] },
   { key: 'siege:catapult:fire-1', file: 12, gold: 3, select: [0, 3, 6, 9, 12, 15, 18, 21] },
@@ -122,8 +123,15 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   { key: 'vfx:death-asian-3', file: 32, gold: 31, select: 'all', playerColored: true, preferGog: true },
   { key: 'vfx:death-asian-4', file: 32, gold: 32, select: 'all', playerColored: true, preferGog: true },
   { key: 'vfx:death-asian-5', file: 32, gold: 33, select: 'all', playerColored: true, preferGog: true },
-  // Original 1998 12-frame tumbling catapult stone projectile (DAT 12:8)
+  // Original 1998 12-frame tumbling catapult stone (DAT 12:8), 6-direction Egyptian ballista bolts (DAT 22:8..13), and 12-frame spinning Asian cannonball (DAT 32:8)
   { key: 'vfx:boulder-spin', file: 12, gold: 8, select: 'all' },
+  { key: 'vfx:ballista-bolt-0', file: 22, gold: 8, select: 'all', preferGog: true },
+  { key: 'vfx:ballista-bolt-1', file: 22, gold: 9, select: 'all', preferGog: true },
+  { key: 'vfx:ballista-bolt-2', file: 22, gold: 10, select: 'all', preferGog: true },
+  { key: 'vfx:ballista-bolt-3', file: 22, gold: 11, select: 'all', preferGog: true },
+  { key: 'vfx:ballista-bolt-4', file: 22, gold: 12, select: 'all', preferGog: true },
+  { key: 'vfx:ballista-bolt-5', file: 22, gold: 13, select: 'all', preferGog: true },
+  { key: 'vfx:cannonball-spin', file: 32, gold: 8, select: 'all', preferGog: true },
   // Original animated chimney smoke, building flames, and demolition dust (DAT 13 seq 38, 42, 43)
   { key: 'vfx:smoke', file: 13, gold: 42, select: 'all' },
   { key: 'vfx:fire', file: 13, gold: 43, select: 'all' },
@@ -153,9 +161,9 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   { key: 'vfx:swamp-deco', file: 1, gold: 27, select: [27, 28, 29, 30, 31, 32] },
   { key: 'vfx:shipwreck', file: 1, gold: 28, select: 'all' },
   { key: 'vfx:rock-deco', file: 1, gold: 29, select: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24] },
-  // Original 1998 rice crops (DAT 01:24), temple mana bowl (DAT 01:46), work-area & site signposts (DAT 01:91..93)
+  // Original 1998 rice crops (DAT 01:24), Roman temple offering bowl (DAT 13:46), work-area & site signposts (DAT 01:91..93)
   { key: 'vfx:rice', file: 1, gold: 24, select: 'all' },
-  { key: 'vfx:manna-bowl', file: 1, gold: 46, select: 'all' },
+  { key: 'vfx:manna-bowl', file: 13, gold: 46, select: 'all' },
   { key: 'vfx:workarea-mark', file: 1, gold: 91, select: 'all' },
   { key: 'vfx:site-post', file: 1, gold: 92, select: 'all' },
   { key: 'vfx:site-sign', file: 1, gold: 93, select: 'all' },
@@ -220,7 +228,7 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   { key: 'vfx:stone-chips', file: 1, gold: 120, select: 'all' },
   { key: 'vfx:magic-sparks', file: 1, gold: 121, select: 'all' },
   { key: 'vfx:steam-amazon', file: 43, gold: 52, select: 'all' },
-  // Original 1998 tree-felling animations for all 7 tree species (frames 1..end of each DAT 01 sequence)
+  // Original 1998 standing tree wind-sway loops for all 7 species (DAT 01:1,2,4,7,8,16,17, 17f each)
   { key: 'tree-fall-0', file: 1, gold: 1, select: 'all' },
   { key: 'tree-fall-1', file: 1, gold: 2, select: 'all' },
   { key: 'tree-fall-2', file: 1, gold: 4, select: 'all' },
@@ -228,6 +236,11 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   { key: 'tree-fall-4', file: 1, gold: 8, select: 'all' },
   { key: 'tree-fall-5', file: 1, gold: 16, select: 'all' },
   { key: 'tree-fall-6', file: 1, gold: 17, select: 'all' },
+  // Original 1998 tree felling (0..3), cut log (4..6), rotting stump (7..10), and medium/small growing saplings (11..12)
+  { key: 'tree-change-0', file: 1, gold: 3, select: 'all' },
+  { key: 'tree-change-1', file: 1, gold: 6, select: 'all' },
+  { key: 'tree-change-2', file: 1, gold: 9, select: 'all' },
+  { key: 'tree-change-3', file: 1, gold: 18, select: 'all' },
 ]
 
 const entries: RawEntry[] = []
@@ -244,6 +257,9 @@ for (const spec of SPECS) {
   if (!starts.length) continue
   const hasTorso = !!spec.playerColored && reader.has(actual, 0x3112)
   const torsoStarts = hasTorso ? reader.frames(actual, 0x3112) : null
+  const shadowGold = spec.withShadow ? shadowSequence(spec.file, spec.gold) : null
+  const shadowActual = shadowGold !== null ? (fromGog ? shadowGold : (mappings[spec.file]?.settlersMapping?.[shadowGold] ?? shadowGold)) : -1
+  const shadowStarts = shadowActual >= 0 && reader.layerSequence(shadowActual, 0x5982) !== null ? reader.frames(shadowActual, 0x5982) : null
   const indices = spec.select === 'all' ? starts.map((_, i) => i) : spec.select.filter(i => i < starts.length)
   let frame = 0
   for (const srcFrame of indices) {
@@ -259,6 +275,112 @@ for (const spec of SPECS) {
     if (torsoAt !== undefined && torsoKey) {
       const ts = reader.decode(torsoAt, 'torso')
       if (ts.width && ts.height) extras.push({ key: torsoKey, frame: curFrame, sprite: ts, sig: `t:${sigBase}` })
+    }
+    const shAt = shadowStarts?.[srcFrame]
+    if (shAt !== undefined) {
+      try {
+        const ss = reader.decode(shAt, 'shadow')
+        if (ss.width && ss.height) extras.push({ key: `shadow:${spec.key}`, frame: curFrame, sprite: ss, sig: `s:${spec.file}:${fromGog ? 'g' : 'd'}:${shadowActual}:${srcFrame}` })
+      }
+      catch {}
+    }
+  }
+}
+
+// Extract authentic 1998 0x5982 cast shadows for standing trees (7 species), stone piles (12 stages),
+// and all Roman (DAT 13) + Amazon (DAT 43) buildings so world silhouettes ground cleanly onto the terrain.
+const SHADOW_ONLY_SPECS: readonly { key: string, file: number, gold: number, select: number[] }[] = [
+  { key: 'shadow:tree-0', file: 1, gold: 1, select: [0] },
+  { key: 'shadow:tree-1', file: 1, gold: 2, select: [0] },
+  { key: 'shadow:tree-2', file: 1, gold: 4, select: [0] },
+  { key: 'shadow:tree-3', file: 1, gold: 7, select: [0] },
+  { key: 'shadow:tree-4', file: 1, gold: 8, select: [0] },
+  { key: 'shadow:tree-5', file: 1, gold: 16, select: [0] },
+  { key: 'shadow:tree-6', file: 1, gold: 17, select: [0] },
+  { key: 'shadow:stone', file: 1, gold: 30, select: Array.from({ length: 12 }, (_, i) => i) },
+]
+for (const sspec of SHADOW_ONLY_SPECS) {
+  const loaded = await getDat(sspec.file, false)
+  if (!loaded) continue
+  const { reader, fromGog } = loaded
+  const shGold = shadowSequence(sspec.file, sspec.gold)
+  if (shGold === null) continue
+  const shActual = fromGog ? shGold : (mappings[sspec.file]?.settlersMapping?.[shGold] ?? shGold)
+  if (shActual < 0 || reader.layerSequence(shActual, 0x5982) === null) continue
+  const shStarts = reader.frames(shActual, 0x5982)
+  let frame = 0
+  for (const srcFrame of sspec.select) {
+    const at = shStarts[srcFrame]
+    if (at === undefined) continue
+    try {
+      const ss = reader.decode(at, 'shadow')
+      if (ss.width && ss.height) extras.push({ key: sspec.key, frame: frame++, sprite: ss, sig: `s:${sspec.file}:${fromGog ? 'g' : 'd'}:${shActual}:${srcFrame}` })
+    }
+    catch {}
+  }
+}
+const ROMAN_BUILDING_XML: Record<string, string> = {
+  'castle': 'castle', 'storage': 'stock', 'small-residence': 'small_livinghouse', 'medium-residence': 'medium_livinghouse',
+  'small-tower': 'tower', 'barracks': 'barrack', 'woodcutter': 'lumberjack', 'forester': 'forester', 'stonecutter': 'stonecutter',
+  'sawmill': 'sawmill', 'fisher': 'fisher', 'grain-farm': 'farm', 'waterworks': 'waterworks', 'mill': 'mill', 'bakery': 'baker',
+  'pig-farm': 'pig_farm', 'slaughterhouse': 'slaughterhouse', 'coal-mine': 'coalmine', 'iron-mine': 'ironmine', 'gold-mine': 'goldmine',
+  'iron-smelter': 'ironmelt', 'gold-smelter': 'goldmelt', 'toolsmith': 'toolsmith', 'weaponsmith': 'weaponsmith', 'winery': 'winegrower',
+  'charcoal-maker': 'charcoal_burner', 'small-temple': 'temple', 'large-temple': 'big_temple', 'healers-hut': 'hospital',
+  'large-tower': 'big_tower', 'lookout-tower': 'lookout_tower', 'large-residence': 'big_livinghouse',
+  'donkey-farm': 'donkey_farm', 'shipyard': 'dockyard', 'harbor': 'harbor', 'marketplace': 'market_place',
+}
+const AMAZON_BUILDING_XML: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(ROMAN_BUILDING_XML).filter(([k]) => !['winery', 'charcoal-maker'].includes(k))),
+  'beekeeper': 'beekeeping', 'mead-brewery': 'mead_brewery', 'alchemist': 'laboratory', 'gem-mine': 'gemsmine', 'sulfur-mine': 'sulfurmine',
+}
+for (const [race, table, prefix] of [['roman', ROMAN_BUILDING_XML, ''], ['amazon', AMAZON_BUILDING_XML, 'amazon/']] as const) {
+  for (const [id, xmlName] of Object.entries(table)) {
+    const xmlPath = `jsettlers.common/src/main/resources/jsettlers/common/buildings/${race}/${xmlName}.xml`
+    const blob = Bun.spawnSync(['git', '-C', resolve(root, 'storage/reference/settlers-remake'), '--no-lazy-fetch', 'cat-file', 'blob', `${revision}:${xmlPath}`])
+    if (blob.exitCode !== 0) continue
+    const xml = new TextDecoder().decode(blob.stdout)
+    const finals = [...xml.matchAll(/<image\s+([^>]+)>/g)]
+      .map(m => Object.fromEntries([...m[1]!.matchAll(/(\w+)="([^"]*)"/g)].map(a => [a[1], a[2]])))
+      .filter(a => a.type === 'SETTLER' && a.for === 'FINAL')
+    if (!finals.length) continue
+    const first = finals[0]!
+    const fileNum = Number(first.file), goldSeq = Number(first.sequence), imgIdx = Number(first.image)
+    const loaded = await getDat(fileNum, false)
+    if (!loaded) continue
+    const { reader, fromGog } = loaded
+    const shGold = shadowSequence(fileNum, goldSeq)
+    if (shGold === null) continue
+    const shActual = fromGog ? shGold : (mappings[fileNum]?.settlersMapping?.[shGold] ?? shGold)
+    if (shActual < 0 || reader.layerSequence(shActual, 0x5982) === null) continue
+    const shAt = reader.frames(shActual, 0x5982)[imgIdx]
+    if (shAt === undefined) continue
+    try {
+      const ss = reader.decode(shAt, 'shadow')
+      if (ss.width && ss.height) {
+        extras.push({ key: `shadow:building:${prefix}${id}`, frame: 0, sprite: ss, sig: `s:${fileNum}:${fromGog ? 'g' : 'd'}:${shActual}:${imgIdx}` })
+      }
+    }
+    catch {}
+  }
+}
+
+// Export authentic 1998 gunpowder HUD icon from DAT 01:82 (largest stack frame) to public/images/hud-hd/goods/gunpowder.webp.
+const dat01 = await getDat(1, false)
+if (dat01) {
+  const gpActual = dat01.fromGog ? 82 : (mappings[1]?.settlersMapping?.[82] ?? 82)
+  if (gpActual >= 0) {
+    const gpStarts = dat01.reader.frames(gpActual)
+    const gpAt = gpStarts[Math.min(gpStarts.length - 1, 7)]
+    if (gpAt !== undefined) {
+      const sp = dat01.reader.decode(gpAt)
+      if (sp.width && sp.height) {
+        const goodsDir = resolve(root, 'public/images/hud-hd/goods')
+        await mkdir(goodsDir, { recursive: true })
+        const tmpGp = resolve(goodsDir, '.gunpowder.tmp.png')
+        await Bun.write(tmpGp, png.sync.write({ width: sp.width, height: sp.height, data: sp.data }))
+        Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '6', tmpGp, '-o', resolve(goodsDir, 'gunpowder.webp')], { stdout: 'ignore', stderr: 'ignore' })
+        await rm(tmpGp, { force: true })
+      }
     }
   }
 }
