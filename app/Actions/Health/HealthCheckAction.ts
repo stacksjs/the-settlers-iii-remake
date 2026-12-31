@@ -10,7 +10,7 @@ import { getPushDecryptFailureCount } from '../../Engagement/PushDispatcher'
 import { rooms } from '../../Multiplayer/Rooms'
 
 let cachedVoiceCueCount: number | null = null
-let cachedEmpireProbe: { at: number, overdueMarches: number, todaySpotlightReady: boolean, failingPushDevices: number } | null = null
+let cachedEmpireProbe: { at: number, overdueMarches: number, todaySpotlightReady: boolean, failingPushDevices: number, failedJobs: number } | null = null
 
 function voiceCueCount(): number {
   if (cachedVoiceCueCount !== null) return cachedVoiceCueCount
@@ -26,13 +26,14 @@ function voiceCueCount(): number {
   return 0
 }
 
-async function readEmpireReadinessProbe(): Promise<{ overdueMarches: number, todaySpotlightReady: boolean, failingPushDevices: number, pushDecryptFailures: number }> {
+async function readEmpireReadinessProbe(): Promise<{ overdueMarches: number, todaySpotlightReady: boolean, failingPushDevices: number, failedJobs: number, pushDecryptFailures: number }> {
   const now = Date.now()
   if (cachedEmpireProbe && now - cachedEmpireProbe.at < 30_000) {
     return {
       overdueMarches: cachedEmpireProbe.overdueMarches,
       todaySpotlightReady: cachedEmpireProbe.todaySpotlightReady,
       failingPushDevices: cachedEmpireProbe.failingPushDevices,
+      failedJobs: cachedEmpireProbe.failedJobs,
       pushDecryptFailures: getPushDecryptFailureCount(),
     }
   }
@@ -57,8 +58,9 @@ async function readEmpireReadinessProbe(): Promise<{ overdueMarches: number, tod
   const failingPushDevices = await safeCount(
     'SELECT COUNT(*) as cnt FROM "push_devices" WHERE "failed_count" >= 3',
   )
-  cachedEmpireProbe = { at: now, overdueMarches, todaySpotlightReady, failingPushDevices }
-  return { overdueMarches, todaySpotlightReady, failingPushDevices, pushDecryptFailures: getPushDecryptFailureCount() }
+  const failedJobs = await safeCount('SELECT COUNT(*) as cnt FROM "failed_jobs"')
+  cachedEmpireProbe = { at: now, overdueMarches, todaySpotlightReady, failingPushDevices, failedJobs }
+  return { overdueMarches, todaySpotlightReady, failingPushDevices, failedJobs, pushDecryptFailures: getPushDecryptFailureCount() }
 }
 
 export default new Action({
@@ -81,10 +83,12 @@ export default new Action({
     const cues = voiceCueCount()
     const empire = database === 'ok'
       ? await readEmpireReadinessProbe()
-      : { overdueMarches: 0, todaySpotlightReady: false, failingPushDevices: 0, pushDecryptFailures: getPushDecryptFailureCount() }
+      : { overdueMarches: 0, todaySpotlightReady: false, failingPushDevices: 0, failedJobs: 0, pushDecryptFailures: getPushDecryptFailureCount() }
     const sqlite = database === 'ok' ? await readSqliteMetrics() : null
+    const walHealthy = !sqlite || sqlite.walSizeBytes < 100 * 1024 * 1024
     const marchesHealthy = empire.overdueMarches <= 50
-    const healthy = database === 'ok' && marchesHealthy
+    const dlqHealthy = empire.failedJobs <= 25
+    const healthy = database === 'ok' && marchesHealthy && walHealthy && dlqHealthy
 
     return new Response(JSON.stringify({
       ok: database === 'ok',

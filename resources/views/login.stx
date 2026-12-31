@@ -4,7 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="apple-touch-icon" href="/images/logo-512.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="canonical" href="https://settlers-remake.app/login">
   <meta name="description" content="Sign in to The Settlers III Remake to sync your Daily Frontier streak, Eternal Empire, cloud saves, and ranked online multiplayer.">

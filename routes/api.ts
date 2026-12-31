@@ -10,10 +10,10 @@ import { route } from '@stacksjs/router'
 
 // Game-specific readiness probe (checks SQLite, multiplayer room registry, and studio voice pack).
 // Stacks' built-in GET /api/health remains active for platform release/cache/DB latency checks.
-route.get('/readiness', 'Actions/Health/HealthCheckAction')
+route.get('/readiness', 'Actions/Health/HealthCheckAction').middleware('throttle:60,1')
 
 // Hall of Fame / Highscores: public leaderboard read, replay download, authenticated score submission.
-route.get('/highscores', 'Actions/Highscores/ListHighscoresAction')
+route.get('/highscores', 'Actions/Highscores/ListHighscoresAction').middleware('throttle:60,1')
 route.get('/highscores/:id/replay', 'Actions/Highscores/ShowHighscoreReplayAction').middleware('throttle:30,1')
 route.post('/highscores', 'Actions/Highscores/SubmitHighscoreAction').middleware(['auth', 'throttle:20,1'])
 
@@ -28,8 +28,8 @@ route.delete('/saves/slots/:slot', 'Actions/Saves/DeleteCloudSlotAction').middle
 
 // Community Map & Scenario Workshop.
 route.get('/workshop/collections', 'Actions/Workshop/ListWorkshopCollectionsAction').middleware('throttle:60,1')
-route.get('/workshop/maps', 'Actions/Workshop/ListWorkshopMapsAction')
-route.get('/workshop/maps/:id', 'Actions/Workshop/ShowWorkshopMapAction')
+route.get('/workshop/maps', 'Actions/Workshop/ListWorkshopMapsAction').middleware('throttle:60,1')
+route.get('/workshop/maps/:id', 'Actions/Workshop/ShowWorkshopMapAction').middleware('throttle:30,1')
 route.post('/workshop/maps', 'Actions/Workshop/PublishWorkshopMapAction').middleware(['auth', 'throttle:10,1'])
 route.delete('/workshop/maps/:id', 'Actions/Workshop/DeleteWorkshopMapAction').middleware(['auth', 'throttle:20,1'])
 route.post('/workshop/maps/:id/upvote', 'Actions/Workshop/UpvoteWorkshopMapAction').middleware(['auth', 'throttle:30,1'])
@@ -40,9 +40,9 @@ route.delete('/workshop/comments/:id', 'Actions/Workshop/DeleteWorkshopCommentAc
 
 // Public commander directory, guild standings & public profiles (works signed-out too).
 route.get('/players', 'Actions/Social/ListPlayersAction').middleware('throttle:60,1')
-route.get('/guilds', 'Actions/Social/ListGuildsAction')
-route.get('/profiles/:handle', 'Actions/Social/ShowProfileAction')
-route.get('/pulse', 'Actions/Social/LivePulseAction')
+route.get('/guilds', 'Actions/Social/ListGuildsAction').middleware('throttle:60,1')
+route.get('/profiles/:handle', 'Actions/Social/ShowProfileAction').middleware('throttle:60,1')
+route.get('/pulse', 'Actions/Social/LivePulseAction').middleware('throttle:60,1')
 
 // Studio character voice pack manifest (always HTTP 200 so clients never 404 when audio packs are absent).
 route.get('/voices/manifest', 'Actions/Audio/VoicePackManifestAction')

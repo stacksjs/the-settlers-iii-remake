@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <title>Maintenance | The Settlers III Remake</title>
+</head>
+<body class="m-0 antialiased text-amber-50 bg-stone-950">
+  <main class="mx-auto px-6 py-24 max-w-xl text-center space-y-5">
+    <img src="/images/logo-helm.webp" alt="The Settlers III Remake" width="72" height="72" class="mx-auto rounded-2xl border border-amber-500/50">
+    <p class="m-0 font-bold text-amber-400 text-xs tracking-[0.22em] uppercase">Status 503 · Brief Maintenance</p>
+    <h1 class="m-0 font-bold font-serif text-3xl text-amber-50">The Realm Is Upgrading Its Citadel</h1>
+    <p class="m-0 text-sm text-amber-100/80">We are deploying an update right now. All Eternal Empire timers, Peace Shields, and Daily Streaks remain protected. Check back in a moment!</p>
+    <div class="flex flex-wrap gap-3 justify-center pt-2">
+      <a href="/" class="px-5 py-2.5 font-bold no-underline text-sm text-stone-950 bg-amber-400 rounded-xl">Retry Now</a>
+    </div>
+  </main>
+</body>
+</html>
