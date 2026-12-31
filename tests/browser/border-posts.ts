@@ -36,7 +36,7 @@ for (const sample of variants[0]!.posts[0]!.samples) {
 if (!occlusion.length) throw new Error('Independent background-depth occlusion fixture is empty')
 const bundle = await Bun.build({ entrypoints: [resolve(root, 'tests/fixtures/border-post-browser.ts')], target: 'browser' })
 if (!bundle.success) throw new AggregateError(bundle.logs, 'Border renderer fixture build failed')
-const js = await bundle.outputs[0]!.text(), assetRoot = resolve(root, 'public/assets/settlers-original')
+const js = await bundle.outputs[0]!.text(), assetRoot = resolve(root, 'public/assets/settlers-original'), atlasRoot = resolve(root, 'public/images/atlas')
 const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request) {
   const path = new URL(request.url).pathname
   if (path === '/fixture.js') return new Response(js, { headers: { 'Content-Type': 'text/javascript' } })
@@ -44,6 +44,10 @@ const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request) {
   if (path.startsWith('/assets/settlers-original/')) {
     const file = resolve(assetRoot, decodeURIComponent(path.slice('/assets/settlers-original/'.length)))
     return file.startsWith(assetRoot + sep) ? new Response(Bun.file(file)) : new Response('Invalid asset path', { status: 400 })
+  }
+  if (path.startsWith('/images/atlas/')) {
+    const file = resolve(atlasRoot, decodeURIComponent(path.slice('/images/atlas/'.length)))
+    return file.startsWith(atlasRoot + sep) ? new Response(Bun.file(file)) : new Response('Invalid asset path', { status: 400 })
   }
   return new Response('<!doctype html><canvas width="800" height="480" style="width:800px;height:480px"></canvas><pre id="result">Preparing</pre><script type="module" src="/fixture.js"></script>', { headers: { 'Content-Type': 'text/html' } })
 } })

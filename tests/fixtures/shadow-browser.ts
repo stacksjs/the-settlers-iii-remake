@@ -10,7 +10,7 @@ import { scene } from '../../resources/game/scene'
 const result = document.querySelector('#result')!
 try {
   const canvas = document.querySelector<HTMLCanvasElement>('canvas')!, renderer = createRenderer(canvas), original = await loadOriginalAssets()
-  const atlas: Atlas = { ...original, frames: new Map([...original.frames].filter(([key]) => !key.startsWith('terrain-'))) }
+  const atlas: Atlas = { ...original, overlay: null, overlays: undefined, frames: new Map([...original.frames].filter(([key]) => !key.startsWith('terrain-'))) }
   renderer.setAssets(atlas)
   const sessions: Session[] = [], options = { player: 1, cursor: null, tool: null, selected: null, time: 0, reduceMotion: false, placement: null }
   const context = canvas.getContext('2d')!, ratio = canvas.width / canvas.getBoundingClientRect().width

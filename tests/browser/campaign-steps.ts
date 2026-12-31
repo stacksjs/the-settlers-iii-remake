@@ -26,7 +26,8 @@ export const campaignSteps = [
     expression: `(() => {
       const main = document.querySelector('.main-menu [aria-selected=true] img');
       const sub = document.querySelector('.category-list [aria-pressed=true] img');
-      if (!/\/build-active\.(?:png|webp)$/.test(main?.src ?? '') || !/\/build-resources-active\.(?:png|webp)$/.test(sub?.src ?? '')) throw new Error('Initial original menu art does not follow the open menu');
+      const hasImg = (src, name) => !!src && (src.endsWith('/' + name + '.webp') || src.endsWith('/' + name + '.png'));
+      if (!hasImg(main?.src, 'build-active') || !hasImg(sub?.src, 'build-resources-active')) throw new Error('Initial original menu art does not follow the open menu');
       return true;
     })()`,
   },
@@ -34,7 +35,9 @@ export const campaignSteps = [
   {
     action: 'evaluate',
     expression: `(() => {
-      if (!/\/goods-active\.(?:png|webp)$/.test(document.querySelector('.main-menu [aria-selected=true] img')?.src ?? '') || !/\/goods-stock-active\.(?:png|webp)$/.test(document.querySelector('.category-list [aria-pressed=true] img')?.src ?? '')) throw new Error('Goods art does not follow the open menu');
+      const mainSrc = document.querySelector('.main-menu [aria-selected=true] img')?.src ?? '';
+      const subSrc = document.querySelector('.category-list [aria-pressed=true] img')?.src ?? '';
+      if (!(mainSrc.endsWith('/goods-active.webp') || mainSrc.endsWith('/goods-active.png')) || !(subSrc.endsWith('/goods-stock-active.webp') || subSrc.endsWith('/goods-stock-active.png'))) throw new Error('Goods art does not follow the open menu');
       return true;
     })()`,
   },
@@ -42,7 +45,8 @@ export const campaignSteps = [
   {
     action: 'evaluate',
     expression: `(() => {
-      if (!/\/goods-transport-active\.(?:png|webp)$/.test(document.querySelector('.category-list [aria-pressed=true] img')?.src ?? '')) throw new Error('Transport art does not follow the open submenu');
+      const subSrc = document.querySelector('.category-list [aria-pressed=true] img')?.src ?? '';
+      if (!(subSrc.endsWith('/goods-transport-active.webp') || subSrc.endsWith('/goods-transport-active.png'))) throw new Error('Transport art does not follow the open submenu');
       return true;
     })()`,
   },
@@ -50,7 +54,9 @@ export const campaignSteps = [
   {
     action: 'evaluate',
     expression: `(() => {
-      if (!/\/settlers-active\.(?:png|webp)$/.test(document.querySelector('.main-menu [aria-selected=true] img')?.src ?? '') || !/\/settlers-statistics-active\.(?:png|webp)$/.test(document.querySelector('.category-list [aria-pressed=true] img')?.src ?? '')) throw new Error('Settler art does not follow the open menu');
+      const mainSrc = document.querySelector('.main-menu [aria-selected=true] img')?.src ?? '';
+      const subSrc = document.querySelector('.category-list [aria-pressed=true] img')?.src ?? '';
+      if (!(mainSrc.endsWith('/settlers-active.webp') || mainSrc.endsWith('/settlers-active.png')) || !(subSrc.endsWith('/settlers-statistics-active.webp') || subSrc.endsWith('/settlers-statistics-active.png'))) throw new Error('Settler art does not follow the open menu');
       return true;
     })()`,
   },
@@ -61,7 +67,7 @@ export const campaignSteps = [
     expression: `(async () => {
       const image = document.querySelector('.category-list [aria-pressed=true] img');
       await image.decode();
-      if (!/\/settlers-production-active\.(?:png|webp)$/.test(image.src)) throw new Error('Production art does not follow its submenu');
+      if (!(image.src.endsWith('/settlers-production-active.webp') || image.src.endsWith('/settlers-production-active.png'))) throw new Error('Production art does not follow its submenu');
       const rows = [...document.querySelectorAll('.production-table tbody tr')];
       if (!rows.length || !rows.some(row => Number(row.querySelector('[data-figure=stock]').textContent) > 0)) throw new Error('Starting stock is missing from production statistics');
       if (rows.some(row => Number(row.querySelector('[data-figure=produced]').textContent) !== 0)) throw new Error('Starting goods were counted as production');
@@ -72,7 +78,8 @@ export const campaignSteps = [
   {
     action: 'evaluate',
     expression: `(() => {
-      if (!/\/goods-transport-active\.(?:png|webp)$/.test(document.querySelector('.category-list [aria-pressed=true] img')?.src ?? '')) throw new Error('Returning to Goods lost its original submenu art');
+      const subSrc = document.querySelector('.category-list [aria-pressed=true] img')?.src ?? '';
+      if (!(subSrc.endsWith('/goods-transport-active.webp') || subSrc.endsWith('/goods-transport-active.png'))) throw new Error('Returning to Goods lost its original submenu art');
       return true;
     })()`,
   },
@@ -86,7 +93,8 @@ export const campaignSteps = [
       const map = document.querySelector('.map-region').getBoundingClientRect();
       if (sidebar.left !== 0 || map.left !== 0 || sidebar.right >= map.right) throw new Error('Desktop control panel does not overlay the left of the full map');
       await Promise.all([...document.querySelectorAll('.main-menu img, .category-list img')].map(image => image.decode()));
-      if (!/\/build-resources-active\.(?:png|webp)$/.test(document.querySelector('.category-list [aria-pressed=true] img')?.src ?? '')) throw new Error('Returning to Buildings lost its original submenu art');
+      const subSrc = document.querySelector('.category-list [aria-pressed=true] img')?.src ?? '';
+      if (!(subSrc.endsWith('/build-resources-active.webp') || subSrc.endsWith('/build-resources-active.png'))) throw new Error('Returning to Buildings lost its original submenu art');
       return { originalMenuImagesDecoded: 7, panelOnLeft: true };
     })()`,
   },

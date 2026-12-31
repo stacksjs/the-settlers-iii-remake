@@ -113,7 +113,7 @@ try {
     await button('.saves-panel', 'Replays')
     for (const [file, checksum, victory] of [
       ['High-Meadow.replay.json', '2b09192e', false],
-      ['High-Meadow-Victory.replay.json', 'da207e0e', true],
+      ['High-Meadow-Victory.replay.json', '41c7d680', true],
     ] as const) {
       await check('Replay file control ready', '!!document.querySelector("#replay-file:enabled")')
       const { root } = await cdp.send<{ root: { nodeId: number } }>('DOM.getDocument')

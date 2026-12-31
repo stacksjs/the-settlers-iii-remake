@@ -94,7 +94,7 @@ describe('Slice 1 — Engagement, Storyline, Contracts, Seasons & Synced Deeds',
     expect(seasonTierForRenown(9999).paragonLevel).toBeGreaterThan(0)
     expect(claimableTiersFor(550, [1, 2])).toEqual([3, 4])
 
-    expect(ROYAL_DEEDS.length).toBe(32)
+    expect(ROYAL_DEEDS.length).toBe(42)
     const empireDeeds = evaluateDeedUnlocks({
       buildings: 10,
       population: 40,

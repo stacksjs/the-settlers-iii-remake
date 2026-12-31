@@ -61,7 +61,7 @@ for (const [width, height, profile] of [[812, 375, 480], [1024, 600, 480], [1280
       const image = new Image(); image.src = '/assets/settlers-original/ui/' + key + '-${profile}.png'; await image.decode();
       const element = key === 'panel' || key === 'panel-right' ? document.querySelector('.original-panel') : document.querySelector('.minimap-frame-' + (key === 'minimap' ? 'left' : 'right'));
       const style = getComputedStyle(element, key === 'panel-right' ? '::after' : null);
-      if (!new RegExp(key + '-${profile}\\.(?:png|webp)').test(style.backgroundImage)) throw new Error('Original frame art not delivered to its visible element');
+      if (!style.backgroundImage.includes(key + '-${profile}.webp') && !style.backgroundImage.includes(key + '-${profile}.png')) throw new Error('Original frame art not delivered to its visible element');
     }));
     const scroll = document.querySelector('.hud-content');
     if (scroll.scrollWidth > scroll.clientWidth + tolerance) throw new Error('Settlement details require horizontal scrolling to read their labels');
