@@ -346,11 +346,12 @@ function requests(ctx: Context, owner: number): Request[] {
       const group = orderedGoods[gi]!
       if (group.length === 1) {
         const only = group[0]!
-        for (let i = 0; i < only.need; i++) list.push({ building: only.building, good: only.good, need: 1, rank: only.rank, tile: only.tile, storage: false })
+        list.push({ building: only.building, good: only.good, need: only.need, rank: only.rank, tile: only.tile, storage: false })
         continue
       }
       const planned = plannedScratch
       planned.clear()
+      let lastPushed: Request | null = null
       for (;;) {
         let next: Request | null = null, nextShare = 0
         for (let i = 0; i < group.length; i++) {
@@ -362,7 +363,14 @@ function requests(ctx: Context, owner: number): Request[] {
           }
         }
         if (!next) break
-        list.push({ building: next.building, good: next.good, need: 1, rank: next.rank, tile: next.tile, storage: false }); next.need--
+        if (lastPushed && lastPushed.building === next.building && lastPushed.good === next.good) {
+          lastPushed.need++
+        }
+        else {
+          lastPushed = { building: next.building, good: next.good, need: 1, rank: next.rank, tile: next.tile, storage: false }
+          list.push(lastPushed)
+        }
+        next.need--
         planned.set(next.building.type, (planned.get(next.building.type) ?? 0) + 1)
       }
     }
@@ -528,8 +536,10 @@ export function assignDeliveries(ctx: Context): void {
           return hexDistXY(ax, (a.tile - ax) / width, doorX, doorY) - hexDistXY(bx, (b.tile - bx) / width, doorX, doorY) || a.id - b.id
         })
       }
+      // Non-storage requests always deliver to the same building stack across all units of `need`.
+      const fixedSlot = request.storage ? null : target(ctx, request)
       while (need > 0 && budget > 0 && carriers.length) {
-        const slotOrTile = target(ctx, request)
+        const slotOrTile = request.storage ? target(ctx, request) : fixedSlot
         if (slotOrTile === null) break
         const to = typeof slotOrTile === 'number' ? slotOrTile : slotOrTile.tile
         let best: Stack | undefined, carrier: Settler | undefined, carrierIndex = -1

@@ -1,6 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { gunzipSync } from 'node:zlib'
+import { extname, join, resolve } from 'node:path'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import process from 'node:process'
 
 /**
@@ -34,6 +34,60 @@ const EXCLUDED_STORY_IMAGES = new Set([
 ])
 const DESKTOP_BANNERS = new Set(['cartography-desk.webp', 'replay-theater.webp', 'hall-of-fame.webp', 'credits-chronicle.webp', 'daily-challenge.webp', 'grand-codex.webp'])
 const DESKTOP_COSMETICS = new Set(['imperial-crate.webp', 'streak-shield.webp'])
+const COMPRESSIBLE_DESKTOP_EXTENSIONS = new Set(['.html', '.js', '.css', '.json', '.svg'])
+
+/**
+ * Compresses compressible text assets (> 4 KB) in-place to `.gz` and removes
+ * the uncompressed counterpart so Craft's static server never serves stale
+ * `.gz` files alongside newly written uncompressed files.
+ */
+function gzipDesktopTextAssets(rootDir: string): void {
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name)
+      if (entry.isDirectory()) {
+        walk(full)
+        continue
+      }
+      if (!entry.isFile()) continue
+      if (entry.name.endsWith('.gz')) continue
+      const ext = extname(entry.name).toLowerCase()
+      if (!COMPRESSIBLE_DESKTOP_EXTENSIONS.has(ext)) continue
+      const raw = readFileSync(full)
+      if (raw.byteLength <= 4096) {
+        rmSync(`${full}.gz`, { force: true })
+        continue
+      }
+      const gz = gzipSync(raw, { level: 9 })
+      if (gz.byteLength + 128 < raw.byteLength) {
+        writeFileSync(`${full}.gz`, gz)
+        rmSync(full, { force: true })
+      }
+      else {
+        rmSync(`${full}.gz`, { force: true })
+      }
+    }
+  }
+  walk(rootDir)
+}
+
+/** Verifies no duplicate `<file>` + `<file>.gz` pairs remain in the output bundle. */
+function assertNoDuplicateGzipPairs(rootDir: string): void {
+  const walk = (dir: string): void => {
+    const names = new Set(readdirSync(dir))
+    for (const name of names) {
+      const full = join(dir, name)
+      if (statSync(full).isDirectory()) {
+        walk(full)
+        continue
+      }
+      if (!name.endsWith('.gz') && names.has(`${name}.gz`)) {
+        throw new Error(`Desktop view integrity error: duplicate compressed/uncompressed pair for ${full}`)
+      }
+    }
+  }
+  walk(rootDir)
+}
 
 /**
  * Losslessly/palette-optimizes copied desktop building icon PNGs in place
@@ -341,6 +395,10 @@ try {
       }
     }
   }
+  const normalizedOut = outDir.replace(/\\/g, '/')
+  const shouldGzip = process.env.DESKTOP_VIEWS_GZIP === '1' || normalizedOut.endsWith('.app/Contents/Resources/views')
+  if (shouldGzip) gzipDesktopTextAssets(outDir)
+  assertNoDuplicateGzipPairs(outDir)
 }
 finally {
   rmSync(stagedPages, { recursive: true, force: true })

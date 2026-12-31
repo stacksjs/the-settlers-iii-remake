@@ -239,6 +239,47 @@ export function createTerrainView(document: Document) {
       const maxInteriorX = mapWidth - 2, maxInteriorY = mapHeight - 2
       const va = scratchVa, vb = scratchVb, vc = scratchVc
       const cols = x1 - x0 + 1
+      if (ground.allUnexplored) {
+        // Fast shroud path: compute only vertex screen XY (skip UV, terrain kind,
+        // explored/visible flags, and neighbor elevation lighting completely).
+        if (rawElevation) {
+          for (let y = y0; y <= y1; y++) {
+            const dy = (y - y0) * cols, row = y * mapWidth, vyBase = y * 9
+            for (let x = x0; x <= x1; x++) {
+              const vi = dy + (x - x0)
+              chunkX[vi] = (x * 16 - y * 8 - left) * scale
+              chunkY[vi] = (vyBase - rawElevation[row + x]! * 2 - realTop) * scale
+            }
+          }
+        }
+        else {
+          for (let y = y0; y <= y1; y++) {
+            const dy = (y - y0) * cols, row = y * mapWidth, vyBase = y * 9
+            for (let x = x0; x <= x1; x++) {
+              const vi = dy + (x - x0)
+              chunkX[vi] = (x * 16 - y * 8 - left) * scale
+              chunkY[vi] = (vyBase - heightAt(row + x) * 2 - realTop) * scale
+            }
+          }
+        }
+        const paintDark = materials!.paintDarkTrusted
+        for (let y = y0; y < y1; y++) {
+          const r0 = (y - y0) * cols, r1 = r0 + cols
+          for (let x = x0; x < x1; x++) {
+            const dx = x - x0, tl = r0 + dx, bl = r1 + dx
+            va.x = chunkX[tl]!; va.y = chunkY[tl]!
+            vb.x = chunkX[bl + 1]!; vb.y = chunkY[bl + 1]!
+            vc.x = chunkX[bl]!; vc.y = chunkY[bl]!
+            paintDark(pixels, width, height, va, vb, vc)
+            vb.x = chunkX[tl + 1]!; vb.y = chunkY[tl + 1]!
+            vc.x = chunkX[bl + 1]!; vc.y = chunkY[bl + 1]!
+            paintDark(pixels, width, height, va, vb, vc)
+          }
+        }
+        context.putImageData(image, 0, 0)
+        complete = true
+        return { canvas, left, top: realTop, bytes, inputs: ground.inputs }
+      }
       // Precompute each vertex once per chunk instead of six times across shared triangles.
       if (rawTerrain && rawElevation) {
         for (let y = y0; y <= y1; y++) {
@@ -286,27 +327,6 @@ export function createTerrainView(document: Document) {
         }
       }
       const paint = materials!.paintTrusted
-      if (ground.allUnexplored) {
-        // Every vertex has light === 0: skip UV/source-face lookups and paint pure black triangles directly.
-        const fallbackKind = terrains[0]!
-        va.light = 0; vb.light = 0; vc.light = 0
-        for (let y = y0; y < y1; y++) {
-          const r0 = (y - y0) * cols, r1 = r0 + cols
-          for (let x = x0; x < x1; x++) {
-            const dx = x - x0, tl = r0 + dx, bl = r1 + dx
-            va.x = chunkX[tl]!; va.y = chunkY[tl]!
-            vb.x = chunkX[bl + 1]!; vb.y = chunkY[bl + 1]!
-            vc.x = chunkX[bl]!; vc.y = chunkY[bl]!
-            paint(pixels, width, height, fallbackKind, va, vb, vc, undefined)
-            vb.x = chunkX[tl + 1]!; vb.y = chunkY[tl + 1]!
-            vc.x = chunkX[bl + 1]!; vc.y = chunkY[bl + 1]!
-            paint(pixels, width, height, fallbackKind, va, vb, vc, undefined)
-          }
-        }
-        context.putImageData(image, 0, 0)
-        complete = true
-        return { canvas, left, top: realTop, bytes, inputs: ground.inputs }
-      }
       // Background.addTrianglesToGeometry emits the upward face first.
       for (let y = y0; y < y1; y++) {
         const r0 = (y - y0) * cols, r1 = r0 + cols
