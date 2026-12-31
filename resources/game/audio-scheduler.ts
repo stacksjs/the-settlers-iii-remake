@@ -4,8 +4,8 @@ import { terrainIs } from './engine/landscapes'
 import type { Race } from './engine/faction-names'
 import type { GameEvent, Settler } from './engine/state'
 
-export type AmbienceBiome = 'meadow' | 'coast' | 'sea' | 'mountain' | 'desert' | 'swamp'
-export type AmbienceLayerKind = 'sea' | 'river' | 'desert' | 'mountain' | 'swamp' | 'meadow' | 'apiary'
+export type AmbienceBiome = 'meadow' | 'forest' | 'coast' | 'sea' | 'mountain' | 'desert' | 'swamp'
+export type AmbienceLayerKind = 'sea' | 'river' | 'forest' | 'desert' | 'mountain' | 'swamp' | 'meadow' | 'apiary'
 export type WeatherAmbience = 'daylight' | 'dusk' | 'mist' | 'rain'
 export type WorkshopAmbience = 'smithy' | 'weaponsmith' | 'smelter' | 'melter' | 'charcoal' | 'mill' | 'bakery' | 'waterworks' | 'winery' | 'miner' | 'forester' | 'temple' | 'farm' | 'pigs' | 'donkey' | 'butcher' | 'fisher' | 'construction' | 'harbor' | 'sawmill' | 'woodcutter' | 'stonecutter' | 'leveling' | 'burning' | 'sailing' | 'wildlife' | 'birds' | 'siege-workshop'
 export type JukeboxTrack = 'auto' | 'roman' | 'egyptian' | 'asian' | 'amazon' | 'battle'
@@ -206,6 +206,16 @@ export function ambienceAt(session: Session, player: number, center: Point | nul
 
 // 0 = meadow, 1 = sea, 2 = river, 3 = desert, 4 = mountain, 5 = swamp
 const ambienceLutCache = new WeakMap<Session['rules'], Uint8Array>()
+const treeCodeCache = new WeakMap<Session['rules'], number>()
+function treeObjectCodeFor(rules: Session['rules']): number {
+  let code = treeCodeCache.get(rules)
+  if (code === undefined) {
+    const idx = rules.objects.findIndex(o => o.id === 'tree')
+    code = idx >= 0 ? idx + 1 : -1
+    treeCodeCache.set(rules, code)
+  }
+  return code
+}
 function ambienceLutFor(rules: Session['rules']): Uint8Array {
   let lut = ambienceLutCache.get(rules)
   if (!lut) {
@@ -240,6 +250,7 @@ export function sampleViewportAmbience(
     layers: {
       sea: emptyLayer(),
       river: emptyLayer(),
+      forest: emptyLayer(),
       desert: emptyLayer(),
       mountain: emptyLayer(),
       swamp: emptyLayer(),
@@ -253,11 +264,13 @@ export function sampleViewportAmbience(
   const owner = players[player - 1]!
   const explored = owner.explored, visible = owner.visible
   const mapTerr = map.terrain, memTerr = owner.memory?.terrain
+  const mapObj = map.object, memObj = owner.memory?.object
+  const treeCode = treeObjectCodeFor(session.rules)
   const lut = ambienceLutFor(session.rules)
   const mapW = map.width
   const invPanSpan = 1 / Math.max(4, radius * 0.75)
-  let cMeadow = 0, cSea = 0, cRiver = 0, cDesert = 0, cMountain = 0, cSwamp = 0, cApiary = 0
-  let pMeadow = 0, pSea = 0, pRiver = 0, pDesert = 0, pMountain = 0, pSwamp = 0, pApiary = 0
+  let cMeadow = 0, cSea = 0, cRiver = 0, cForest = 0, cDesert = 0, cMountain = 0, cSwamp = 0, cApiary = 0
+  let pMeadow = 0, pSea = 0, pRiver = 0, pForest = 0, pDesert = 0, pMountain = 0, pSwamp = 0, pApiary = 0
   let exploredCount = 0
 
   const minY = Math.max(0, center.y - radius)
@@ -283,6 +296,10 @@ export function sampleViewportAmbience(
       else if (kind === 3) { cDesert++; pDesert += pan }
       else if (kind === 5) { cSwamp++; pSwamp += pan }
       else { cMountain++; pMountain += pan }
+      if (treeCode > 0) {
+        const obj = memObj && visible[tile] === 0 ? memObj[tile]! : mapObj[tile]!
+        if (obj === treeCode) { cForest++; pForest += pan }
+      }
     }
   }
 
@@ -300,6 +317,7 @@ export function sampleViewportAmbience(
   if (exploredCount > 0) {
     if (cSea > 0) mix.layers.sea = { weight: Number((cSea / exploredCount).toFixed(3)), pan: Number((pSea / cSea).toFixed(3)) }
     if (cRiver > 0) mix.layers.river = { weight: Number((cRiver / exploredCount).toFixed(3)), pan: Number((pRiver / cRiver).toFixed(3)) }
+    if (cForest > 0) mix.layers.forest = { weight: Number(Math.min(1, (cForest / exploredCount) * 2.2).toFixed(3)), pan: Number((pForest / cForest).toFixed(3)) }
     if (cDesert > 0) mix.layers.desert = { weight: Number((cDesert / exploredCount).toFixed(3)), pan: Number((pDesert / cDesert).toFixed(3)) }
     if (cMountain > 0) mix.layers.mountain = { weight: Number((cMountain / exploredCount).toFixed(3)), pan: Number((pMountain / cMountain).toFixed(3)) }
     if (cSwamp > 0) mix.layers.swamp = { weight: Number((cSwamp / exploredCount).toFixed(3)), pan: Number((pSwamp / cSwamp).toFixed(3)) }
@@ -545,7 +563,10 @@ export class AudioScheduler {
   private siegeReadyAt = new Map<number, number>()
   private invaded?: boolean
   private battleTick = -1
+  private clashSeq = 0
   private workerTick = -1
+  private lastBirdTick = -999
+  private readonly ambienceLayerScale = new Map<string, number>()
   private readonly lastWorkStrikeBySettler = new Map<number, number>()
   private currentRace: Race = 'roman'
   private jukeboxTrack: JukeboxTrack = 'auto'
@@ -598,8 +619,10 @@ export class AudioScheduler {
     for (const handle of this.activeByChannel[channel]) {
       if (!gain) handle.stop()
       else {
-        handle.cue.gain = gain
-        handle.setGain?.(gain)
+        const scale = channel === 'ambience' ? (this.ambienceLayerScale.get(handle.cue.id) ?? 1) : 1
+        const nextGain = gain * scale
+        handle.cue.gain = nextGain
+        handle.setGain?.(nextGain)
       }
     }
     if (channel === 'ambience' && this.weatherHandle && !this.weatherHandle.stopped) {
@@ -686,23 +709,114 @@ export class AudioScheduler {
   }
 
   startAmbience(biome: AmbienceBiome, tick = 0, pan = 0): AudioPlaybackHandle | null {
+    this.ambienceLayerScale.clear()
+    this.ambienceLayerScale.set(`ambience.${biome}`, 1)
     return this.trigger({ id: `ambience.${biome}`, channel: 'ambience', asset: `audio/ambience/${biome}`, priority: 5, loop: true, tick, pan })
   }
 
-  /** Applies a viewport-sampled biome ambience mix with stereo panning and capped apiary bee buzz. */
+  /** Applies a viewport-sampled biome ambience mix with up to 3 simultaneous stereo-panned layers, organic birds, and capped apiary bee buzz. */
   updateBiomeMix(mix: BiomeSoundMix, tick = 0): AudioPlaybackHandle | null {
-    const pan = mix.dominant === 'sea'
+    if (this.disposed || this.suspended) return null
+    const baseGain = this.effectiveGain('ambience')
+    if (baseGain <= 0) return null
+
+    const panFor = (biome: AmbienceBiome): number => biome === 'sea'
       ? mix.layers.sea.pan
-      : mix.dominant === 'coast'
+      : biome === 'coast'
         ? (mix.layers.sea.weight >= mix.layers.river.weight ? mix.layers.sea.pan : mix.layers.river.pan)
-      : mix.dominant === 'swamp'
-        ? mix.layers.swamp.pan
-        : mix.dominant === 'mountain'
-          ? mix.layers.mountain.pan
-          : mix.dominant === 'desert'
-            ? mix.layers.desert.pan
-            : mix.layers.meadow.pan
-    const handle = this.startAmbience(mix.dominant, tick, pan)
+        : biome === 'forest'
+          ? mix.layers.forest.pan
+          : biome === 'swamp'
+            ? mix.layers.swamp.pan
+            : biome === 'mountain'
+              ? mix.layers.mountain.pan
+              : biome === 'desert'
+                ? mix.layers.desert.pan
+                : mix.layers.meadow.pan
+
+    const desired: { biome: AmbienceBiome, scale: number, pan: number }[] = [
+      { biome: mix.dominant, scale: 1, pan: panFor(mix.dominant) },
+    ]
+    const candidates: { biome: AmbienceBiome, weight: number, pan: number }[] = [
+      { biome: 'sea', weight: mix.layers.sea.weight, pan: mix.layers.sea.pan },
+      { biome: 'coast', weight: mix.layers.river.weight, pan: mix.layers.river.pan },
+      { biome: 'forest', weight: mix.layers.forest.weight, pan: mix.layers.forest.pan },
+      { biome: 'swamp', weight: mix.layers.swamp.weight, pan: mix.layers.swamp.pan },
+      { biome: 'mountain', weight: mix.layers.mountain.weight, pan: mix.layers.mountain.pan },
+      { biome: 'desert', weight: mix.layers.desert.weight, pan: mix.layers.desert.pan },
+    ]
+    candidates.sort((a, b) => b.weight - a.weight)
+    for (let i = 0; i < candidates.length && desired.length < 3; i++) {
+      const c = candidates[i]!
+      if (c.weight < 0.14) break
+      if (c.biome === mix.dominant) continue
+      // Avoid layering both sea and coast simultaneously; pick the stronger water layer.
+      if ((c.biome === 'sea' && desired.some(d => d.biome === 'coast')) || (c.biome === 'coast' && desired.some(d => d.biome === 'sea'))) continue
+      desired.push({ biome: c.biome, scale: Math.min(0.85, Math.max(0.28, c.weight * 1.15)), pan: c.pan })
+    }
+
+    this.prune('ambience')
+    const active = this.activeByChannel.ambience
+    const keepIds = new Set(desired.map(d => `ambience.${d.biome}`))
+    const kept: AudioPlaybackHandle[] = []
+    for (let i = 0; i < active.length; i++) {
+      const h = active[i]!
+      if (keepIds.has(h.cue.id)) kept.push(h)
+      else {
+        this.ambienceLayerScale.delete(h.cue.id)
+        if (h.fadeOut) h.fadeOut(1.1)
+        else h.stop()
+      }
+    }
+    this.activeByChannel.ambience = kept
+
+    let primary: AudioPlaybackHandle | null = null
+    for (let i = 0; i < desired.length; i++) {
+      const d = desired[i]!
+      const id = `ambience.${d.biome}`
+      this.ambienceLayerScale.set(id, d.scale)
+      const targetGain = baseGain * d.scale
+      let handle = kept.find(h => h.cue.id === id) ?? null
+      if (handle) {
+        handle.cue.gain = targetGain
+        handle.setGain?.(targetGain)
+        handle.setPan?.(d.pan)
+      }
+      else {
+        handle = this.backend.play({
+          id,
+          channel: 'ambience',
+          asset: `audio/ambience/${d.biome}`,
+          priority: i === 0 ? 5 : 4,
+          loop: true,
+          gain: targetGain,
+          tick,
+          pan: d.pan,
+        })
+        kept.push(handle)
+        this.lastPlayedTick.set(id, tick)
+      }
+      if (i === 0) primary = handle
+    }
+
+    // Organic stereo bird chirps scaled by visible tree/meadow density.
+    const birdWeight = Math.max(mix.layers.forest.weight, mix.layers.meadow.weight * 0.55)
+    const birdCadence = Math.round(300 - Math.min(1, birdWeight) * 140)
+    if (birdWeight >= 0.16 && tick > 0 && tick - this.lastBirdTick >= birdCadence) {
+      this.lastBirdTick = tick
+      const basePan = mix.layers.forest.weight >= 0.12 ? mix.layers.forest.pan : mix.layers.meadow.pan
+      const jitterPan = Math.max(-0.85, Math.min(0.85, basePan + (((tick * 37) % 11) - 5) * 0.05))
+      this.trigger({
+        id: 'sfx.forest-birds',
+        channel: 'sfx',
+        asset: 'audio/sfx/forest-birds',
+        priority: 10,
+        tick,
+        pan: jitterPan,
+        distance: Math.max(0.25, 0.85 - birdWeight * 0.45),
+      })
+    }
+
     if (mix.layers.apiary.weight >= 0.15) {
       this.trigger({
         id: 'sfx.bee-buzz',
@@ -714,7 +828,7 @@ export class AudioScheduler {
         distance: Math.max(0.25, 1 - mix.layers.apiary.weight),
       })
     }
-    return handle
+    return primary
   }
 
   /** Plays a distinct per-weapon or faction-specific combat sound cue with spatial stereo pan. */
@@ -770,7 +884,9 @@ export class AudioScheduler {
     this.readyAt.clear()
     this.siegeReadyAt.clear()
     this.battleTick = -1
+    this.clashSeq = 0
     this.workerTick = -1
+    this.lastBirdTick = -999
     this.lastWorkStrikeBySettler.clear()
     this.battleMusicUntil = -1
     this.inBattleMusic = false
@@ -821,7 +937,7 @@ export class AudioScheduler {
     this.battleTick = tick
     const current = this.nextReadyAt
     current.clear()
-    let clash = false
+    let clashCount = 0
     let clashWeapon: WeaponSoundKind = 'sword'
     let clashTile: number | undefined
     for (const person of settlers) {
@@ -839,7 +955,7 @@ export class AudioScheduler {
       const cooldown = person.soldier.cooldown
       const previous = this.readyAt.get(person.id)
       if (cooldown > 0 && previous !== undefined && tick + cooldown > previous) {
-        clash = true
+        clashCount++
         const cue = weaponCueFor(person.profession, this.currentRace)
         if (cue === 'bow' || cue === 'egyptian-bow' || (clashWeapon === 'sword' && cue === 'spear')) {
           clashWeapon = cue
@@ -850,9 +966,19 @@ export class AudioScheduler {
     }
     this.nextReadyAt = this.readyAt
     this.readyAt = current
+    const clash = clashCount > 0
     if (clash) {
       const pos = spatializeTile(clashTile, spatial)
       this.playCombatCue(clashWeapon, tick, pos.pan, pos.distance)
+      if (clashWeapon === 'bow' || clashWeapon === 'egyptian-bow') {
+        this.playCombatCue('arrow-flight', tick, Math.max(-0.85, Math.min(0.85, pos.pan + 0.06)), pos.distance)
+      }
+      else if (clashCount >= 2 || (this.clashSeq > 0 && this.clashSeq % 2 === 1)) {
+        const accent: WeaponSoundKind = this.clashSeq % 2 === 1 ? 'shield-block' : 'combat-impact'
+        const panShift = this.clashSeq % 2 === 1 ? -0.08 : 0.08
+        this.playCombatCue(accent, tick, Math.max(-0.85, Math.min(0.85, pos.pan + panShift)), Math.min(1, pos.distance + 0.08))
+      }
+      this.clashSeq++
     }
     if (invaders && this.invaded === false) this.trigger(alertCue('under-attack', this.settings.locale, 90, tick))
     this.invaded = invaders > 0

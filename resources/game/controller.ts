@@ -1778,6 +1778,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       }
       selected = picked
       lastBuildingClick = { id: picked, at: now }
+      if (sound && clickedBuilding) {
+        if (clickedBuilding.phase === 'active') audioScheduler.playBuildingSignature(clickedBuilding.type, session.state.tick)
+        else audioScheduler.playUi('select', session.state.tick)
+      }
     }
     else {
       selected = null
@@ -2486,6 +2490,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       preciseTool = null
       tool = kind
       suggestion = null
+      if (sound) audioScheduler.playUi(kind ? 'panel' : 'pip', session.state.tick)
       if (kind && session.context.building.has(kind)) {
         // Prefer known resources, retaining legal ground as a fallback.
         const c = castle(), found = c ? suggestedSite(session, me, kind, c) : null
@@ -3023,11 +3028,15 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     urgent(key: string, count = 1) {
       if (!session) return
       const fields = session.rules.craftRotation ? { tool: key, count } : { tool: key }
-      report(send('urgent-tool', fields) ?? t('forge.sent', accessibility.locale, { good: t('good.' + key, accessibility.locale), count: fields.count ?? 1 }))
+      const error = send('urgent-tool', fields)
+      if (sound) audioScheduler.playUi(error ? 'reject' : 'confirm', session.state.tick)
+      report(error ?? t('forge.sent', accessibility.locale, { good: t('good.' + key, accessibility.locale), count: fields.count ?? 1 }))
     },
     changeCraft(index: number, action: 'first' | 'cancel', expected: string[]) {
       if (!session) return
-      report(send('change-craft', { index, action, expected }) ?? t(action === 'first' ? 'forge.moved' : 'forge.cancelled', accessibility.locale))
+      const error = send('change-craft', { index, action, expected })
+      if (sound) audioScheduler.playUi(error ? 'reject' : 'pip', session.state.tick)
+      report(error ?? t(action === 'first' ? 'forge.moved' : 'forge.cancelled', accessibility.locale))
     },
     weight(key: string, delta: number) {
       if (!session) return
@@ -3715,6 +3724,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (!doctrine) return
       const settings = buildDoctrineSettings(id, session.rules)
       const error = send('settings', { settings })
+      if (sound) audioScheduler.playUi(error ? 'reject' : 'confirm', session.state.tick)
       report(error ?? `Applied "${doctrine.name}" economy doctrine.`)
     },
     placeCluster(clusterId: ClusterBlueprintId) {

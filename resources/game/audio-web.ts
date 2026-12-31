@@ -890,7 +890,7 @@ export function createWebAudioBackend(): WebAudioBackend {
         return handle
       }
 
-      if (decoded && (cue.id === 'ambience.coast' || cue.id === 'ambience.sea' || cue.id === 'ambience.desert' || cue.id === 'ambience.mountain' || cue.id === 'ambience.swamp')) {
+      if (decoded && (cue.id === 'ambience.coast' || cue.id === 'ambience.sea' || cue.id === 'ambience.forest' || cue.id === 'ambience.desert' || cue.id === 'ambience.mountain' || cue.id === 'ambience.swamp')) {
         sample(decoded, cue.id === 'ambience.coast' || cue.id === 'ambience.sea' ? 0.22 : 0.16, true)
       }
       else {
@@ -904,12 +904,24 @@ export function createWebAudioBackend(): WebAudioBackend {
           }
           breezeBuffer = breeze
         }
-        sample(breezeBuffer, cue.id === 'ambience.mountain' ? 0.056 : 0.03, true)
+        sample(breezeBuffer, cue.id === 'ambience.mountain' ? 0.056 : 0.028, true)
         if (decoded) {
-          repeat(() => {
-            const birdSample = pickBuffer(cue.id, mappedKey) ?? decoded
-            sample(birdSample, 0.28, false, true)
-          }, 12500)
+          // Organic randomized interval so meadow bird chirps never sound metronomic.
+          let chirpTimer: ReturnType<typeof setTimeout> | null = null
+          const scheduleChirp = () => {
+            if (handle.stopped || disposed) return
+            const waitMs = 9000 + Math.round(Math.random() * 11000)
+            chirpTimer = setTimeout(() => {
+              if (handle.stopped || disposed) return
+              if (!handle.suspended && ctx.state === 'running') {
+                const birdSample = pickBuffer(cue.id, mappedKey) ?? decoded
+                sample(birdSample, 0.24, false, true)
+              }
+              scheduleChirp()
+            }, waitMs)
+          }
+          cleanup.push(() => { if (chirpTimer) clearTimeout(chirpTimer) })
+          scheduleChirp()
         }
       }
       return handle

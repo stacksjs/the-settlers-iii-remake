@@ -1191,11 +1191,11 @@ function openDiplomacy(): void {
   if (!online) game.speed(0)
   warTarget.set(null)
   rememberTreaty()
-  diplomacyOpen.set(true)
+  diplomacyOpen.set(true); game.playUiSound('menu-open')
 }
 function closeDiplomacy(): void {
   if (!diplomacyOpen()) return
-  diplomacyOpen.set(false)
+  diplomacyOpen.set(false); game?.playUiSound('menu-close')
   warTarget.set(null)
   if (!online) game?.speed(diplomacySpeed)
   void nextTick(() => map.current?.focus())
@@ -1241,7 +1241,7 @@ function resumeTrade(): void {
 }
 function openTrade(origin = 0): void {
   if (!game || !view().ready || tradeOpen()) return
-  game.choose(null)
+  game.choose(null); game.playUiSound('menu-open')
   resumeTrade()
   tradeGood.set(tradeNet()?.goods.includes('plank') ? 'plank' : tradeNet()?.goods[0] ?? '')
   tradeQuantity.set('1')
@@ -1251,7 +1251,7 @@ function openTrade(origin = 0): void {
 }
 function closeTrade(): void {
   if (!tradeOpen()) return
-  tradeOpen.set(false)
+  tradeOpen.set(false); game?.playUiSound('menu-close')
   if (!online) game?.speed(tradeSpeed)
   void nextTick(() => map.current?.focus())
 }
@@ -1499,11 +1499,11 @@ function openHistory(): void {
   if (!online) game.speed(0)
   historyFilter.set('all')
   historyExpired.set(false)
-  showHistory.set(true)
+  showHistory.set(true); game.playUiSound('menu-open')
 }
 function closeHistory(onMap = false): void {
   if (!showHistory()) return
-  showHistory.set(false)
+  showHistory.set(false); game?.playUiSound('menu-close')
   if (!online) game?.speed(historySpeed)
   void nextTick(() => {
     if (onMap) map.current?.focus()
@@ -1602,7 +1602,7 @@ function showStock(place: StockPlace): void {
   }
 }
 function switchMenu(name: string, sub = false): void {
-  inventoryKey.set('')
+  inventoryKey.set(''); game?.playUiSound(sub ? 'panel' : 'tab')
   menu.set(sub ? chooseMenu(menu(), name) : openMenu(menu(), name))
   settlementDetails.current?.scrollTo({ top: 0, behavior: 'instant' })
   if (shortTouchHud()) void nextTick(() => {
@@ -1822,7 +1822,7 @@ function closeSaves(resume = true): void {
   replaceRecording.set(false)
   pendingImport.cancel()
   pendingSaves.cancel()
-  showSaves.set(false)
+  showSaves.set(false); game?.playUiSound('menu-close')
   clearPreview()
   displayCopies([])
   library = null
@@ -1835,7 +1835,7 @@ async function openSaves(): Promise<void> {
   game.speed(0)
   clearPreview()
   saveName.set('')
-  showSaves.set(true)
+  showSaves.set(true); game.playUiSound('menu-open')
   canStore.set(false)
   savingCopy.set(true)
   const signal = pendingSaves.begin()
@@ -2111,13 +2111,13 @@ async function watchHallOfFameReplay(id: number): Promise<void> {
     const res = await fetchHighscoreReplay(id)
     const parsed = JSON.parse(res.replayJson) as Replay
     if (!online) game.speed(0)
-    showSaves.set(true)
+    showSaves.set(true); game.playUiSound('menu-open')
     replayTab.set(true)
     await watchRecording(parsed)
     saveNotice.set(`Watching Hall of Fame replay: ${res.playerName} on ${res.mapName}.`)
   }
   catch (err) {
-    showSaves.set(true)
+    showSaves.set(true); game.playUiSound('menu-open')
     replayTab.set(true)
     saveProblem(err)
   }
@@ -2125,7 +2125,7 @@ async function watchHallOfFameReplay(id: number): Promise<void> {
 function watchEndMatchReplay(): void {
   if (!game || !recordingAvailable()) return
   outcomeDismissed.set(true)
-  showSaves.set(true)
+  showSaves.set(true); game.playUiSound('menu-open')
   replayTab.set(true)
   void watchRecording()
 }
