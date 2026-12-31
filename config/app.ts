@@ -39,11 +39,11 @@ export default {
     sitemap: {
       // Concrete URLs for dynamic routes, e.g. '/products/blue-mug'.
       include: [],
-      exclude: ['/login', '/register', '/profile'],
+      exclude: ['/login', '/register', '/profile', '/account', '/forgot-password', '/password/reset'],
     },
     robots: {
       // Added to the default '/api/'.
-      disallow: ['/login', '/register', '/profile'],
+      disallow: ['/login', '/register', '/profile', '/account', '/forgot-password', '/password/'],
     },
   },
 } satisfies AppConfig
