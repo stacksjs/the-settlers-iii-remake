@@ -426,7 +426,7 @@ async function buildFaction(civ: 'egyptian' | 'asian', specs: readonly SequenceS
   // Deduplicate identical decoded sprites (aliased sequences like geologist/rice-wine & paired carry sub-frames)
   // so every group keeps its full frame table while sharing packed atlas rectangles and saving GPU VRAM.
   const uniqueMap = new Map<string, number>()
-  const uniqueSprites: DecodedSprite[] = []
+  const uniqueSprites: Sprite[] = []
   const entryToUnique: number[] = new Array(entries.length)
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i]!

@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fullChecksum } from '../../resources/game/engine/digest'
-import { stepAI } from '../../resources/game/engine/runtime'
 import { OFFICIAL_BRIEFING_SLOTS, officialBriefingAudioUrl, prefetchCampaignAssets, prefetchOfficialMap } from '../../resources/game/official-maps'
 import { scene } from '../../resources/game/scene'
 import { createSkirmishSession } from '../../resources/game/skirmish-generator'
@@ -89,7 +88,6 @@ describe('Wave 29 — Auth Fix, 48 Voice Briefings, Egypt/Asian Portraits, 4-Civ
       ],
     })
     for (let i = 0; i < 400; i++) {
-      for (let p = 2; p <= 4; p++) stepAI(s, p)
       s.advance(1)
     }
     const inc = s.checksum()
