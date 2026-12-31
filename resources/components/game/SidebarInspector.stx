@@ -1,7 +1,7 @@
 <section :if="view().selectedUnit && !view().selected" class="unit-inspector" aria-label="Selected unit or squad">
   <div class="flex items-center justify-between gap-2">
     <h2 class="m-0 inline-flex items-center gap-2">
-      <img :src="unitIconDataUrl(view().selectedUnit!.profession)" alt="" width="24" height="24" class="block h-6 w-6 shrink-0">
+      <img :src="unitIconDataUrl(view().selectedUnit!.profession, view().civilization)" alt="" width="24" height="24" class="block h-6 w-6 shrink-0">
       <span class="capitalize">{{ view().selectedUnit!.count > 1 ? view().selectedUnit!.count + ' Marked Troops' : view().selectedUnit!.profession + ' #' + view().selectedUnit!.id }}</span>
     </h2>
     <span class="building-status">{{ '★'.repeat(Math.max(1, Math.min(3, view().selectedUnit!.rank))) }} · {{ view().selectedUnit!.duty }}</span>
@@ -32,7 +32,7 @@
     <button :if="view().selected?.type === 'barracks'" type="button" class="text-button" @click="game?.setBarracksRally(view().selected?.id ?? 0)">Set Rally Flag</button>
     <button :if="view().selected?.type === 'barracks'" type="button" class="text-button" @click="game?.setBarracksRally(view().selected?.id ?? 0, null)">Clear Rally</button>
     <label :if="view().selected?.type === 'storage'" class="inline-flex items-center gap-1 text-[11px]">Specialize
-      <select class="px-1.5 py-0.5 bg-stone-900 border border-white/20 rounded text-[11px]" @change="game?.specializeStorage(view().selected?.id ?? 0, $event.target.value || null)">
+      <select class="px-1.5 py-0.5 bg-stone-900 border border-white/20 rounded text-[11px]" :value="view().selected?.specializedGood ?? ''" @change="game?.specializeStorage(view().selected?.id ?? 0, $event.target.value || null)">
         <option value="">General storage</option>
         <option :for="g in view().goods" :key="g.key" :value="g.key">{{ goodName(g.key) }}</option>
       </select>

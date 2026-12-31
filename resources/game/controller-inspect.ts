@@ -1,4 +1,5 @@
 import type { Point, Session } from './engine'
+import { constructionCostFor, soldierMaxHealthFor } from './engine/hardcore'
 import { t } from './i18n'
 import { evaluatePlacementYield } from './placement-yield'
 
@@ -34,17 +35,19 @@ export function buildPlacementHint(
   tool: string,
   cursor: Point | null,
   locale: Parameters<typeof t>[1],
+  goodsOverride?: Record<string, number>,
 ): PlacementHint | null {
   const rule = session.context.building.get(tool)
   if (!rule) return null
   const reason = cursor ? session.placement(player, tool, cursor.x, cursor.y) : null
-  const goods = session.view(player).goods
+  const goods = goodsOverride ?? session.view(player).goods
+  const adjustedCost = constructionCostFor(session.context, player, rule.cost)
   const yieldInfo = cursor ? evaluatePlacementYield(session, player, tool, cursor) : null
   return {
     allowed: cursor ? reason === null : true,
     reason,
     name: locale === 'en' ? rule.name : t(`building.${tool}`, locale),
-    costs: Object.entries(rule.cost).map(([good, need]) => ({ good, need, have: goods[good] ?? 0 })),
+    costs: Object.entries(adjustedCost).map(([good, need]) => ({ good, need, have: goods[good] ?? 0 })),
     yieldSummary: yieldInfo?.label,
     yieldRating: yieldInfo?.rating,
     yieldGrade: yieldInfo?.grade,
@@ -66,7 +69,8 @@ export function buildSelectedUnitCard(
   if (!s || s.owner !== player || s.inside || s.aboard !== undefined) return null
   const rule = session.context.profession.get(s.profession)?.soldier
   const rank = s.soldier?.rank ?? 1
-  const maxHp = rule ? (rule.health[Math.max(0, Math.min(rule.health.length - 1, rank - 1))] ?? 100) : (session.rules.thieves?.health ?? 100)
+  const baseMaxHp = rule ? (rule.health[Math.max(0, Math.min(rule.health.length - 1, rank - 1))] ?? 100) : (session.rules.thieves?.health ?? 100)
+  const maxHp = rule ? soldierMaxHealthFor(session.context, player, baseMaxHp) : baseMaxHp
   const hp = s.soldier?.health ?? s.thief?.health ?? maxHp
   const thiefDuty = s.thief ? (s.thief.steal ? 'stealing' : s.thief.target >= 0 ? 'infiltrating' : 'scouting') : 'standing'
   return {

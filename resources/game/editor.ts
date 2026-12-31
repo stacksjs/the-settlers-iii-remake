@@ -497,6 +497,8 @@ export class ScenarioEditor {
   private undoStack: EditorTransaction[] = []
   private redoStack: EditorTransaction[] = []
   private _revision = 0
+  private batchLabel: string | null = null
+  private batchTxs: EditorTransaction[] = []
 
   constructor(rules: RulesProfile, initial?: Partial<Pick<ScenarioDocument, 'id' | 'name' | 'author' | 'width' | 'height'>> | ScenarioDocument) {
     this.rules = rules
@@ -533,8 +535,77 @@ export class ScenarioEditor {
   get canRedo(): boolean { return this.redoStack.length > 0 }
   get revision(): number { return this._revision }
 
+  beginBatch(label = 'batch'): void {
+    if (this.batchLabel !== null) return
+    this.batchLabel = label
+    this.batchTxs = []
+  }
+
+  endBatch(): void {
+    if (this.batchLabel === null) return
+    const label = this.batchLabel
+    const txs = this.batchTxs
+    this.batchLabel = null
+    this.batchTxs = []
+    if (!txs.length) return
+    if (txs.length === 1) {
+      this.undoStack.push(txs[0]!)
+    }
+    else {
+      const tileMap = new Map<number, TileDelta>()
+      const merged: EditorTransaction = { label }
+      for (const tx of txs) {
+        if (tx.tiles) {
+          for (const d of tx.tiles) {
+            const cur = tileMap.get(d.tile)
+            if (cur) {
+              cur.nextTerrain = d.nextTerrain
+              cur.nextElevation = d.nextElevation
+              cur.nextObject = d.nextObject
+            }
+            else {
+              tileMap.set(d.tile, { ...d })
+            }
+          }
+        }
+        if (tx.prevDeposits && tx.nextDeposits) {
+          if (!merged.prevDeposits) merged.prevDeposits = tx.prevDeposits
+          merged.nextDeposits = tx.nextDeposits
+        }
+        if (tx.prevName !== undefined && tx.nextName !== undefined) {
+          if (merged.prevName === undefined) merged.prevName = tx.prevName
+          merged.nextName = tx.nextName
+        }
+        if (tx.prevPlayers && tx.nextPlayers) {
+          if (!merged.prevPlayers) merged.prevPlayers = tx.prevPlayers
+          merged.nextPlayers = tx.nextPlayers
+        }
+        if (tx.prevBuildings && tx.nextBuildings) {
+          if (!merged.prevBuildings) merged.prevBuildings = tx.prevBuildings
+          merged.nextBuildings = tx.nextBuildings
+        }
+        if (tx.prevUnits && tx.nextUnits) {
+          if (!merged.prevUnits) merged.prevUnits = tx.prevUnits
+          merged.nextUnits = tx.nextUnits
+        }
+        if ('prevMission' in tx && 'nextMission' in tx) {
+          if (!('prevMission' in merged)) merged.prevMission = tx.prevMission
+          merged.nextMission = tx.nextMission
+        }
+      }
+      if (tileMap.size) merged.tiles = [...tileMap.values()]
+      this.undoStack.push(merged)
+    }
+    if (this.undoStack.length > MAX_UNDO_STEPS) this.undoStack.shift()
+    this.redoStack.length = 0
+  }
+
   private commit(tx: EditorTransaction): void {
     this.applyTransaction(tx, 'forward')
+    if (this.batchLabel !== null) {
+      this.batchTxs.push(tx)
+      return
+    }
     this.undoStack.push(tx)
     if (this.undoStack.length > MAX_UNDO_STEPS) this.undoStack.shift()
     this.redoStack.length = 0
@@ -997,12 +1068,20 @@ export class ScenarioEditor {
         }
       }
     }
-    if (deltas.length) this.commit({ label: `sculpt-${preset}`, tiles: deltas })
-    if (preset === 'king-of-the-hill') {
-      const midX = Math.round(cx), midY = Math.round(cy)
-      this.setDeposit(midX, midY, 'goldore', 40)
-      this.setDeposit(Math.max(1, midX - 2), midY, 'ironore', 32)
-      this.setDeposit(Math.min(width - 2, midX + 2), midY, 'coal', 32)
+    if (deltas.length || preset === 'king-of-the-hill') {
+      this.beginBatch(`sculpt-${preset}`)
+      try {
+        if (deltas.length) this.commit({ label: `sculpt-${preset}`, tiles: deltas })
+        if (preset === 'king-of-the-hill') {
+          const midX = Math.round(cx), midY = Math.round(cy)
+          this.setDeposit(midX, midY, 'goldore', 40)
+          this.setDeposit(Math.max(1, midX - 2), midY, 'ironore', 32)
+          this.setDeposit(Math.min(width - 2, midX + 2), midY, 'coal', 32)
+        }
+      }
+      finally {
+        this.endBatch()
+      }
     }
     return deltas.length
   }
@@ -1018,29 +1097,34 @@ export class ScenarioEditor {
     const hasTree = sets.objects.has('tree')
     const hasStone = sets.objects.has('stone')
     let changes = 0
-
-    for (const p of players) {
-      const sx = p.start.x, sy = p.start.y
-      const clampX = (x: number) => Math.max(2, Math.min(width - 3, x))
-      const clampY = (y: number) => Math.max(2, Math.min(height - 3, y))
-      if (hasTree) {
-        for (const [dx, dy] of [[-7, -4], [-8, -3], [-7, -2], [-6, -5], [-8, -5]] as const) {
-          this.placeObject(clampX(sx + dx), clampY(sy + dy), 'tree')
-          changes++
+    this.beginBatch('auto-balance')
+    try {
+      for (const p of players) {
+        const sx = p.start.x, sy = p.start.y
+        const clampX = (x: number) => Math.max(2, Math.min(width - 3, x))
+        const clampY = (y: number) => Math.max(2, Math.min(height - 3, y))
+        if (hasTree) {
+          for (const [dx, dy] of [[-7, -4], [-8, -3], [-7, -2], [-6, -5], [-8, -5]] as const) {
+            this.placeObject(clampX(sx + dx), clampY(sy + dy), 'tree')
+            changes++
+          }
         }
-      }
-      if (hasStone) {
-        for (const [dx, dy] of [[7, -3], [8, -2], [7, -1]] as const) {
-          this.placeObject(clampX(sx + dx), clampY(sy + dy), 'stone')
-          changes++
+        if (hasStone) {
+          for (const [dx, dy] of [[7, -3], [8, -2], [7, -1]] as const) {
+            this.placeObject(clampX(sx + dx), clampY(sy + dy), 'stone')
+            changes++
+          }
         }
+        const mx = clampX(sx), my = clampY(sy + (sy < height / 2 ? 9 : -9))
+        this.paintTerrain(mx, my, 2, mountainId)
+        this.setDeposit(mx, my, 'coal', 24)
+        this.setDeposit(clampX(mx - 1), my, 'ironore', 24)
+        this.setDeposit(clampX(mx + 1), my, 'goldore', 20)
+        changes += 4
       }
-      const mx = clampX(sx), my = clampY(sy + (sy < height / 2 ? 9 : -9))
-      this.paintTerrain(mx, my, 2, mountainId)
-      this.setDeposit(mx, my, 'coal', 24)
-      this.setDeposit(clampX(mx - 1), my, 'ironore', 24)
-      this.setDeposit(clampX(mx + 1), my, 'goldore', 20)
-      changes += 4
+    }
+    finally {
+      this.endBatch()
     }
     return changes
   }

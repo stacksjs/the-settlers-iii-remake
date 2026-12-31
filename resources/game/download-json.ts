@@ -9,3 +9,11 @@ export function downloadJSON(filename: string, text: string): void {
   }
   finally { setTimeout(() => URL.revokeObjectURL(url), 30000) }
 }
+
+/** Triggers a browser download for a data URL (e.g. canvas PNG export). */
+export function downloadDataUrl(filename: string, dataUrl: string): void {
+  const link = document.createElement('a')
+  link.href = dataUrl
+  link.download = filename
+  link.click()
+}

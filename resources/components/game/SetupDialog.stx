@@ -147,6 +147,9 @@
         <div class="flex flex-col justify-center gap-1.5 pt-1">
           <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" :checked="skirmishRules().trails" @change="patchSkirmishRules({ trails: $event.target.checked })"><span>Worn footpaths (+20% speed)</span></label>
           <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" :checked="skirmishRules().gatehouseDoors" @change="patchSkirmishRules({ gatehouseDoors: $event.target.checked, pikemanArmor: $event.target.checked })"><span>Gatehouse doors &amp; pikeman armor</span></label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" :checked="skirmishRules().elevationBonus" @change="patchSkirmishRules({ elevationBonus: $event.target.checked })"><span>High-ground combat bonus</span></label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" :checked="skirmishRules().gemWealth" @change="patchSkirmishRules({ gemWealth: $event.target.checked })"><span>Egyptian gem Kampfkraft (1.5×)</span></label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" :checked="skirmishRules().factionSiegeEffects" @change="patchSkirmishRules({ factionSiegeEffects: $event.target.checked })"><span>4-faction siege effects (War Gong, Cannon)</span></label>
         </div>
       </div>
     </details>

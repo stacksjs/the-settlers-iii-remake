@@ -26,6 +26,7 @@ import { healing } from './healing'
 import { HIGH_MEADOW, PATROL_TICK, prepareHighMeadow, WOUNDED_PIKEMAN } from './high-meadow'
 import { garrisons, type GuardOrder } from './garrisons'
 import { diplomaticActions, diplomacyKey, type DiplomaticAction, type Negotiation } from './engine/diplomacy'
+import { soldierMaxHealthFor } from './engine/hardcore'
 import { createMatchHistory, type HistoryPoint, sampleMatchHistory } from './engine/history'
 import { runSandboxCommand, type SandboxCommandId } from './sandbox-commands'
 import { landRaceTower, surveyedMineSite } from './engine/ai'
@@ -495,6 +496,7 @@ function inspect(session: Session, id: number, me: number, locale: SupportedLoca
     fort, hut,
     garrison: rule.garrison ? `${fort?.inside ?? 0} of ${rule.garrison.infantry + rule.garrison.bowmen} soldiers inside` : null,
     workArea: hasWorkingArea(session.rules, rule.workflow) ? { ...b.workArea, radius: rule.workflow.radius } : null,
+    specializedGood: b.specializedGood ?? null,
     tradeRoute: route, shipQueue: b.shipQueue?.slice() ?? [],
     dockedShips,
     dockOrders,
@@ -879,7 +881,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (preciseTool && cursor && session) value.aim = targetPanel(session, me, preciseTool, cursor)
     if (!link && suggestion && tool && session?.context.building.has(tool)) value.suggestedBuilding = accessibility.locale === 'en' ? session?.context.building.get(tool)?.name ?? '' : t('building.' + tool, accessibility.locale)
     if (tool && session?.context.building.has(tool)) {
-      value.placementHint = buildPlacementHint(session, me, tool, cursor, accessibility.locale)
+      const goodsMap: Record<string, number> = {}
+      for (const g of value.goods) goodsMap[g.key] = g.amount
+      value.placementHint = buildPlacementHint(session, me, tool, cursor, accessibility.locale, goodsMap)
     }
     value.briefing = localGame?.briefing ?? null
     if (value.briefing && localGame) value.lineup = localGame.lineup
@@ -896,7 +900,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     value.autoPromote = autoPromote
     value.autoToolsmith = autoToolsmith
     value.peacetimeMinutes = peacetimeMinutes
-    const truceSec = session ? truceRemainingSeconds(peacetimeMinutes, session.state.tick) : 0
+    const engineTruceTicks = session?.state.peacetimeUntil ? Math.max(0, session.state.peacetimeUntil - session.state.tick) : 0
+    const truceSec = session ? (engineTruceTicks > 0 ? Math.ceil(engineTruceTicks / Math.max(1, session.rules.tickRate)) : truceRemainingSeconds(peacetimeMinutes, session.state.tick)) : 0
     value.peacetimeRemaining = truceSec > 0 ? formatClock(truceSec) : ''
     value.bookmarks = [...bookmarks.values()].sort((a, b) => a.slot - b.slot)
     value.patrolCount = patrols.length
@@ -936,10 +941,13 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
           send('move-soldiers', { soldiers: dispatch.ids, ...marchDestination(session, me, dispatch.to) })
         }
       }
-      // Auto-retreat critically injured field soldiers to staffed Healer's Huts
+      // Auto-retreat critically injured field soldiers to staffed Healer's Huts (singular { soldier } per free hut)
       if (autoHealWounded && session.state.tick % 12 === 0) {
-        const wounded = findWoundedFieldSoldiers(session, me, 0.45)
-        if (wounded.length) send('seek-healing', { soldiers: wounded })
+        const freeHuts = value.clinic.huts.filter(h => h.status === 'ready').length
+        if (freeHuts > 0) {
+          const wounded = findWoundedFieldSoldiers(session, me, 0.45).slice(0, freeHuts)
+          for (const id of wounded) send('seek-healing', { soldier: id })
+        }
       }
       // Auto-promote lowest-rank soldier class when divine manna reaches the next rank threshold
       if (autoPromote && session.state.tick % 20 === 0) {
@@ -998,7 +1006,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
             }
             if (hoveredSettler) {
               if (hoveredSettler.soldier) {
-                const maxHp = session.context.profession.get(hoveredSettler.profession)?.soldier?.health[(hoveredSettler.soldier.rank ?? 1) - 1] ?? 100
+                const baseHp = session.context.profession.get(hoveredSettler.profession)?.soldier?.health[(hoveredSettler.soldier.rank ?? 1) - 1] ?? 100
+                const maxHp = soldierMaxHealthFor(session.context, hoveredSettler.owner, baseHp)
                 const homePt = castle()
                 const elevInfo = homePt ? elevationAdvantage(session, cursor, homePt) : null
                 const ridgeTag = elevInfo && elevInfo.delta >= 2 ? ` · ${elevInfo.label}` : ''
@@ -1588,6 +1597,18 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const error = send('trade-route', tradeRouteOrder(buildingId, cursor, [{ good: good ?? 'plank', amount: -1 }]))
       if (!error) tool = null
       report(error ?? `Overland ${good ?? 'plank'} trade route set to (${cursor.x}, ${cursor.y}).`)
+      return
+    }
+    if (tool?.startsWith('barracks-rally:')) {
+      const buildingId = Number(tool.slice(15))
+      const error = send('set-rally', { building: buildingId, x: cursor.x, y: cursor.y })
+      if (!error) {
+        tool = null
+        renderer.ping(cursor, 'gold')
+        renderer.popup(session, cursor, 'Rally Flag', '#fde68a')
+        if (sound) audioScheduler.playUi('rally', session.state.tick)
+      }
+      report(error ?? `Barracks rally banner planted at (${cursor.x}, ${cursor.y}).`)
       return
     }
     if (tool === 'rally') {
@@ -3353,6 +3374,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     setPeacetime(minutes: number) {
       peacetimeMinutes = Math.max(0, Math.min(90, Math.trunc(minutes)))
       truceAnnouncedLifted = false
+      if (session && ready) send('set-peacetime', { minutes: peacetimeMinutes })
       if (sound && session) audioScheduler.playUi('click', session.state.tick)
       report(peacetimeMinutes > 0 ? `Peacetime truce set to ${peacetimeMinutes} min.` : 'Peacetime truce disabled.')
     },
@@ -3451,18 +3473,27 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         return
       }
       // order === 'attack'
-      const enemyForts = [...session.state.buildings.values()].filter(b =>
+      const enemyForts = view.buildings.filter(b =>
         b.phase === 'active' && !!session!.context.building.get(b.type)?.military
         && (view.diplomacy?.[diplomacyKey(me, b.owner)] ?? 'war') === 'war' && b.owner !== me,
       )
-      const target = enemyForts[0] ? { x: enemyForts[0].x, y: enemyForts[0].y } : cursor
-      if (!target) { report('No enemy target found for your ally.'); return }
-      const error = localGame.sendAs(ally.id, 'move-soldiers', { soldiers: allySoldiers, x: target.x, y: target.y })
-      if (!error) {
-        renderer.ping(target, 'attack')
-        renderer.popup(session, target, `${ally.name} Assault!`, '#fca5a5')
+      const targetFort = enemyForts[0]
+      if (targetFort) {
+        const error = localGame.sendAs(ally.id, 'attack', { soldiers: allySoldiers, building: targetFort.id })
+        if (!error) {
+          renderer.ping({ x: targetFort.x, y: targetFort.y }, 'attack')
+          renderer.popup(session, { x: targetFort.x, y: targetFort.y }, `${ally.name} Assault!`, '#fca5a5')
+        }
+        report(error ?? `${ally.name} launched an assault with ${allySoldiers.length} soldiers on enemy fort (${targetFort.x}, ${targetFort.y})!`)
+        return
       }
-      report(error ?? `${ally.name} launched an assault with ${allySoldiers.length} soldiers toward (${target.x}, ${target.y})!`)
+      if (!cursor) { report('No visible enemy fort or cursor target found for your ally.'); return }
+      const error = localGame.sendAs(ally.id, 'move-soldiers', { soldiers: allySoldiers, x: cursor.x, y: cursor.y })
+      if (!error) {
+        renderer.ping(cursor, 'attack')
+        renderer.popup(session, cursor, `${ally.name} Marching!`, '#fca5a5')
+      }
+      report(error ?? `${ally.name} marched ${allySoldiers.length} soldiers toward (${cursor.x}, ${cursor.y})!`)
     },
     saveBookmark(slot: 1 | 2 | 3 | 4) {
       if (!session || !ready) return
@@ -3625,18 +3656,20 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     },
     setBarracksRally(buildingId: number, target?: Point | null) {
       if (!session || !ready) return
-      const b = session.state.buildings.get(buildingId)
-      const resolved = target === undefined
-        ? (cursor ?? (b ? { x: Math.min(session.state.map.width - 2, b.x + 3), y: Math.min(session.state.map.height - 2, b.y + 2) } : null))
-        : target
-      const payload = resolved ? { building: buildingId, x: resolved.x, y: resolved.y } : { building: buildingId, clear: true }
+      if (target === undefined) {
+        tool = `barracks-rally:${buildingId}`
+        report('Click on the map to plant this Barracks Rally Banner.')
+        emit()
+        return
+      }
+      const payload = target ? { building: buildingId, x: target.x, y: target.y } : { building: buildingId, clear: true }
       const error = send('set-rally', payload)
-      if (!error && resolved) {
-        renderer.ping(resolved, 'gold')
-        renderer.popup(session, resolved, 'Rally Flag', '#fde68a')
+      if (!error && target) {
+        renderer.ping(target, 'gold')
+        renderer.popup(session, target, 'Rally Flag', '#fde68a')
         if (sound) audioScheduler.playUi('rally', session.state.tick)
       }
-      report(error ?? (resolved ? `Barracks rally banner planted at (${resolved.x}, ${resolved.y}).` : 'Barracks rally flag cleared.'))
+      report(error ?? (target ? `Barracks rally banner planted at (${target.x}, ${target.y}).` : 'Barracks rally flag cleared.'))
     },
     setSoldierStance(stance: 'aggressive' | 'hold') {
       if (!session || !ready) return

@@ -37,8 +37,9 @@ export function compileLocalScenario(doc: ScenarioDocument, seed = 1): Session {
   const session = createScenarioEditor(GOLD_ENGINEERING, doc).compileToSession(seed)
   const skipped = Object.entries(session.skipped)
   if (skipped.length) {
+    const siteBuildings = doc.buildings.filter(b => !b.finished)
     const reasons = session.state.results.filter(r => !r.ok).map(r => {
-      const site = doc.buildings[r.seq - 1]
+      const site = siteBuildings[r.seq - 1]
       return site ? `${site.type} (${site.x}, ${site.y}) - ${r.reason}` : r.reason
     })
     session.dispose()
@@ -95,7 +96,7 @@ export const editorChoices = {
   races: RACES,
 }
 
-export type EditorTool = 'terrain' | 'fill' | 'river' | 'elevation' | 'object' | 'deposit' | 'start' | 'site'
+export type EditorTool = 'terrain' | 'fill' | 'river' | 'elevation' | 'object' | 'deposit' | 'start' | 'site' | 'unit'
 
 export interface EditorViewState {
   id: string
@@ -109,9 +110,13 @@ export interface EditorViewState {
   sites: { id: string, name: string }[]
   targets: { id: string, name: string }[]
   buildingId: string | null
+  buildingFinished: boolean
+  unitProfession: string | null
+  unitRank: number
   player: ScenarioPlayer
   players: ScenarioPlayer[]
   buildings: ScenarioDocument['buildings']
+  units: NonNullable<ScenarioDocument['units']>
   goals: { index: number, text: string }[]
   events: { index: number, text: string }[]
   brush: string
@@ -177,6 +182,9 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
   let elevationDelta = 2
   let objectId: string | null = 'tree'
   let buildingId: string | null = 'woodcutter'
+  let buildingFinished = false
+  let unitProfession: string | null = 'swordsman'
+  let unitRank = 1
   let depositAmount = 40
   let depositGood = 'coal'
   let brushRadius = 2
@@ -197,11 +205,13 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
       player: players[activePlayer - 1]!,
       players,
       buildings: structuredClone(editor.doc.buildings),
+      units: structuredClone(editor.doc.units ?? []),
       goals: goals.map((g, index) => ({ index, text: goalText(g) })),
       events: events.map((ev, index) => ({ index, text: eventTriggerText(ev) })),
       brush: {
         start: `Player ${activePlayer} start`,
-        site: buildingId ? `P${activePlayer} · ${buildingId}` : 'Remove site',
+        site: buildingId ? `P${activePlayer} · ${buildingId}${buildingFinished ? ' (pre-built)' : ''}` : 'Remove site',
+        unit: unitProfession ? `P${activePlayer} · ${unitProfession} (R${unitRank})` : 'Remove unit',
         terrain: `${terrainId} · radius ${brushRadius}`,
         fill: `Flood fill · ${terrainId}`,
         river: riverAnchor ? `River from (${riverAnchor.x}, ${riverAnchor.y}) — click destination` : `River brush · click start tile`,
@@ -213,6 +223,9 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
       deadline,
       depositAmount,
       buildingId,
+      buildingFinished,
+      unitProfession,
+      unitRank,
       id: editor.doc.id,
       name: editor.doc.name,
       width: editor.doc.width,
@@ -272,12 +285,28 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
       })
     },
     removeSite(x: number, y: number) { return edit('Removed building site.', () => editor.removeBuilding(x, y)) },
-    setBuilding(id: string | null): EditorViewState {
+    setBuilding(id: string | null, finished?: boolean): EditorViewState {
       buildingId = id
+      if (finished !== undefined) buildingFinished = finished
       tool = 'site'
-      status = id ? `Place a ${id} site for player ${activePlayer}.` : 'Erase a building site.'
+      status = id ? `Place a ${buildingFinished ? 'pre-built ' : ''}${id} for player ${activePlayer}.` : 'Erase a building site.'
       return snapshot()
     },
+    setBuildingFinished(finished: boolean): EditorViewState {
+      buildingFinished = finished
+      status = finished ? 'Buildings placed will start completed and active.' : 'Buildings placed will start as construction sites.'
+      return snapshot()
+    },
+    setUnit(profession: string | null, rank = unitRank): EditorViewState {
+      unitProfession = profession
+      unitRank = Math.max(1, Math.min(3, Math.trunc(rank || 1)))
+      tool = 'unit'
+      status = profession ? `Place a ${profession} (Rank ${unitRank}) for player ${activePlayer}.` : 'Erase a placed unit.'
+      return snapshot()
+    },
+    removeUnit(x: number, y: number) { return edit('Removed placed unit.', () => editor.removeUnit(x, y)) },
+    beginStroke(): void { editor.beginBatch(`stroke:${tool}`) },
+    endStroke(): EditorViewState { editor.endBatch(); return snapshot() },
     addGoal(goal: ScenarioGoal) { return objectives(goals => goals.push(goal)) },
     removeGoal(index: number) { return objectives(goals => goals.splice(index, 1)) },
     addEventTrigger(trigger: ScenarioEventTrigger) { return objectives((_goals, events) => events.push(trigger)) },
@@ -345,8 +374,12 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
         else if (tool === 'object') editor.placeObject(x, y, objectId, symmetry)
         else if (tool === 'deposit') editor.setDeposit(x, y, depositGood, depositAmount, symmetry)
         else if (tool === 'site') {
-          if (buildingId) editor.addBuilding(activePlayer, buildingId, x, y)
+          if (buildingId) editor.addBuilding(activePlayer, buildingId, x, y, buildingFinished)
           else editor.removeBuilding(x, y)
+        }
+        else if (tool === 'unit') {
+          if (unitProfession) editor.addUnit(activePlayer, unitProfession, x, y, unitRank)
+          else editor.removeUnit(x, y)
         }
         else if (tool === 'start') editor.setPlayerStart(activePlayer, x, y)
         status = `Applied ${tool} at (${x}, ${y}).`
@@ -566,9 +599,19 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
         ctx.setLineDash([8, 6])
         const midX = (width * cell) / 2, midY = (height * cell) / 2
         ctx.beginPath()
-        ctx.moveTo(midX, 0); ctx.lineTo(midX, height * cell)
-        ctx.moveTo(0, midY); ctx.lineTo(width * cell, midY)
+        if (symmetry === 'mirror-x' || symmetry === 'quad') {
+          ctx.moveTo(midX, 0); ctx.lineTo(midX, height * cell)
+        }
+        if (symmetry === 'mirror-y' || symmetry === 'quad') {
+          ctx.moveTo(0, midY); ctx.lineTo(width * cell, midY)
+        }
         ctx.stroke()
+        if (symmetry === 'mirror-180') {
+          ctx.setLineDash([])
+          ctx.beginPath()
+          ctx.arc(midX, midY, Math.max(8, cell * 1.2), 0, Math.PI * 2)
+          ctx.stroke()
+        }
         ctx.restore()
       }
       if (cursor) {

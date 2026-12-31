@@ -622,7 +622,7 @@ function launchSkirmish(): void {
       army: skirmishArmy(),
       victory: skirmishVictory(),
       fog: skirmishFog(), treasures: skirmishRules().treasures, depletion: skirmishRules().depletion, trails: skirmishRules().trails, spellCostIncrease: skirmishRules().spellCostIncrease,
-      combatRules: (skirmishRules().gatehouseDoors || skirmishRules().pikemanArmor) ? { gatehouseDoors: skirmishRules().gatehouseDoors, pikemanArmor: skirmishRules().pikemanArmor } : undefined,
+      combatRules: { gatehouseDoors: skirmishRules().gatehouseDoors, pikemanArmor: skirmishRules().pikemanArmor, elevationBonus: skirmishRules().elevationBonus, gemWealth: skirmishRules().gemWealth, factionSiegeEffects: skirmishRules().factionSiegeEffects },
       players: skirmishPlayers(skirmishTeams(), skirmishCiv(), computerChoices()),
     })
     finishLaunch()
@@ -1344,6 +1344,7 @@ const adjustable = derived(() => aiming() && !['orders:box', 'orders:add', 'orde
 const aim = derived(() => view().aim)
 const aimedBuilding = derived(() => aim()?.building ? view().catalog.find(item => item.id === selectedTool()) : null)
 const faith = derived(() => view().faith)
+const priestSpellPage = state(0)
 const priestChoice = state(0)
 const spellChoice = state('')
 const priest = derived(() => faith().priests.find(p => p.id === priestChoice()) ?? faith().priests.find(p => p.ready) ?? faith().priests[0])

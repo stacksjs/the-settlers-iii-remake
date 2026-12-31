@@ -2,7 +2,7 @@
 import { createEditorController, editorChoices, reviewedScenario, stageScenario } from '../game/editor-ui'
 import type { EditorTemplate, EditorViewState } from '../game/editor-ui'
 import { MINUTE } from '../game/editor-mission'
-import { downloadJSON } from '../game/download-json'
+import { downloadDataUrl, downloadJSON } from '../game/download-json'
 import { publishWorkshopMap, takeWorkshopFork } from '../game/workshop'
 
 const editor = createEditorController()
@@ -23,6 +23,8 @@ const seats = state(2)
 const mineral = state('coal')
 const amount = state(40)
 const site = state('woodcutter')
+const unitProf = state('swordsman')
+const unitRankDraft = state(1)
 const profession = state('carrier')
 const good = state('plank')
 const kind = state('building')
@@ -88,10 +90,7 @@ function paint(col: number, row: number): void {
 function exportMapCardPng(): void {
   const canvas = canvasRef.current
   if (!canvas) return
-  const link = document.createElement('a')
-  link.href = canvas.toDataURL('image/png')
-  link.download = `${(view().name || 'settlers-map').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`
-  link.click()
+  downloadDataUrl(`${(view().name || 'settlers-map').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`, canvas.toDataURL('image/png'))
 }
 
 function canPaintOnPage(): boolean {
@@ -111,6 +110,7 @@ function onCanvasDown(event: PointerEvent): void {
   dragging = true
   lastDragX = point.x
   lastDragY = point.y
+  editor.beginStroke()
   paint(point.x, point.y)
 }
 
@@ -124,6 +124,7 @@ function onCanvasMove(event: PointerEvent): void {
 }
 
 function onCanvasUp(): void {
+  if (dragging) sync(editor.endStroke())
   dragging = false
   lastDragX = -1
   lastDragY = -1
@@ -169,8 +170,8 @@ function moveCursor(event: KeyboardEvent): void {
 function section(name: string): void {
   page.set(name)
   confirmNew.set(false)
-  if (name === 'Land' && ['start', 'site'].includes(view().tool)) sync(editor.setTerrain(view().terrainId))
-  if (name === 'Players' && !['start', 'site'].includes(view().tool)) sync(editor.setActivePlayer(view().activePlayer))
+  if (name === 'Land' && ['start', 'site', 'unit'].includes(view().tool)) sync(editor.setTerrain(view().terrainId))
+  if (name === 'Players' && !['start', 'site', 'unit'].includes(view().tool)) sync(editor.setActivePlayer(view().activePlayer))
 }
 
 function objective(): void {
@@ -411,18 +412,32 @@ onDestroy(() => editor.dispose())
             </div>
             <p>Matching teams start allied. Each player starts with a castle.</p>
             <button type="button" :aria-pressed="view().tool === 'start'" @click="sync(editor.setActivePlayer(view().activePlayer))">Move start ({{ view().player.start.x }}, {{ view().player.start.y }})</button>
-            <h2>Construction sites</h2>
+            <h2>Buildings &amp; Sites</h2>
             <div class="line">
               <select id="site" aria-label="Building site" :value="site()" @change="site.set($event.target.value)">
                 <option :for="b in view().sites" :key="b.id" :value="b.id" :selected="site() === b.id">{{ b.name }}</option>
               </select>
+              <label class="text-xs"><input type="checkbox" :checked="view().buildingFinished" @change="sync(editor.setBuildingFinished($event.target.checked))"> Pre-built</label>
               <button type="button" id="place-site" @click="sync(editor.setBuilding(site()))">Place</button>
               <button type="button" @click="sync(editor.setBuilding(null))">Erase</button>
             </div>
-            <p>Place sites near the castle. Builders need time and materials to finish them.</p>
+            <p>Toggle Pre-built to start buildings completed and active, or leave unchecked for construction sites.</p>
             <div class="line" :for="(b, bIdx) in view().buildings" :key="b.id ?? bIdx">
-              <button type="button" @click="focusTile(b.x, b.y)">P{{ b.owner }} · {{ b.type }} ({{ b.x }}, {{ b.y }})</button>
+              <button type="button" @click="focusTile(b.x, b.y)">P{{ b.owner }} · {{ b.type }}{{ b.finished ? ' ✓' : '' }} ({{ b.x }}, {{ b.y }})</button>
               <button type="button" @click="sync(editor.removeSite(b.x, b.y))">Remove</button>
+            </div>
+            <h2>Placed Units</h2>
+            <div class="line">
+              <select aria-label="Unit profession" :value="unitProf()" @change="unitProf.set($event.target.value)">
+                <option :for="job in options().professions" :key="job" :value="job" :selected="unitProf() === job">{{ job }}</option>
+              </select>
+              <label class="text-xs">Rank <input class="qty" type="number" min="1" max="3" :value="unitRankDraft()" @input="unitRankDraft.set(Number($event.target.value))"></label>
+              <button type="button" @click="sync(editor.setUnit(unitProf(), unitRankDraft()))">Place</button>
+              <button type="button" @click="sync(editor.setUnit(null))">Erase</button>
+            </div>
+            <div class="line" :for="(u, uIdx) in view().units" :key="uIdx">
+              <button type="button" @click="focusTile(u.x, u.y)">P{{ u.owner }} · {{ u.profession }}{{ u.rank ? ' R' + u.rank : '' }} ({{ u.x }}, {{ u.y }})</button>
+              <button type="button" @click="sync(editor.removeUnit(u.x, u.y))">Remove</button>
             </div>
             <h2>Starting supplies</h2>
             <div class="line">

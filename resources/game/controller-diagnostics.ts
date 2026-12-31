@@ -165,6 +165,8 @@ export function resultLabel(session: Session, view: PlayerView): string {
       if (!trigger?.then.some(a => (a.kind === 'victory' || a.kind === 'defeat') && a.player === view.player)) continue
       if (id.startsWith('win-gold-p')) return `hud.gold.${outcome}`
       if (id.startsWith('win-land-p')) return `hud.territory.${outcome}`
+      if (id.startsWith('win-manna-p')) return outcome === 'won' ? 'Temple Supremacy Victory' : 'Rival achieved Temple Supremacy'
+      if (id.startsWith('win-score-p')) return outcome === 'won' ? 'Timed Score Victory' : 'Outscored at the Time Limit'
       break
     }
   }
@@ -178,7 +180,8 @@ export function buildIdleAlerts(session: Session, me: number, view: ReturnType<S
   const hasBarracks = view.buildings.some(b => b.owner === me && b.phase === 'active' && b.type === 'barracks')
   const weapons = (view.goods.sword ?? 0) + (view.goods.spear ?? 0) + (view.goods.bow ?? 0)
   const queued = Object.values(settings?.recruit?.queue ?? {}).reduce((a, b) => a + b, 0)
-  if (hasBarracks && settings?.recruit && !settings.recruit.automatic && queued === 0 && weapons > 0) {
+  const isManualRecruit = !settings?.recruit || !settings.recruit.automatic
+  if (hasBarracks && isManualRecruit && queued === 0 && weapons > 0) {
     chips.push({ id: 'barracks-ready', label: 'Barracks Ready', detail: `${weapons} weapons waiting for manual recruit`, action: 'barracks' })
   }
   const promoCosts = session.rules.religion?.promotions

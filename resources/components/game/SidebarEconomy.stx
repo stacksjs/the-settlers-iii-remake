@@ -100,7 +100,7 @@
   <p :if="!view().forge.editable" class="menu-note">{{ label('forge.legacy') }}</p>
   <p :if="!view().forge.orders.length" class="menu-note">{{ label('forge.empty') }}</p>
   <ol class="smith-queue" :if="view().forge.orders.length" :aria-label="label('forge.queue')">
-    <li :for="order in view().forge.orders" :key="order.good" :data-order="order.good">
+    <li :for="order in view().forge.orders" :key="order.index + ':' + order.good" :data-order="order.good">
       <span class="inline-flex items-center gap-1.5"><img class="stock-icon-img" :src="goodImage(order.good)" width="16" height="16" alt="" draggable="false">{{ order.index + 1 }}. {{ stockName(order.good) }}</span>
       <button type="button" :if="view().forge.editable && order.index > 0" class="text-button" @click="changeCraft(order.index, 'first')" :aria-label="t('forge.moveOrder', locale(), { n: order.index + 1, good: stockName(order.good) })">{{ label('forge.first') }}</button>
       <button type="button" :if="view().forge.editable" class="text-button" @click="changeCraft(order.index, 'cancel')" :aria-label="t('forge.cancelOrder', locale(), { n: order.index + 1, good: stockName(order.good) })">{{ label('forge.cancel') }}</button>

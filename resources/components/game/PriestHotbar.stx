@@ -1,11 +1,13 @@
 <div :if="view().ready && view().outcome === 'playing' && faith().priests.length > 0 && faith().spells.length > 0" class="priest-hotbar" role="toolbar" aria-label="Priest quick-cast spells (Shift+1 to Shift+4)">
   <span class="priest-hotbar-manna" title="Available Manna">✦ {{ view().army.manna }}</span>
-  <button :for="(spell, idx) in faith().spells.slice(0, 4)" :key="spell.id" type="button" class="priest-hotbar-btn" :disabled="!priest()?.ready || view().army.manna < spell.cost" :title="spell.name + ' (' + spell.cost + ' Manna) · Shift+' + (idx + 1)" @click="quickCastSpell(spell.id)">
+  <button :for="(spell, idx) in faith().spells.slice(priestSpellPage() * 4, priestSpellPage() * 4 + 4)" :key="spell.id" type="button" class="priest-hotbar-btn" :disabled="!priest()?.ready || view().army.manna < spell.cost" :title="spell.name + ' (' + spell.cost + ' Manna) · Shift+' + (idx + 1)" @click="quickCastSpell(spell.id)">
     <span class="priest-hotbar-key">⇧{{ idx + 1 }}</span>
-    <span class="priest-hotbar-icon" aria-hidden="true">{{ spell.icon }}</span>
+    <img :if="spell.iconUrl" :src="spell.iconUrl" alt="" width="24" height="16" class="priest-hotbar-medallion" draggable="false">
+    <span :if="!spell.iconUrl" class="priest-hotbar-icon" aria-hidden="true">{{ spell.icon }}</span>
     <span class="priest-hotbar-name">{{ spell.name }}</span>
     <span class="priest-hotbar-cost">{{ spell.cost }}</span>
   </button>
+  <button :if="faith().spells.length > 4" type="button" class="priest-hotbar-btn" :title="priestSpellPage() === 0 ? 'Show spells 5-8' : 'Show spells 1-4'" @click="priestSpellPage.set(priestSpellPage() === 0 ? 1 : 0)">{{ priestSpellPage() === 0 ? '5–8 →' : '← 1–4' }}</button>
 </div>
 
 <style>
@@ -15,6 +17,7 @@
 .priest-hotbar-btn:hover:not(:disabled) { border-color:#f9d571; background:linear-gradient(180deg, #523318, #2c1a0b); color:#fff; }
 .priest-hotbar-btn:disabled { opacity:.42; cursor:not-allowed; }
 .priest-hotbar-key { font-size:9px; font-weight:800; color:#f5c542; opacity:.85; }
+.priest-hotbar-medallion { display:block; width:24px; height:16px; border-radius:4px; object-fit:contain; flex-shrink:0; }
 .priest-hotbar-icon { font-size:12px; }
 .priest-hotbar-name { max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .priest-hotbar-cost { font-size:10px; font-weight:700; color:#fde68a; font-variant-numeric:tabular-nums; }

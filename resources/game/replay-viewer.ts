@@ -122,7 +122,9 @@ export function createTimeline(input: Replay) {
   const status = (): PlaybackStatus => {
     const { result, tick } = progress
     const state = player.world().state
-    const outcome = state.mission?.outcome[1]
+    const outcome = perspective > 0
+      ? state.mission?.outcome[perspective]
+      : (Object.values(state.mission?.outcome ?? {}).includes('won') ? 'won' : state.mission?.outcome[1])
     const standings: ReplayStanding[] = state.players.map(p => ({
       id: p.id, name: p.name, civilization: p.civilization,
       population: 0, buildings: 0, soldiers: 0, gold: 0,
@@ -190,8 +192,11 @@ export function createTimeline(input: Replay) {
         progress = player.advance(1)
         if (resolve && (!progress.result || progress.result.ok)) {
           focus = resolve() ?? focus
-          const latest = player.world().state.results.findLast(r => r.player === 1 && r.tick === progress.tick - 1)
-          if (latest) order = `${latest.type.replaceAll('-', ' ')} · tick ${latest.tick}${latest.ok ? '' : ' · refused'}`
+          const latest = player.world().state.results.findLast(r => (perspective === 0 || r.player === perspective) && r.tick === progress.tick - 1)
+          if (latest) {
+            const actor = perspective === 0 ? `P${latest.player} · ` : ''
+            order = `${actor}${latest.type.replaceAll('-', ' ')} · tick ${latest.tick}${latest.ok ? '' : ' · refused'}`
+          }
         }
         if (destination === null) fraction--
         if (progress.result || progress.tick === destination) { pause(); return false }
