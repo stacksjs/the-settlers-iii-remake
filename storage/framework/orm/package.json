@@ -31,10 +31,10 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "@stacksjs/bun-router": "^0.1.25",
-    "@stacksjs/cache": "0.76.51",
-    "@stacksjs/database": "0.76.51",
-    "@stacksjs/error-handling": "0.76.51"
+    "@stacksjs/bun-router": "^0.1.26",
+    "@stacksjs/cache": "0.76.54",
+    "@stacksjs/database": "0.76.54",
+    "@stacksjs/error-handling": "0.76.54"
   },
   "devDependencies": {
     "better-dx": "^0.2.24"

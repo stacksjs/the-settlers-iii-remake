@@ -91,18 +91,18 @@
     "env:verify:production": "bun scripts/verify-production-env.ts"
   },
   "dependencies": {
-    "@stacksjs/actions": "0.76.51",
-    "@stacksjs/config": "0.76.51",
-    "@stacksjs/env": "0.76.51",
-    "@stacksjs/http": "0.76.51",
-    "@stacksjs/i18n": "0.76.51",
-    "@stacksjs/path": "0.76.51",
-    "@stacksjs/storage": "0.76.51",
+    "@stacksjs/actions": "0.76.54",
+    "@stacksjs/config": "0.76.54",
+    "@stacksjs/env": "0.76.54",
+    "@stacksjs/http": "0.76.54",
+    "@stacksjs/i18n": "0.76.54",
+    "@stacksjs/path": "0.76.54",
+    "@stacksjs/storage": "0.76.54",
     "@stacksjs/stx": "0.2.1111",
     "@stacksjs/ts-game-engine": "^0.1.3",
-    "craft-native": "0.0.624",
-    "stacks": "0.76.51",
-    "ts-pantry": "^0.11.239"
+    "craft-native": "0.0.627",
+    "stacks": "0.76.54",
+    "ts-pantry": "^0.11.240"
   },
   "workspaces": [
     "storage/framework",
@@ -119,10 +119,10 @@
   },
   "devDependencies": {
     "@stacksjs/components": "0.2.1111",
-    "@stacksjs/testing": "0.76.51",
-    "@stacksjs/ts-png": "0.1.10",
+    "@stacksjs/testing": "0.76.54",
+    "@stacksjs/ts-png": "0.1.11",
     "@stacksjs/ts-webp": "0.1.7",
-    "better-dx": "^0.2.38",
+    "better-dx": "^0.2.47",
     "bun-plugin-stx": "0.2.1111"
   },
   "author": "Chris <chris@stacksjs.com>",
