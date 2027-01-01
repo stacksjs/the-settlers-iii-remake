@@ -130,11 +130,11 @@
     <p :if="demolition()?.lastFort" class="font-bold" role="alert">{{ label('demolition.last') }}</p>
     <p>{{ label('demolition.explain') }}</p>
     <div :if="demolition()?.refund?.length" class="mt-2 p-2 rounded bg-amber-950/35 border border-amber-500/30 text-xs">
-      <strong class="block text-amber-200 mb-1">Salvage refund</strong>
+      <strong class="block text-amber-200 mb-1">{{ label('demolition.refund') }}</strong>
       <span :for="r in (demolition()?.refund ?? [])" :key="r.good" class="inline-block mr-2">+{{ r.amount }} {{ stockName(r.good) }}</span>
     </div>
-    <p :if="demolition()?.territoryAtRisk" class="mt-2 text-xs text-amber-300">Warning: tearing down this military post releases its surrounding border tiles.</p>
-    <p :if="demolition()?.downstreamConsumers?.length" class="mt-2 text-xs text-amber-200/90">Downstream workshops affected: {{ demolition()?.downstreamConsumers?.join(', ') }}</p>
+    <p :if="demolition()?.territoryAtRisk" class="mt-2 text-xs text-amber-300">{{ label('demolition.border') }}</p>
+    <p :if="demolition()?.downstreamConsumers?.length" class="mt-2 text-xs text-amber-200/90">{{ t('demolition.downstream', locale(), { names: demolition()?.downstreamConsumers?.join(', ') ?? '' }) }}</p>
     <div class="flex flex-wrap gap-2 mt-4">
       <button type="button" class="keep-building quiet-button" autofocus @click="cancelDemolition()">{{ label('demolition.keep') }}</button>
       <button type="button" class="confirm-demolition primary-button" :disabled="demolition() === null" @click="confirmDemolition()">{{ label('demolition.confirm') }}</button>

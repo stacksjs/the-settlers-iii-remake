@@ -364,7 +364,7 @@ export function workplaces(session: Session, me: number, selected: number | null
     const problem = !b.suspended && (site ? siteBlocked : awaitingOffering || (b.shortage && b.shortage !== 'suspended'))
     const summary = describe()
     return {
-      status: summary, progress: cycleProgress(b, rule), worker: worker ? `${worker.profession} #${worker.id}` : rule.worker ? t('work.none', locale) : t('work.optional', locale),
+      status: summary, progress: cycleProgress(b, rule), worker: worker ? `${locale === 'en' ? worker.profession : t('profession.' + worker.profession, locale)} #${worker.id}` : rule.worker ? t('work.none', locale) : t('work.optional', locale),
       needsCarrier: !b.suspended && (b.shortage === 'carriers' || b.shortage === 'settlers'),
       temple, enlisting, meal, supplies, crew, limit,
       toolOrders: tool && urgentToolCounts ? urgentToolCounts.get(tool) ?? 0 : 0,

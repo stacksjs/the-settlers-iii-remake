@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { CAMPAIGN_ARCS } from '../resources/game/campaign-story'
-import { HERALD_PERSONAS, HERALD_STEPS, heraldOutcomeLine } from '../resources/game/herald-tutorial'
+import { HERALD_PERSONAS, HERALD_STEPS, heraldOutcomeLine, heraldStepLine } from '../resources/game/herald-tutorial'
 import { t, type SupportedLocale } from '../resources/game/i18n'
 import { registerGameLocales } from './lib/game-locales'
 
@@ -78,7 +78,7 @@ function buildEntries(): BatchEntry[] {
         voice,
         locale: 'en',
         style: step.mood,
-        text: step.lines(persona),
+        text: heraldStepLine(step, persona),
       })
     }
     entries.push({

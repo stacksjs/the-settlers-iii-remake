@@ -2,7 +2,8 @@
 import type { NativeQuickBuilding, NativeRenderStyle, NativeSettlementSnapshot, NativeSimulationSpeed, NativeToolMode } from '../game/native-surface'
 import type { TerritoryMode } from '@stacksjs/ts-game-engine/rendering/minimap'
 import { captureNativeSettlementPngDataUrl, copyNativeClipboardImage, getSharedNativeSettlement, installNativeLifecycleAutosave, triggerNativeHaptic, triggerNativeNotificationHaptic } from '../game/native-surface'
-import { heraldForRace, HERALD_STEPS } from '../game/herald-tutorial'
+import { heraldForRace, HERALD_STEPS, heraldStepLine } from '../game/herald-tutorial'
+import { t } from '../game/i18n'
 import { shareSocialPayload } from '../game/social-share'
 
 const settlement = getSharedNativeSettlement()
@@ -39,7 +40,7 @@ const heraldIndex = state(0)
 const heraldLine = derived(() => {
   const persona = heraldForRace(civilization().toLowerCase())
   const step = HERALD_STEPS[Math.min(HERALD_STEPS.length - 1, heraldIndex())]!
-  return `${persona.name}: ${step.title} — ${step.lines(persona)}`
+  return `${persona.name}: ${t(`herald.${step.id}.title`)}. ${heraldStepLine(step, persona)}`
 })
 
 function nextHeraldTip() {

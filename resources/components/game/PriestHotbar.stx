@@ -1,13 +1,13 @@
-<div :if="view().ready && view().outcome === 'playing' && faith().priests.length > 0 && faith().spells.length > 0" class="priest-hotbar" role="toolbar" aria-label="Priest quick-cast spells (Shift+1 to Shift+4)">
-  <span class="priest-hotbar-manna" title="Available Manna">✦ {{ view().army.manna }}</span>
-  <button :for="(spell, idx) in faith().spells.slice(priestSpellPage() * 4, priestSpellPage() * 4 + 4)" :key="spell.id" type="button" class="priest-hotbar-btn" :disabled="!priest()?.ready || view().army.manna < spell.cost" :title="spell.name + ' (' + spell.cost + ' Manna) · Shift+' + (idx + 1)" @click="quickCastSpell(spell.id)">
+<div :if="view().ready && view().outcome === 'playing' && faith().priests.length > 0 && faith().spells.length > 0" class="priest-hotbar" role="toolbar" :aria-label="label('priestBar.name')">
+  <span class="priest-hotbar-manna" :title="label('priestBar.manna')">✦ {{ view().army.manna }}</span>
+  <button :for="(spell, idx) in faith().spells.slice(priestSpellPage() * 4, priestSpellPage() * 4 + 4)" :key="spell.id" type="button" class="priest-hotbar-btn" :disabled="!priest()?.ready || view().army.manna < spell.cost" :title="t('priestBar.spell', locale(), { name: spell.name, cost: spell.cost, key: idx + 1 })" @click="quickCastSpell(spell.id)">
     <span class="priest-hotbar-key">⇧{{ idx + 1 }}</span>
     <img :if="spell.iconUrl" :src="spell.iconUrl" alt="" width="24" height="16" class="priest-hotbar-medallion" draggable="false">
     <span :if="!spell.iconUrl" class="priest-hotbar-icon" aria-hidden="true">{{ spell.icon }}</span>
     <span class="priest-hotbar-name">{{ spell.name }}</span>
     <span class="priest-hotbar-cost">{{ spell.cost }}</span>
   </button>
-  <button :if="faith().spells.length > 4" type="button" class="priest-hotbar-btn" :title="priestSpellPage() === 0 ? 'Show spells 5-8' : 'Show spells 1-4'" @click="priestSpellPage.set(priestSpellPage() === 0 ? 1 : 0)">{{ priestSpellPage() === 0 ? '5–8 →' : '← 1–4' }}</button>
+  <button :if="faith().spells.length > 4" type="button" class="priest-hotbar-btn" :title="priestSpellPage() === 0 ? label('priestBar.later') : label('priestBar.earlier')" @click="priestSpellPage.set(priestSpellPage() === 0 ? 1 : 0)">{{ priestSpellPage() === 0 ? '5-8 →' : '← 1-4' }}</button>
 </div>
 
 <style>

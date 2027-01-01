@@ -14,7 +14,7 @@ import { loadOriginalAssets, type Atlas, type AtlasOverlay } from '@stacksjs/ts-
 import type { Replay } from '@stacksjs/ts-game-engine/simulation'
 import type { PlaybackStatus, ReplayViewer } from './replay-viewer'
 import type { Checkpoints } from '@stacksjs/ts-game-engine/persistence/checkpoint'
-import { browserCheckpointStore, createCheckpoints, SAVE_PROTECTED } from '@stacksjs/ts-game-engine/persistence/checkpoint'
+import { browserCheckpointStore, createCheckpoints } from '@stacksjs/ts-game-engine/persistence/checkpoint'
 import type { SaveCopy } from './saved-games'
 import { openSaveCopy } from './saved-games'
 import { describeRestartLandscape, formatCheckpointLoadError, formatCheckpointSaveResult, packageLocalSaveCopy } from './controller-saves'
@@ -35,7 +35,8 @@ import { createMatchHistory, type HistoryPoint, sampleMatchHistory } from '@stac
 import { runSandboxCommand, type SandboxCommandId } from '@stacksjs/ts-game-engine/command/sandbox-commands'
 import { landRaceTower, surveyedMineSite } from '@stacksjs/ts-game-engine/simulation/ai'
 import { landBattle, militaryMine, openingSettings } from './campaign-army'
-import { assignments, goldTarget, suggestedSurvey, surveyTeam } from './prospecting'
+import { shownMapName, shownPlayerName } from './shown-names'
+import { goldTarget, suggestedSurvey, surveyTeam } from './prospecting'
 import type { StockCursor, StockPlace } from '@stacksjs/ts-game-engine/analysis/inventory'
 import { economy, nextStockLocation, storageAreas, storageFor, storageWarning } from '@stacksjs/ts-game-engine/analysis/inventory'
 import { inspectBuildingAt, SHORE_LANDING_AMOUNT, shoreLandingOrder, tradeRouteOrder, unclaimedAt } from './controller-helpers'
@@ -55,7 +56,7 @@ import { planBattleFormation } from '@stacksjs/ts-game-engine/command/formations
 import { planBlueprintSites, SUPPLY_BLUEPRINTS } from '@stacksjs/ts-game-engine/command/supply-blueprints'
 import { buildPlacementHint, buildSelectedUnitCard } from './controller-inspect'
 export type { PlacementHint, SelectedUnitCard } from './controller-inspect'
-import { findIdleUnitLocations, nextAutoPromoteProfession, nextUrgentMissingTool, planFleetRecallOrders } from './controller-tactics'
+import { type IdleUnitLocation, findIdleUnitLocations, nextAutoPromoteProfession, nextUrgentMissingTool, planFleetRecallOrders } from './controller-tactics'
 import { drawMinimapOverviewOverlays } from './controller-minimap'
 import { buildIdleAlerts, clockTime, goalProgress, missionTip, resultLabel, type IdleAlertChip } from './controller-diagnostics'
 export type { IdleAlertChip } from './controller-diagnostics'
@@ -80,7 +81,7 @@ import type { LoadedOriginalMap } from './original-map-loader'
 import { loadUserS3Map } from './original-map-loader'
 import { createCampaignSessionFromOriginal, fetchOfficialMapBytes, officialCampaignMapUrl, officialClassicMapBySlug } from './official-maps'
 import { createLocalGame, restartLocalGame, restoreLocalGame } from './local-game'
-import { DEFAULT_ACCESSIBILITY, hasGameLocale, loadGameLocale, normalizeAccessibility, readAccessibility, saveAccessibility, t } from './i18n'
+import { DEFAULT_ACCESSIBILITY, hasGameLocale, loadGameLocale, normalizeAccessibility, readAccessibility, saveAccessibility, t, tc } from './i18n'
 import { prepareFreeSettlement } from '@stacksjs/ts-game-engine/simulation/map'
 import { DEITY_BY_CIV } from '@stacksjs/ts-game-engine/simulation/religion'
 import { createSkirmishSession, profileForCivilization } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
@@ -349,7 +350,7 @@ export function snapshot(session: Session | null, selected: number | null, messa
     if (s.profession === 'pioneer' || s.profession === 'geologist' || s.profession === 'thief' || (priestProf && s.profession === priestProf && !s.cast)) idleSpecialists++
   }
   const tradeInfo = tradeNetwork(session, me, view, locale)
-  const idleAlerts = buildIdleAlerts(session, me, view)
+  const idleAlerts = buildIdleAlerts(session, me, view, locale)
   return {
     aim, placementHint, selectedUnit, statusOverlay: false, logisticsHeatmap: false, atmosphere: 'daylight' as AtmosphereMode, colorblind: false, edgeScroll: false, jukeboxTrack: 'auto' as JukeboxTrack, hoverTip: '', idleSpecialists, idleAlerts, workforceLedger, economyRates, rallyPoint: null as Point | null, autoHealWounded: false, autoPromote: false, autoToolsmith: false, peacetimeMinutes: 0, peacetimeRemaining: '', depletedMines, bookmarks: [] as CameraBookmark[], patrolCount: 0, productionCaps: {} as Record<string, number>, allyComputers: session.state.players.filter(p => p.id !== me && p.controller === 'computer' && (view.diplomacy?.[diplomacyKey(me, p.id)] ?? 'war') === 'ally').map(p => ({ id: p.id, name: p.name, civilization: p.civilization })), score, fightingPower, supplyChains, timeline: [] as TimelineSample[], buildingCounts, ready, bootError: false, message, speed, tool, sound, marked, groups: [] as number[], thiefMarked: false, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me, locale),
     rulesVersion: session.rules.version, canReassignCrew: session.rules.constructionReassignment === 'surplus-idle', canLandOnShore: session.rules.seaLanding === 'own-shore',
@@ -518,7 +519,7 @@ function inspect(session: Session, id: number, me: number, locale: SupportedLoca
     const amt = Math.floor(n * refNum / refDen)
     if (amt > 0) refundParts.push(`${amt} ${locale === 'en' ? good : t('good.' + good, locale)}`)
   }
-  const demolishRefund = b.type !== 'castle' && refundParts.length ? `Returns ${refundParts.join(' + ')}` : null
+  const demolishRefund = b.type !== 'castle' && refundParts.length ? t('inspect.refund', locale, { goods: refundParts.join(' + ') }) : null
   const workflowTicks = (() => {
     if (b.phase !== 'active' || b.cycle <= 0) return 0
     const wf = rule.workflow
@@ -537,7 +538,7 @@ function inspect(session: Session, id: number, me: number, locale: SupportedLoca
     ...detail,
     cycleProgress,
     fort, hut,
-    garrison: rule.garrison ? `${fort?.inside ?? 0} of ${rule.garrison.infantry + rule.garrison.bowmen} soldiers inside` : null,
+    garrison: rule.garrison ? t('inspect.inside', locale, { n: fort?.inside ?? 0, m: rule.garrison.infantry + rule.garrison.bowmen }) : null,
     workArea: hasWorkingArea(session.rules, rule.workflow) ? { ...b.workArea, radius: rule.workflow.radius } : null,
     specializedGood: b.specializedGood ?? null,
     tradeRoute: route, shipQueue: b.shipQueue?.slice() ?? [],
@@ -631,7 +632,7 @@ export { RIVAL_MILITARY } from './local-game'
 export function rivalSession(seed: number): Session {
   const map = generateMap(rules, RIVAL_SIZE, RIVAL_SIZE, seed)
   const west = findStart(rules, map, { x: 34, y: 64 }, 10), east = findStart(rules, map, { x: 94, y: 64 }, 10)
-  if (!west || !east || Math.abs(west.x - east.x) < 40) throw new Error('This landscape has no room for two settlements. Start another one.')
+  if (!west || !east || Math.abs(west.x - east.x) < 40) throw new Error(t('say.noRoomTwo', readAccessibility().locale))
   // Both sides start with a small guard so the rival can scout and fight from the outset (unverified start, S3-074).
   const settlers = { ...DEFAULT_START.settlers, ...RIVAL_GUARD }
   return createSession({ rules, map, seed, mission: RIVAL_MISSION, players: [{ name: 'Rome', civilization: 'roman', start: west, settlers }, { name: 'Computer', civilization: 'roman', controller: 'computer', start: east, settlers }], content: { id: `rival-${RIVAL_SIZE}-elimination-v1`, digest: `seed:${seed}` } })
@@ -659,7 +660,7 @@ export function newSession(seed: number, faction: Faction = 'roman'): Session {
   const { name, profile } = FACTIONS[faction]
   const map = generateMap(profile, MAP_SIZE, MAP_SIZE, seed)
   const start = findStart(profile, map, { x: MAP_SIZE / 2, y: MAP_SIZE / 2 }, 10)
-  if (!start) throw new Error('This landscape has no room for a settlement. Start another one.')
+  if (!start) throw new Error(t('say.noRoomOne', readAccessibility().locale))
   prepareFreeSettlement(profile, map, start)
   return createSession({ rules: profile, map, seed, players: [{ name, civilization: faction, start }], content: { id: `generated-${MAP_SIZE}`, digest: `seed:${seed}` } })
 }
@@ -763,6 +764,24 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   let thief: number | null = null
   let minimap: MinimapOptions = { ...DEFAULT_MINIMAP }, sinceMinimap = 0
   let accessibility = readAccessibility()
+  const say = (key: string, values: Record<string, string | number> = {}): string => t(key, accessibility.locale, values)
+  const many = (key: string, count: number, values: Record<string, string | number> = {}): string => tc(key, count, accessibility.locale, values)
+  // English keeps the ruleset's own names; other languages look them up by id.
+  const personName = (profession: string): string => accessibility.locale === 'en' ? profession : say('profession.' + profession)
+  const wareName = (good: string): string => accessibility.locale === 'en' ? good : say('good.' + good)
+  const tipGood = (good: string): string => accessibility.locale === 'en' ? goodName(good) : say('good.' + good)
+  const siteName = (type: string, name = type): string => accessibility.locale === 'en' ? name : say('building.' + type)
+  const plural = (name: string): string => accessibility.locale === 'en' ? name + 's' : name
+  const enemyOr = (name: string, enemy: boolean): string => enemy ? say('hover.enemy', { name }) : name
+  const carrying = (name: string, cargo?: string | null): string => cargo ? say('hover.carrying', { name, good: tipGood(cargo) }) : name
+  const atmosphereName = (mode: AtmosphereMode): string => accessibility.locale === 'en' ? mode : say('guide.' + mode)
+  const idleName = (unit: IdleUnitLocation): string => {
+    if (accessibility.locale === 'en') return unit.label
+    if (unit.kind === 'ship') return `${say(unit.label.startsWith('Ferry') ? 'unit.ferry' : 'unit.cargoShip')} #${unit.id}`
+    if (unit.kind === 'donkey') return `${say('unit.packDonkey')} #${unit.id}`
+    return `${say(unit.kind === 'siege' ? 'siege.' + unit.label.split(' ')[0] : 'profession.' + unit.kind)} #${unit.id}`
+  }
+  const playerName = (name: string): string => shownPlayerName(name, accessibility.locale)
   // Until a language is here everything reads in English; this snapshot then switches the page.
   const applyLocale = () => {
     const { locale } = accessibility
@@ -939,12 +958,11 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   let placementCacheValue: string | null = null
   const emit = (): void => {
     drawDirty = true
-    if (cursor) {
-      const pile = session && unclaimedAt(session, me, cursor, accessibility.locale)
-      const instruction = pile ? pile + ' ' + mapInstruction() : mapInstruction()
-      const label = t('map.tile', accessibility.locale, { x: cursor.x, y: cursor.y, instruction })
-      if (lastAriaLabel !== label) { lastAriaLabel = label; canvas.setAttribute('aria-label', label) }
-    }
+    // The map's name follows the cursor, so the page must not bind it as well.
+    const pile = cursor && session && unclaimedAt(session, me, cursor, accessibility.locale)
+    const instruction = cursor ? pile ? pile + ' ' + mapInstruction() : mapInstruction() : ''
+    const canvasName = cursor ? t('map.tile', accessibility.locale, { x: cursor.x, y: cursor.y, instruction }) : t('a11y.canvas', accessibility.locale)
+    if (lastAriaLabel !== canvasName) { lastAriaLabel = canvasName; canvas.setAttribute('aria-label', canvasName) }
     const dispatch = audioFailed ? t('audio.failed', accessibility.locale) : message || t(ready && assetsReady ? 'play.begin' : 'play.preparing', accessibility.locale)
     const value = snapshot(session, selected, dispatch, speed, tool, sound, ready && assetsReady, troops.selected(), me, accessibility.locale)
     if (session && ready) {
@@ -1008,7 +1026,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (peacetimeMinutes > 0 && truceSec === 0 && !truceAnnouncedLifted && session.state.tick > 10) {
         truceAnnouncedLifted = true
         if (sound) audioScheduler.playUi('milestone', session.state.tick)
-        message = 'Peacetime truce has ended! Borders are now open for conquest.'
+        message = say('truce.over')
       }
       // Auto-rally newly recruited soldiers to the player's Barracks Rally Flag
       if (rallyPoint) {
@@ -1071,13 +1089,13 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         const hb = session.state.buildings.get(hoveredId)
         if (hb) {
           const rule = session.context.building.get(hb.type)
-          const bName = `${hb.owner !== me ? 'Enemy ' : ''}${rule?.name ?? hb.type}`
+          const bName = enemyOr(siteName(hb.type, rule?.name), hb.owner !== me)
           let phase: string
           if (hb.phase === 'active') {
-            phase = hb.suspended ? 'Paused' : hb.shortage ? `Needs ${hb.shortage}` : (hb.cycle ?? 0) > 0 ? 'Working' : 'Idle'
+            phase = hb.suspended ? say('hover.paused') : hb.shortage ? say('hover.needs', { good: wareName(hb.shortage) }) : say((hb.cycle ?? 0) > 0 ? 'hover.working' : 'hover.idle')
           }
           else if (hb.phase === 'leveling') {
-            phase = 'Leveling'
+            phase = say('hover.leveling')
           }
           else {
             let totalCost = 0
@@ -1085,12 +1103,12 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
               for (const k in rule.cost) totalCost += rule.cost[k]!
             }
             const pct = totalCost > 0 ? Math.max(0, Math.min(99, Math.round(((totalCost - hb.workRemaining) / totalCost) * 100))) : 0
-            phase = `Under construction ${pct}%`
+            phase = say('hover.building', { n: pct })
           }
           const extras: string[] = []
           const maxHp = hb.phase === 'active' && hb.health !== undefined ? maxBuildingHealth(session.context, hb) : 0
           if (maxHp > 0 && hb.health !== undefined && hb.health < maxHp) {
-            extras.push(`${Math.max(1, Math.round((hb.health / maxHp) * 100))}% HP`)
+            extras.push(say('hover.health', { n: Math.max(1, Math.round((hb.health / maxHp) * 100)) }))
           }
           if (hb.phase === 'active' && rule?.garrison && (hb.owner === me || session.state.players[me - 1]?.visible[tileIdx] === 1)) {
             const cap = rule.garrison.infantry + rule.garrison.bowmen
@@ -1098,7 +1116,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
             for (const s of session.state.settlers.values()) {
               if (s.inside === hb.id && s.soldier) garrisonCount++
             }
-            extras.push(`${garrisonCount}/${cap} garrison`)
+            extras.push(say('hover.garrison', { n: garrisonCount, cap }))
           }
           value.hoverTip = extras.length ? `${bName} · ${phase} · ${extras.join(' · ')}` : `${bName} · ${phase}`
         }
@@ -1108,7 +1126,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         if (viewerP?.explored[tileIdx] === 1) {
           const sign = viewerP.signs.find(sg => sg.tile === tileIdx && sg.until > session!.state.tick && sg.good)
           if (sign?.good) {
-            value.hoverTip = `Surveyed ${goodName(sign.good)} (${sign.amount} remaining)`
+            value.hoverTip = say('hover.surveyed', { good: tipGood(sign.good), n: sign.amount })
           }
           else {
             const restingId = session.context.index.settlerAt[tileIdx] ?? 0
@@ -1131,11 +1149,11 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
                 const maxHp = soldierMaxHealthFor(session.context, hoveredSettler.owner, baseHp)
                 const homePt = castle()
                 const elevInfo = homePt ? elevationAdvantage(session, cursor, homePt) : null
-                const ridgeTag = elevInfo && elevInfo.delta >= 2 ? ` · ${elevInfo.label}` : ''
-                value.hoverTip = `${hoveredSettler.owner === me ? '' : 'Enemy '}${hoveredSettler.profession} Rank ${hoveredSettler.soldier.rank} · ${Math.round((hoveredSettler.soldier.health / maxHp) * 100)}% HP${ridgeTag}`
+                const ridgeTag = elevInfo && elevInfo.delta >= 2 ? ` · ${say('hover.ridge')}` : ''
+                value.hoverTip = enemyOr(say('hover.soldier', { name: personName(hoveredSettler.profession), rank: hoveredSettler.soldier.rank, hp: Math.round((hoveredSettler.soldier.health / maxHp) * 100) }), hoveredSettler.owner !== me) + ridgeTag
               }
               else {
-                value.hoverTip = `${hoveredSettler.profession}${hoveredSettler.cargo ? ' carrying ' + goodName(hoveredSettler.cargo) : ''}`
+                value.hoverTip = carrying(personName(hoveredSettler.profession), hoveredSettler.cargo)
               }
             }
             else if (viewerP.visible[tileIdx] === 1) {
@@ -1145,34 +1163,34 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
               if (hoveredShip) {
                 const shipCap = session.rules.buildings.find(r => r.shipyard)?.shipyard?.health ?? 200
                 const hpPct = Math.max(1, Math.round((hoveredShip.health / Math.max(1, shipCap)) * 100))
-                const label = hoveredShip.kind === 'ferry' ? 'Ferry' : 'Cargo Ship'
-                const load = hoveredShip.kind === 'ferry' ? `${hoveredShip.passengers.length} aboard` : `${hoveredShip.cargo.length} cargo`
-                value.hoverTip = `${hoveredShip.owner !== me ? 'Enemy ' : ''}${label} · ${hpPct}% HP · ${load}`
+                const label = say(hoveredShip.kind === 'ferry' ? 'unit.ferry' : 'unit.cargoShip')
+                const load = hoveredShip.kind === 'ferry' ? say('fleet.aboard', { n: hoveredShip.passengers.length }) : say('fleet.cargo', { n: hoveredShip.cargo.length })
+                value.hoverTip = `${enemyOr(label, hoveredShip.owner !== me)} · ${say('hover.health', { n: hpPct })} · ${load}`
               }
               else if (hoveredSiege) {
                 const hpPct = Math.max(1, Math.round((hoveredSiege.health / 100) * 100))
-                const sLabel = hoveredSiege.kind === 'war-gong' ? 'War Gong' : hoveredSiege.kind[0]!.toUpperCase() + hoveredSiege.kind.slice(1)
-                value.hoverTip = `${hoveredSiege.owner !== me ? 'Enemy ' : ''}${sLabel} · ${hpPct}% HP · ${hoveredSiege.ammo} ammo`
+                const sLabel = say('siege.' + hoveredSiege.kind)
+                value.hoverTip = `${enemyOr(sLabel, hoveredSiege.owner !== me)} · ${say('hover.health', { n: hpPct })} · ${say('hover.ammo', { n: hoveredSiege.ammo })}`
               }
               else if (hoveredDonkey) {
-                value.hoverTip = `${hoveredDonkey.owner !== me ? 'Enemy ' : ''}Pack Donkey${hoveredDonkey.cargo ? ' carrying ' + goodName(hoveredDonkey.cargo) : ''}`
+                value.hoverTip = enemyOr(carrying(say('unit.packDonkey'), hoveredDonkey.cargo), hoveredDonkey.owner !== me)
               }
               else {
                 const stackId = session.context.index.groundStackAt[tileIdx] ?? 0
                 const st = stackId ? session.state.stacks.get(stackId) : undefined
                 if (st && st.amount > 0) {
-                  value.hoverTip = `${st.owner === 0 ? 'Unclaimed ' : st.owner !== me ? 'Enemy ' : ''}${st.amount} ${goodName(st.good)}`
+                  value.hoverTip = st.owner === 0 ? say('hover.unclaimed', { goods: `${st.amount} ${tipGood(st.good)}` }) : enemyOr(`${st.amount} ${tipGood(st.good)}`, st.owner !== me)
                 }
                 else {
                   const objCode = session.state.map.object[tileIdx] ?? 0
                   if (objCode > 0) {
                     const objRule = session.context.objects[objCode - 1]
                     const amt = session.state.map.objectAmount[tileIdx] ?? 0
-                    if (objRule?.id === 'stone' && amt > 0) value.hoverTip = `Stone deposit (${amt} remaining)`
-                    else if (objRule?.id === 'tree') value.hoverTip = 'Forest tree'
-                    else if (objRule?.id === 'ripe-grain' || objRule?.id === 'field') value.hoverTip = objRule.id === 'ripe-grain' ? 'Ripe grain field' : 'Growing grain field'
-                    else if (objRule?.id === 'ripe-vine' || objRule?.id === 'vine') value.hoverTip = objRule.id === 'ripe-vine' ? 'Ripe vineyard' : 'Growing vineyard'
-                    else if (objRule?.id === 'ripe-rice' || objRule?.id === 'rice-field') value.hoverTip = objRule.id === 'ripe-rice' ? 'Ripe rice paddy' : 'Growing rice paddy'
+                    if (objRule?.id === 'stone' && amt > 0) value.hoverTip = say('hover.stone', { n: amt })
+                    else if (objRule?.id === 'tree') value.hoverTip = say('hover.tree')
+                    else if (objRule?.id === 'ripe-grain' || objRule?.id === 'field') value.hoverTip = objRule.id === 'ripe-grain' ? say('hover.grainRipe') : say('hover.grain')
+                    else if (objRule?.id === 'ripe-vine' || objRule?.id === 'vine') value.hoverTip = objRule.id === 'ripe-vine' ? say('hover.vineRipe') : say('hover.vine')
+                    else if (objRule?.id === 'ripe-rice' || objRule?.id === 'rice-field') value.hoverTip = objRule.id === 'ripe-rice' ? say('hover.riceRipe') : say('hover.rice')
                   }
                 }
               }
@@ -1323,7 +1341,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (event.altKey && session) {
       renderer.effect(session, tile, 'flare')
       if (sound) audioScheduler.playUi('flare', session.state.tick)
-      report(`Map flare dropped at (${tile.x}, ${tile.y}).`)
+      report(say('say.flare', { x: tile.x, y: tile.y }))
       return
     }
     visit(tile)
@@ -1340,7 +1358,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       return
     }
     if (thief !== null && session.state.settlers.has(thief)) {
-      report(send('thief', { thief, x: tile.x, y: tile.y, steal: event.altKey }) ?? 'Your thief is on his way.')
+      report(send('thief', { thief, x: tile.x, y: tile.y, steal: event.altKey }) ?? say('say.thiefGoing'))
       pushMinimapPulse(tile, '#38bdf8')
       drawOverview(false)
       return
@@ -1371,10 +1389,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   }
   let checkpoints: Checkpoints | null = null, loading = false
   const requireLocalLaunch = (): void => {
-    if (viewer) throw new Error('Close the replay before changing settlements.')
-    if (loading) throw new Error('Wait for the saved settlement to load.')
-    if (!ready || disposed) throw new Error('The settlement is not ready.')
-    if (link) throw new Error('Leave the online match before starting another game.')
+    if (viewer) throw new Error(say('say.closeReplay'))
+    if (loading) throw new Error(say('say.waitLoad'))
+    if (!ready || disposed) throw new Error(say('problem.notReady'))
+    if (link) throw new Error(say('say.leaveMatch'))
   }
   const failBoot = (text: string): void => { bootError = true; report(text) }
   // The castle on generated starts, otherwise the first building or settler an original map gives the player.
@@ -1460,8 +1478,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   })
 
   const send = (type: string, fields: Record<string, unknown>): string | null => {
-    if (viewer) return 'Close the replay before giving orders.'
-    if (!session) return 'The settlement is not ready.'
+    if (viewer) return say('say.closeOrders')
+    if (!session) return say('problem.notReady')
     if (link) {
       // Online, the server orders and validates every command. The order runs on the next turn, on every copy at once,
       // so nothing advances here; a refusal comes back with the turn and replaces this optimistic answer.
@@ -1471,10 +1489,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
           const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
           lastRttMs = Math.max(1, Math.round(now - t0))
         })
-        .catch(error => { if (!disposed) refusal(type, fields.building, error instanceof Error ? error.message : 'The order was not sent.') })
+        .catch(error => { if (!disposed) refusal(type, fields.building, error instanceof Error ? error.message : say('say.notSent')) })
       return null
     }
-    if (!localGame) return 'The settlement is not ready.'
+    if (!localGame) return say('problem.notReady')
     const error = localGame.send(type, fields)
     pendingMarch = !error && type === 'move-soldiers' && !fields.append && Array.isArray(fields.soldiers) ? fields.soldiers : null
     return error
@@ -1488,14 +1506,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     report(formatCheckpointSaveResult(result, accessibility.locale))
   }
   const load = async (): Promise<void> => {
-    if (!ready || !checkpoints) { report('Device storage is not ready.'); return }
+    if (!ready || !checkpoints) { report(say('say.storageWait')); return }
     if (loading || disposed) return
     loading = true
     try {
       const saved = await checkpoints.load(text => { if (!disposed) adopt(restoreLocalGame(text)) })
       if (!disposed) report(t(saved === null ? 'play.empty' : 'play.load', accessibility.locale))
     }
-    catch (error) { if (!disposed) report(formatCheckpointLoadError(error)) }
+    catch (error) { if (!disposed) report(formatCheckpointLoadError(error, accessibility.locale)) }
     finally { loading = false }
   }
   const reader = new SeatReader(me)
@@ -1511,11 +1529,11 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       return
     }
     if (turn.n < expected) return
-    if (turn.n > expected) { void resync('A turn was missed.'); return }
+    if (turn.n > expected) { void resync(say('sync.missed')); return }
     // If requestAnimationFrame is throttled (e.g. background window), drain
     // sequential queued turns in memory instead of forcing a full snapshot resync.
     if (turns.length >= 12 && session) runMatch(true)
-    if (turns.length >= 64) { void resync('A turn was missed.'); return }
+    if (turns.length >= 64) { void resync(say('sync.missed')); return }
     expected = turn.n + 1; turns.push(turn)
   }
   // The camera, current tool, unit groups, inspectors and audio scheduler
@@ -1551,7 +1569,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   let presence: Presence<MatchTurn> | null = null
   const resync = async (why: string): Promise<void> => {
     if (!link || resyncing || disposed) return
-    resyncing = true; resyncs++; report(`${why} Catching up with the match...`)
+    resyncing = true; resyncs++; report(say('sync.catching', { why }))
     let recovered = false
     try {
       const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
@@ -1560,9 +1578,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (disposed) return
       adoptWorld(fresh)
       recovered = true
-      report('Back in step with the match.')
+      report(say('sync.back'))
     }
-    catch (error) { if (!disposed) report(error instanceof Error ? error.message : 'Could not rejoin the match.') }
+    catch (error) { if (!disposed) report(error instanceof Error ? error.message : say('sync.noRejoin')) }
     finally {
       resyncing = false
       const queued = held.splice(0)
@@ -1579,7 +1597,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const first = await link.open(turn => presence ? presence.receive(turn) : stage(turn), (connected) => {
         online = connected
         if (disposed) return
-        report(connected ? 'Connected to the match.' : 'Connection lost. Reconnecting...')
+        report(connected ? say('sync.connected') : say('sync.lost'))
         // The turns sent while the stream was down are asked for, instead of waiting for the next one to show the gap.
         if (connected) void presence?.reconnected()
       }, text => { if (!disposed) report(text) })
@@ -1600,14 +1618,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       // held for a player who is already back.
       void here.reconnected()
       const position = castlePosition(initial.identity.content.id.startsWith('duel-'), me)
-      message = `The match has started. You hold the ${position.toLowerCase()} castle.`
+      message = say('sync.started', { position: accessibility.locale === 'en' ? position.toLowerCase() : say('seat.' + position.toLowerCase()) })
       emit()
     }
     catch (error) {
       if (disposed) return
       // A snapshot made under other rules or content cannot be played here; say so rather than show the raw save error.
       link.close()
-      failBoot(error instanceof SaveError ? 'This match runs on game rules this version of the page does not have. Reload the page to get the latest version, then rejoin.' : error instanceof Error ? error.message : 'Could not join the match.')
+      failBoot(error instanceof SaveError ? say('sync.oldRules') : error instanceof Error ? error.message : say('sync.noJoin'))
     }
   }
   const runMatch = (drainAll = false): void => {
@@ -1618,13 +1636,13 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const next = turns.shift()!
       const previousTick = session.state.tick
       try { replaceSeat(next, !drainAll) }
-      catch { turns.length = 0; void resync('A player update could not be verified.'); return }
+      catch { turns.length = 0; void resync(say('sync.unverified')); return }
       applied = true
       verified++
       lastTurn = next.n
       for (const result of session.state.results) {
         if (!result.ok && result.tick >= previousTick)
-          refusal(result.type, 'building' in result ? result.building : undefined, result.reason ?? 'That order was refused.')
+          refusal(result.type, 'building' in result ? result.building : undefined, result.reason ?? say('say.refused'))
       }
     }
     if (applied && drainAll) emit()
@@ -1635,7 +1653,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (link) { await joinMatch(); return }
     if (options.guest) {
       if (!await assetsLoaded || disposed) return
-      if (!session) { try { adopt(newSession(1 + Math.floor(Math.random() * 1_000_000))) } catch (error) { failBoot(error instanceof Error ? error.message : 'Could not start a settlement.'); return } }
+      if (!session) { try { adopt(newSession(1 + Math.floor(Math.random() * 1_000_000))) } catch (error) { failBoot(error instanceof Error ? error.message : say('say.noStart')); return } }
       ready = true; emit()
       return
     }
@@ -1651,20 +1669,20 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     try {
       await checkpoints.load(text => { if (!disposed) resumed = restoreLocalGame(text) })
     }
-    catch (error) { if (!disposed) message = `${error instanceof SaveError ? error.message : 'Could not read the saved settlement.'} You can keep playing. ${SAVE_PROTECTED}` }
+    catch (error) { if (!disposed) message = say('say.readFail', { why: error instanceof SaveError ? error.message : say('say.noRead'), safe: say('saves.protected') }) }
     if (disposed) return
     if (resumed) {
       try { adopt(resumed); message = t('play.restored', accessibility.locale) }
-      catch (error) { failBoot(error instanceof Error ? error.message : 'Could not restore player colors.'); return }
+      catch (error) { failBoot(error instanceof Error ? error.message : say('say.noColors')); return }
     }
-    if (!session) { try { adopt(newSession(1 + Math.floor(Math.random() * 1_000_000))) } catch (error) { failBoot(error instanceof Error ? error.message : 'Could not start a settlement.'); return } }
+    if (!session) { try { adopt(newSession(1 + Math.floor(Math.random() * 1_000_000))) } catch (error) { failBoot(error instanceof Error ? error.message : say('say.noStart')); return } }
     ready = true
     host.emit((type, payload) => { if (type === 'APP_STATE' && (payload as { state: string }).state === 'background') void persist() })
     emit()
   }).catch(async () => {
     if (link) { await joinMatch(); return }
     if (!await assetsLoaded || disposed) return
-    if (!session) { try { adopt(newSession(1 + Math.floor(Math.random() * 1_000_000))) } catch (error) { failBoot(error instanceof Error ? error.message : 'Could not start a settlement.'); return } }
+    if (!session) { try { adopt(newSession(1 + Math.floor(Math.random() * 1_000_000))) } catch (error) { failBoot(error instanceof Error ? error.message : say('say.noStart')); return } }
     ready = true; report(t('play.noStorage', accessibility.locale))
   })
   const act = (releaseTool = false): void => {
@@ -1676,7 +1694,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (tool === 'trade-point' && tradePick) {
       const pick = tradePick
       tool = null; tradePick = null
-      report(`Route point marked at (${cursor.x}, ${cursor.y}).`)
+      report(say('say.waypoint', { x: cursor.x, y: cursor.y }))
       pick({ x: cursor.x, y: cursor.y })
       return
     }
@@ -1728,27 +1746,27 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const shipId = Number(tool.slice(10))
       if (session.state.ships?.some(sh => sh.owner === me && sh.id === shipId && sh.route)) {
         tool = null
-        report('This ship is on a trade route. Stop its orders under Goods > Transport before sailing.')
+        report(say('say.onRoute'))
         return
       }
       const error = send('move-ship', { ship: shipId, x: cursor.x, y: cursor.y })
       if (!error) tool = null
-      report(error ?? `Vessel #${shipId} sailing to (${cursor.x}, ${cursor.y}).`)
+      report(error ?? say('say.sailing', { id: shipId, x: cursor.x, y: cursor.y }))
       return
     }
     if (tool?.startsWith('ship-disembark:')) {
       const shipId = Number(tool.slice(15))
       const error = send('disembark-ship', { ship: shipId, x: cursor.x, y: cursor.y })
       if (!error) tool = null
-      report(error ?? `Ferry #${shipId} disembarking near (${cursor.x}, ${cursor.y}).`)
+      report(error ?? say('say.disembark', { id: shipId, x: cursor.x, y: cursor.y }))
       return
     }
     if (tool?.startsWith('sea-landing:')) {
       const [, rawId, goods] = tool.split(':')
-      const landing = shoreLandingOrder(session, me, Number(rawId), goods ?? 'plank', cursor)
+      const landing = shoreLandingOrder(session, me, Number(rawId), goods ?? 'plank', cursor, accessibility.locale)
       const error = 'error' in landing ? landing.error : send('sea-route', landing.fields)
       if (!error) tool = null
-      report(error ?? `Cargo ship #${'ship' in landing ? landing.ship : 0} will land ${(goods ?? 'plank').split('+').map(good => `${SHORE_LANDING_AMOUNT} ${good}`).join(' and ')} near (${cursor.x}, ${cursor.y}).`)
+      report(error ?? say('say.landing', { id: 'ship' in landing ? landing.ship : 0, goods: (goods ?? 'plank').split('+').map(good => `${SHORE_LANDING_AMOUNT} ${wareName(good)}`).join(` ${say('say.and')} `), x: cursor.x, y: cursor.y }))
       return
     }
     if (tool?.startsWith('trade-target:')) {
@@ -1756,7 +1774,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const buildingId = Number(rawId)
       const error = send('trade-route', tradeRouteOrder(buildingId, cursor, [{ good: good ?? 'plank', amount: -1 }]))
       if (!error) tool = null
-      report(error ?? `Overland ${good ?? 'plank'} trade route set to (${cursor.x}, ${cursor.y}).`)
+      report(error ?? say('say.overland', { good: wareName(good ?? 'plank'), x: cursor.x, y: cursor.y }))
       return
     }
     if (tool?.startsWith('barracks-rally:')) {
@@ -1765,10 +1783,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (!error) {
         tool = null
         renderer.ping(cursor, 'gold')
-        renderer.popup(session, cursor, 'Rally Flag', '#fde68a')
+        renderer.popup(session, cursor, say('form.rally'), '#fde68a')
         if (sound) audioScheduler.playUi('rally', session.state.tick)
       }
-      report(error ?? `Barracks rally banner planted at (${cursor.x}, ${cursor.y}).`)
+      report(error ?? say('say.banner', { x: cursor.x, y: cursor.y }))
       return
     }
     if (tool === 'rally') {
@@ -1776,7 +1794,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       tool = null
       renderer.ping(rallyPoint, 'gold')
       if (sound) audioScheduler.playUi('rally', session.state.tick)
-      report(`Barracks rally point set at (${rallyPoint.x}, ${rallyPoint.y}). New recruits will assemble here.`)
+      report(say('say.rallyNew', { x: rallyPoint.x, y: rallyPoint.y }))
       return
     }
     if (tool === 'patrol') {
@@ -1784,7 +1802,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (!ids.length) { troops.field(''); ids = ashore(session, troops.selected()) }
       ids = marchingParty(session, me, ids)
       tool = null
-      if (!ids.length) { report('Select soldiers first to start a patrol route.'); return }
+      if (!ids.length) { report(say('say.patrolSelect')); return }
       let sx = 0, sy = 0, n = 0
       for (const id of ids) { const u = session.state.settlers.get(id); if (u) { sx += u.x; sy += u.y; n++ } }
       const from = n ? { x: Math.round(sx / n), y: Math.round(sy / n) } : (castle() ?? cursor)
@@ -1793,7 +1811,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       send('move-soldiers', { soldiers: ids, ...marchDestination(session, me, to) })
       renderer.ping(to, 'move')
       if (sound) audioScheduler.playUi('order', session.state.tick)
-      report(`${ids.length} soldiers patrolling between (${from.x}, ${from.y}) and (${to.x}, ${to.y}).`)
+      report(say('say.patrolling', { n: ids.length, ax: from.x, ay: from.y, bx: to.x, by: to.y }))
       return
     }
     if (tool?.startsWith('spell:')) {
@@ -1836,10 +1854,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const soldiers = tool === 'mobilize' ? own.map(s => s.id)
         : marked.length ? ashore(session, marked) : (outside.length ? outside : own).map(s => s.id)
       if (!soldiers.length && all.length) {
-        report('Land your soldiers before sending them inland.')
+        report(ordersText('disembark'))
         return
       }
-      if (!soldiers.length) { report('You have no soldiers yet. Build a barracks and recruit some.'); return }
+      if (!soldiers.length) { report(say('say.noSoldiers')); return }
       const enemy = visibleFortAt(session, me, cursor)
       const error = enemy ? send('attack', { soldiers, building: enemy.id }) : send('move-soldiers', { soldiers, ...marchDestination(session, me, cursor) })
       if (!error) {
@@ -1847,7 +1865,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         if (sound) audioScheduler.playUi('order', session.state.tick)
         if (releaseTool) tool = null
       }
-      report(error ?? (enemy ? 'Your soldiers march to attack.' : 'Your soldiers march there and hold the position.'))
+      report(error ?? (enemy ? say('say.marchAttack') : say('say.marchHold')))
       return
     }
     if (tool === 'pioneer' || tool === 'geologist') {
@@ -1875,7 +1893,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         audioScheduler.playUi('reject', session.state.tick)
       }
       const placedText = t('play.placed', accessibility.locale, { name: accessibility.locale === 'en' ? name : t('building.' + building, accessibility.locale) })
-      report(error ?? (!releaseTool && tool === building ? `${placedText} (Shift held — click to place another)` : placedText))
+      report(error ?? (!releaseTool && tool === building ? say('say.placeMore', { text: placedText }) : placedText))
       return
     }
     const picked = inspectBuildingAt(session, me, cursor)
@@ -1937,13 +1955,13 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   }
   const command = (target: Point, mods: ReturnType<typeof modifiers>, fromMenu = false): void => {
     const order = troops.order(target, mods)
-    if (!order) { report('Mark soldiers first: click one, or drag a rectangle around them.'); return }
+    if (!order) { report(say('say.markFirst')); return }
     if (!session) return
     const { type, ...fields } = order
     if (type === 'attack' && peacetimeMinutes > 0 && truceRemainingSeconds(peacetimeMinutes, session.state.tick) > 0) {
       const rem = formatClock(truceRemainingSeconds(peacetimeMinutes, session.state.tick))
       if (sound) audioScheduler.playUi('reject', session.state.tick)
-      report(`Peacetime truce active (${rem} remaining) — hostile attacks are disabled until the truce lifts.`)
+      report(say('truce.active', { time: rem }))
       return
     }
     const landed = ashore(session, order.soldiers)
@@ -1957,8 +1975,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       report(error ?? ordersText(link ? 'requested' : 'sent', { count: fields.soldiers.length }))
       return
     }
-    const how = type === 'attack' ? 'march to attack' : 'mode' in fields && fields.mode === 'patrol' ? 'patrol between here and there' : 'append' in fields ? 'add that waypoint' : 'mode' in fields && fields.mode === 'forced' ? 'march there, ignoring enemies' : 'march there'
-    report(error ?? `${fields.soldiers.length} ${fields.soldiers.length === 1 ? 'soldier will' : 'soldiers will'} ${how}.`)
+    const how = type === 'attack' ? 'attack' : 'mode' in fields && fields.mode === 'patrol' ? 'patrol' : 'append' in fields ? 'waypoint' : 'mode' in fields && fields.mode === 'forced' ? 'forced' : 'move'
+    report(error ?? many('march.' + how, fields.soldiers.length))
   }
   function orderHint(): string {
     if (boxing()) return ordersText(corner ? 'second' : 'first')
@@ -2001,7 +2019,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (explicit) { tool = null; corner = null }
     const count = troops.selected().length
     if (touch || explicit) report(ordersText(inside.length ? 'marked' : 'empty', { count }))
-    else report(count ? `${count} soldiers marked. Right-click to move them; hold Ctrl to ignore enemies, Shift to add waypoints, Alt to patrol.` : 'No soldiers in that area.')
+    else report(count ? say('marks.many', { count }) : ordersText('empty'))
   }
 
   function targetOrder(tile: Point, at?: Point): void {
@@ -2103,7 +2121,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         return
       }
       // A marked thief goes where he is sent; with ALT he pilfers there (manual: Moving and Using Thieves).
-      if (cursor && thief !== null && session!.state.settlers.has(thief)) report(send('thief', { thief, x: cursor.x, y: cursor.y, steal: event.altKey }) ?? (event.altKey ? 'Your thief sets out to pilfer.' : 'Your thief is on his way.'))
+      if (cursor && thief !== null && session!.state.settlers.has(thief)) report(send('thief', { thief, x: cursor.x, y: cursor.y, steal: event.altKey }) ?? (event.altKey ? say('say.thiefPilfer') : say('say.thiefGoing')))
       else if (cursor && (tool?.startsWith('siege-move:') || tool?.startsWith('siege-attack:') || tool?.startsWith('ship-move:') || tool?.startsWith('ship-disembark:'))) act()
       else if (cursor) command(cursor, modifiers(event))
     }
@@ -2117,7 +2135,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (sneak !== null) {
         troops.clear()
         if (sound) audioScheduler.playUi('select', session!.state.tick)
-        report(event.pointerType === 'touch' ? ordersText('thief') : 'Thief marked. Right-click to send him; hold Alt to have him pilfer there.')
+        report(event.pointerType === 'touch' ? ordersText('thief') : say('marks.thief'))
       }
       else if (hit !== null) {
         const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
@@ -2140,15 +2158,15 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         }
         if (sound) audioScheduler.playUi('select', session!.state.tick)
         const count = troops.selected().length
-        report(event.pointerType === 'touch' ? ordersText('marked', { count }) : `${count} ${count === 1 ? 'soldier' : 'soldiers'} marked. Right-click where they should go.`)
+        report(event.pointerType === 'touch' ? ordersText('marked', { count }) : many('marks.where', count))
       }
       else if (vehicle !== null) {
         troops.clear()
         if (sound) audioScheduler.playUi('select', session!.state.tick)
         tool = vehicle.kind === 'siege' ? `siege-move:${vehicle.id}` : `ship-move:${vehicle.id}`
         report(vehicle.kind === 'siege'
-          ? `Siege engine #${vehicle.id} selected. Click or right-click open ground to move, or an enemy building to bombard.`
-          : `Vessel #${vehicle.id} selected. Click or right-click water to sail there.`)
+          ? say('marks.engine', { id: vehicle.id })
+          : say('marks.ship', { id: vehicle.id }))
       }
       else {
         if (!tool && !event.shiftKey) troops.clear()
@@ -2200,7 +2218,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       tool = null; suggestion = null
       troops.field('')
       const count = troops.selected().length
-      report(count ? `${count} field ${count === 1 ? 'soldier' : 'soldiers'} marked. Right-click to march or attack.` : 'No soldiers standing in the field.')
+      report(count ? many('marks.field', count) : say('marks.none'))
       return
     }
     if ((key === ' ' || key === 'p' || key === 'P') && !hasMod) {
@@ -2251,13 +2269,13 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       event.preventDefault()
       if (!troops.selected().length) troops.field('')
       if (!troops.selected().length) {
-        report('No soldiers standing in the field to attack-move.')
+        report(say('marks.noneAttack'))
         return
       }
       thief = null
       tool = 'orders:attack-move'
       suggestion = null
-      report('Attack-move: click a destination or enemy fort. Soldiers will engage enemies along the way.')
+      report(say('marks.attackMove'))
       return
     }
     if (!hasMod && (key === 'z' || key === 'Z')) {
@@ -2265,7 +2283,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const factor = 1 / renderer.camera.zoom
       if (Math.abs(factor - 1) > 0.01) gestures.zoom(factor)
       drawDirty = true
-      report('Camera zoom reset to 100%.')
+      report(say('say.zoomReset'))
       return
     }
     if (event.altKey && !event.ctrlKey && !event.metaKey && (key === 'b' || key === 'B')) {
@@ -2295,7 +2313,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         visit(next)
         renderer.ping(next, 'alert')
       }
-      else report('All active workplaces are supplied and working.')
+      else report(say('say.allSupplied'))
       return
     }
     if (!hasMod && (key === 'c' || key === 'C')) {
@@ -2309,7 +2327,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         visit(next)
         renderer.ping(next, 'gold')
       }
-      else report('No construction sites are currently in progress.')
+      else report(say('say.noSites'))
       return
     }
     if (!hasMod && (key === 'm' || key === 'M')) {
@@ -2323,7 +2341,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         visit(next)
         renderer.ping(next, 'gold')
       }
-      else report('No military forts or towers built yet.')
+      else report(say('say.noForts'))
       return
     }
     if (!hasMod && (key === 's' || key === 'S')) {
@@ -2351,21 +2369,21 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         thief = null; tool = null; suggestion = null
         troops.field('')
         const count = troops.selected().length
-        report(count ? `${count} field ${count === 1 ? 'soldier' : 'soldiers'} marked. Right-click to march or attack.` : 'No soldiers standing in the field.')
+        report(count ? many('marks.field', count) : say('marks.none'))
       }
       else if (event.key === 'a' || event.key === 'A') {
         event.preventDefault()
         if (!troops.selected().length) troops.field('')
-        if (!troops.selected().length) { report('No soldiers standing in the field to attack-move.'); return }
+        if (!troops.selected().length) { report(say('marks.noneAttack')); return }
         thief = null; tool = 'orders:attack-move'; suggestion = null
-        report('Attack-move: click a destination or enemy fort. Soldiers will engage enemies along the way.')
+        report(say('marks.attackMove'))
       }
       else if (event.key === 'z' || event.key === 'Z') {
         event.preventDefault()
         const factor = 1 / renderer.camera.zoom
         if (Math.abs(factor - 1) > 0.01) gestures.zoom(factor)
         drawDirty = true
-        report('Camera zoom reset to 100%.')
+        report(say('say.zoomReset'))
       }
     }, { signal: lifetime.signal })
   }
@@ -2431,7 +2449,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         accumulator -= advanceFrameTicks(ticks, () => {
           game.advance(1)
           if (pendingMarch) {
-            if (marchBlocked(game.session, me, pendingMarch)) message = 'Your soldiers cannot reach that spot. Try nearby open ground.'
+            if (marchBlocked(game.session, me, pendingMarch)) message = say('say.noPath')
             pendingMarch = null
           }
         }, undefined, { maxTicks: budget.maxTicks, budgetMs: budget.budgetMs })
@@ -2740,15 +2758,15 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         report(mapInstruction())
       }
       else if (kind?.startsWith('orders:')) report(orderHint())
-      else if (kind === 'march' || kind === 'mobilize') report('Click open ground to send your soldiers there, or an enemy tower or castle to attack it.')
+      else if (kind === 'march' || kind === 'mobilize') report(say('say.clickMarch'))
       else if (kind?.startsWith('spell:')) {
         const priest = session.view(me).settlers.find(p => p.owner === me && p.id === Number(kind.split(':')[2]) && p.profession === session!.rules.religion?.priest)
         if (!priest || priest.cast || priest.inside || priest.aboard) { tool = null; report(t('faith.unavailable', accessibility.locale)); return }
         visit({ x: priest.x, y: priest.y })
         report(mapInstruction())
       }
-      else if (kind?.startsWith('trade-target:')) report(`Click where the marketplace's donkeys should carry the ${kind.split(':')[2] ?? 'plank'}.`)
-      else if (kind?.startsWith('sea-landing:')) report('Click open land of your own beside the water. A free cargo ship carries the goods there from this landing dock.')
+      else if (kind?.startsWith('trade-target:')) report(say('say.tradeWhere', { good: wareName(kind.split(':')[2] ?? 'plank') }))
+      else if (kind?.startsWith('sea-landing:')) report(say('say.landWhere'))
       else if (kind === 'pioneer') report(t('map.where', accessibility.locale))
       else if (kind) report(mapInstruction())
       else report(t('map.select', accessibility.locale))
@@ -2773,7 +2791,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         const home = castle()
         const current = home && suggestedSite(session, me, tool, home)
         if (!current) {
-          report('The suggested site is occupied. Try again when it clears or choose another site.')
+          report(say('say.siteTaken'))
           return
         }
         suggestion = current
@@ -2823,7 +2841,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     playUiSound(kind: UiSoundKind) {
       if (sound && session) audioScheduler.playUi(kind, session.state.tick)
     },
-    speed(value: number) { if (link) { report('An online match runs at one speed for everyone.'); return } speed = value; emit() },
+    speed(value: number) { if (link) { report(say('say.oneSpeed')); return } speed = value; emit() },
     /** Switches the overview's territory, settler or building display (manual: The Overview Map). */
     overview(change: Partial<MinimapOptions>) { minimap = { ...minimap, ...change }; drawOverview(); emit() },
     /** Says something to the player in the dispatch line, for work the page does around the game. */
@@ -2834,27 +2852,27 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (!ready || !session || viewer) return
       tradePick = callback
       tool = 'trade-point'; suggestion = null; thief = null; troops.clear()
-      report(waypoint ? 'Choose a waypoint. Escape returns to the planner.' : 'Choose a delivery tile. Escape returns to the planner.')
+      report(waypoint ? say('route.chooseWaypoint') : say('route.chooseTile'))
       canvas.focus()
     },
     startShipment(plan: Shipment): string | null {
-      if (!session || !ready) return 'The settlement is not ready.'
+      if (!session || !ready) return say('problem.notReady')
       const command = shipmentOrder(tradeNetwork(session, me), plan)
       if ('error' in command) return command.error
       const error = send(command.type, command.fields)
-      if (!error) report(link ? 'Route requested.' : 'Trade route started.')
+      if (!error) report(link ? say('route.requested') : say('route.started'))
       return error
     },
     recoverCargo(ship: number, recoverAt: number): string | null {
       const error = send('recall-cargo', { ship, recoverAt })
-      if (!error) report(link ? 'Unload requested.' : 'The ship will unload at the selected dock.')
+      if (!error) report(link ? say('route.unloadAsked') : say('route.unload'))
       return error
     },
     manageShipment(origin: number, ship: number, change: 'stop' | 'pause' | 'resume'): string | null {
-      if (!session || !ready) return 'The settlement is not ready.'
+      if (!session || !ready) return say('problem.notReady')
       const error = ship ? send('recall-cargo', { ship, fromHarbor: origin })
         : send('trade-route', { building: origin, ...(change === 'stop' ? { cancel: true } : { paused: change === 'pause' }) })
-      if (!error) report(link ? 'Route change requested.' : ship ? 'Cargo orders stopped. Any load will return to the dock.' : change === 'stop' ? 'Route ended.' : change === 'pause' ? 'Route paused.' : 'Route resumed.')
+      if (!error) report(link ? say('route.changeAsked') : ship ? say('route.cargoStopped') : change === 'stop' ? say('route.ended') : change === 'pause' ? say('route.paused') : say('route.resumed'))
       return error
     },
     goto(x: number, y: number) { visit({ x, y }) },
@@ -2912,24 +2930,24 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     hasReplay: () => !!lastRecording || !!localGame?.isRecording(),
     startRecording() {
       requireLocalLaunch()
-      if (!localGame || options.guest) throw new Error('Start a single-player settlement to record a replay.')
+      if (!localGame || options.guest) throw new Error(say('rec.needSolo'))
       localGame.startRecording()
       lastRecording = null
-      report('Recording this settlement. Open Saved games to watch, stop or download the replay.')
+      report(say('rec.began'))
     },
     stopRecording() {
       if (!localGame?.isRecording()) return
       lastRecording = localGame.stopRecording()
-      report('Recording stopped. Download the replay before leaving Play.')
+      report(say('rec.stopped'))
     },
     recording() {
       const recording = localGame?.recording() ?? lastRecording
-      if (!recording) throw new Error('Record a game first.')
+      if (!recording) throw new Error(say('rec.none'))
       return recording
     },
     async watchReplay(surface: HTMLCanvasElement, recording: Replay, status: (value: PlaybackStatus) => void, failed: (error: unknown) => void) {
       requireLocalLaunch()
-      if (!atlasForReplay || options.guest) throw new Error('The replay map is unavailable.')
+      if (!atlasForReplay || options.guest) throw new Error(say('rec.noMap'))
       const { mountReplay } = await import('./replay-viewer')
       if (disposed) throw new Error('This game session has been disposed.')
       viewer = mountReplay(surface, atlasForReplay, recording, status)
@@ -2954,12 +2972,12 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     },
     saveCopy(name: string, progress: CampaignProgress) {
       requireLocalLaunch()
-      if (options.guest || !localGame || !session) throw new Error('Open a single-player settlement to save a copy.')
+      if (options.guest || !localGame || !session) throw new Error(say('saves.soloCopy'))
       return packageLocalSaveCopy(name, localGame, session, mapName(session), generatedSeed(session), progress)
     },
     restoreCopy(copy: SaveCopy, current: CampaignProgress) {
       requireLocalLaunch()
-      if (options.guest) throw new Error('Open a single-player settlement to load a copy.')
+      if (options.guest) throw new Error(say('saves.soloLoad'))
       const { game, progress } = openSaveCopy(copy, current)
       adopt(game)
       speed = 0
@@ -3000,12 +3018,12 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     async restartOpening(signal: AbortSignal) {
       requireLocalLaunch()
       const current = localGame
-      if (!current || options.guest) throw new Error('No local game to restart.')
+      if (!current || options.guest) throw new Error(say('restart.none'))
       const next = await restartLocalGame(current, signal)
       try {
         signal.throwIfAborted()
         requireLocalLaunch()
-        if (current !== localGame) throw new Error('The settlement has changed.')
+        if (current !== localGame) throw new Error(say('restart.changed'))
       }
       catch (error) { next.session.dispose(); throw error }
       startLocal(next, 0)
@@ -3022,7 +3040,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
           : newSession(seed, landscape === 'amazons' ? 'amazon' : landscape === 'egyptians' ? 'egyptian' : landscape === 'asians' ? 'asian' : 'roman')
       if (disposed || signal?.aborted) { next.dispose(); return }
       startLocal(next)
-      report(describeRestartLandscape(landscape))
+      report(describeRestartLandscape(landscape, accessibility.locale))
       void persist()
     },
     switchGuestCiv(civ: Race) {
@@ -3030,7 +3048,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const seed = 1 + Math.floor(Math.random() * 1_000_000)
       const next = newSession(seed, civ)
       startLocal(next)
-      report(`Switched guest sandbox to ${civ.charAt(0).toUpperCase() + civ.slice(1)} settlement.`)
+      report(say('say.guestCiv', { civ: accessibility.locale === 'en' ? civ.charAt(0).toUpperCase() + civ.slice(1) : say('civ.' + civ) }))
     },
     visitSoldier(id: number) {
       if (!session || !ready || !assetsReady || viewer) return false
@@ -3068,12 +3086,12 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     prioritizeSite() {
       const b = selected && session?.state.buildings.get(selected)
       if (!b || b.owner !== me || b.phase === 'active') return
-      report(send('prioritize-site', { building: b.id }) ?? (link ? 'Site priority requested.' : 'This site is first for new assignments.'))
+      report(send('prioritize-site', { building: b.id }) ?? (link ? say('worksite.priorityAsked') : say('worksite.first')))
     },
     prioritizeSiteById(buildingId: number) {
       const b = session?.state.buildings.get(buildingId)
       if (!b || b.owner !== me || b.phase === 'active') return
-      report(send('prioritize-site', { building: b.id }) ?? (link ? 'Site priority requested.' : 'Site moved to top of construction queue.'))
+      report(send('prioritize-site', { building: b.id }) ?? (link ? say('worksite.priorityAsked') : say('worksite.top')))
     },
     toggle() {
       const b = selected && session?.state.buildings.get(selected)
@@ -3081,7 +3099,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const suspended = !b.suspended
       const storage = session?.rules.storageOrders && b.phase === 'active' && session.context.building.get(b.type)?.storage
       const feedback = storage ? t(link ? 'storage.sent' : suspended ? 'storage.paused' : 'storage.accepting', accessibility.locale)
-        : link ? 'Work change requested.' : suspended ? 'Work paused.' : 'Work resumed.'
+        : link ? say('worksite.workAsked') : suspended ? say('worksite.workPaused') : say('worksite.workResumed')
       report(send('suspend', { building: b.id, suspended }) ?? feedback)
     },
     demolition() {
@@ -3128,42 +3146,42 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
             ? goods.filter(g => ['iron', 'ironore', 'coal', 'gold', 'goldore', 'sulfur', 'gunpowder'].includes(g))
             : [...goods]
       const error = send('settings', { settings: { stored: next } })
-      const label = preset === 'clear' ? 'Storage cleared (no goods stored).' : preset === 'gold' ? 'Storage set to Gold & Gems only.' : preset === 'metals' ? 'Storage set to Metals & Coal.' : 'Storage set to accept all goods.'
+      const label = preset === 'clear' ? say('storage.presetNone') : preset === 'gold' ? say('storage.presetGold') : preset === 'metals' ? say('storage.presetMetal') : say('storage.presetAll')
       report(error ?? label)
     },
     recruit(profession: string) {
       if (!session) return
-      report(send('recruit', { profession, count: 1 }) ?? `A ${profession} will be recruited when a barracks has the weapon and a carrier is free.`)
+      report(send('recruit', { profession, count: 1 }) ?? say('army.queued', { name: personName(profession) }))
     },
     cancelRecruit(profession: string) {
       if (!session) return
-      report(send('cancel-recruit', { profession, count: 1 }) ?? `One waiting ${profession} order cancelled.`)
+      report(send('cancel-recruit', { profession, count: 1 }) ?? say('army.unqueued', { name: personName(profession) }))
     },
     prepareArmy() {
       if (!session || link) return
       const settings = openingSettings(session, session.view(me))
-      if (settings) report(send('settings', { settings }) ?? 'Army priorities set. Adjust the worker limits, food shares or recruitment at any time.')
+      if (settings) report(send('settings', { settings }) ?? say('army.priorities'))
     },
     recruitAutomatic() {
       if (!session) return
       const next = !session.state.players[me - 1]!.settings.recruit?.automatic
-      report(send('settings', { settings: { recruitAutomatic: next } }) ?? (next ? 'Barracks recruit whenever weapons arrive.' : 'Barracks recruit only the soldiers you order.'))
+      report(send('settings', { settings: { recruitAutomatic: next } }) ?? (next ? say('army.autoOn') : say('army.autoOff')))
     },
     setRecruitPolicy(patch: { waitForRank3?: boolean, ratios?: Record<string, number> | null }) {
       if (!session) return
-      report(send('recruit-policy', patch) ?? (patch.waitForRank3 !== undefined ? (patch.waitForRank3 ? 'Barracks will hold recruitment until Rank 3.' : 'Barracks recruit at any rank.') : 'Updated barracks recruit mix ratio.'))
+      report(send('recruit-policy', patch) ?? (patch.waitForRank3 !== undefined ? (patch.waitForRank3 ? say('army.rank3On') : say('army.rank3Off')) : say('army.mixSet')))
     },
     setGarrisonPolicy(policy: 'balanced' | 'border-first' | 'manual') {
       if (!session) return
-      report(send('garrison-policy', { policy }) ?? `Garrison fill policy set to ${policy}.`)
+      report(send('garrison-policy', { policy }) ?? say('army.fillSet', { policy: accessibility.locale === 'en' ? policy : say('fill.' + policy) }))
     },
     setAutoRetreat(percent: 0 | 30 | 50) {
       if (!session) return
-      report(send('auto-retreat', { percent }) ?? (percent === 0 ? 'Wounded auto-retreat disabled.' : `Wounded soldiers below ${percent}% HP will auto-retreat to healers.`))
+      report(send('auto-retreat', { percent }) ?? (percent === 0 ? say('army.retreatNone') : say('army.retreatSet', { n: percent })))
     },
     promote(profession: string) {
       if (!session) return
-      report(send('promote', { profession }) ?? `New ${profession} soldiers will join a rank higher. Soldiers already serving keep their rank.`)
+      report(send('promote', { profession }) ?? say('army.promoted', { name: personName(profession) }))
     },
     recallGeologist(settler: number, job: number) {
       const error = send('geologist', job ? { action: 'cancel', settler, job } : { action: 'recall', settler })
@@ -3236,7 +3254,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const to = move === 'top' ? 0 : move === 'bottom' ? list.length : Math.max(0, Math.min(list.length, at + (move === 'up' ? -1 : 1)))
       list.splice(to, 0, key)
       if (sound) audioScheduler.playUi(move === 'up' || move === 'top' ? 'adjust-up' : 'adjust-down', session.state.tick)
-      report(send('settings', { settings: { transportPriority: list } }) ?? `${key} is carried ${to + 1}${to === 0 ? 'st' : to === 1 ? 'nd' : to === 2 ? 'rd' : 'th'} in line.`)
+      report(send('settings', { settings: { transportPriority: list } }) ?? say('goods.line', { good: wareName(key), place: accessibility.locale === 'en' ? `${to + 1}${to === 0 ? 'st' : to === 1 ? 'nd' : to === 2 ? 'rd' : 'th'}` : to + 1 }))
     },
     distribute(good: string, type: string, delta: number) {
       if (!session) return
@@ -3272,16 +3290,16 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     cancelSiege(building: number) { if (session) { if (sound) audioScheduler.playUi('click', session.state.tick); report(send('cancel-siege', { building }) ?? t('siege.cancelled', accessibility.locale)) } },
     haltSiege(siege: number) { if (session) { if (sound) audioScheduler.playUi('click', session.state.tick); report(send('halt-siege', { siege: [siege] }) ?? t('siege.halted', accessibility.locale)) } },
     resupplySiege(siege: number) { if (!session) return; if (sound) audioScheduler.playCombatCue('catapult-load', session.state.tick); report(send('resupply-siege', { siege }) ?? t('siege.loading', accessibility.locale)) },
-    attackSiege(siege: number, building: number) { if (!session) return; if (sound) audioScheduler.playUi('order', session.state.tick); report(send('attack-siege', { siege: [siege], building }) ?? 'Siege bombardment ordered.') },
+    attackSiege(siege: number, building: number) { if (!session) return; if (sound) audioScheduler.playUi('order', session.state.tick); report(send('attack-siege', { siege: [siege], building }) ?? say('siege.bombard')) },
     zoom: gestures.zoom,
     zoomReset() {
       const factor = 1 / renderer.camera.zoom
       if (Math.abs(factor - 1) > 0.01) gestures.zoom(factor)
-      report('Camera zoom reset to 100%.')
+      report(say('say.zoomReset'))
     },
-    buildShip(building: number, kind: 'ferry' | 'cargo') { if (!session) return; report(send('build-ship', { building, kind }) ?? `${kind === 'ferry' ? 'Ferry' : 'Cargo ship'} construction ordered.`) },
-    moveShip(ship: number, x: number, y: number) { if (!session) return; report(send('move-ship', { ship, x, y }) ?? `Vessel sailing to (${x}, ${y}).`) },
-    embarkShip(ship: number, settlers: number[]) { if (!session) return; report(send('embark-ship', { ship, settlers }) ?? 'Embarkation ordered.') },
+    buildShip(building: number, kind: 'ferry' | 'cargo') { if (!session) return; report(send('build-ship', { building, kind }) ?? say('ship.ordered', { name: say(kind === 'ferry' ? 'ship.ferryWord' : 'ship.cargoWord') })) },
+    moveShip(ship: number, x: number, y: number) { if (!session) return; report(send('move-ship', { ship, x, y }) ?? say('ship.sailTo', { x, y })) },
+    embarkShip(ship: number, settlers: number[]) { if (!session) return; report(send('embark-ship', { ship, settlers }) ?? say('ship.embark')) },
     carrierOrder(ship: number, cancel = false) {
       report(send(cancel ? 'cancel-boarding' : 'call-carrier', { ship }) ?? t(cancel ? 'crew.cancelled' : 'crew.called', accessibility.locale))
     },
@@ -3332,24 +3350,24 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const move = ferryRallyOrder(session, me, shipId, troops.selected())
       if ('error' in move) { report(move.error); return }
       const count = move.soldiers.length
-      report(send('move-soldiers', move) ?? `${count} ${count === 1 ? 'soldier is' : 'soldiers are'} gathering by ferry #${shipId}. Choose Embark when they reach the shore.`)
+      report(send('move-soldiers', move) ?? many('ship.gather', count, { id: shipId }))
     },
     embarkNearby(shipId: number) {
       if (!session) return
       const ship = (session.state.ships ?? []).find(s => s.id === shipId && s.owner === me)
-      if (!ship) { report('Vessel not found.'); return }
+      if (!ship) { report(say('ship.missing')); return }
       const marked = troops.selected()
       const candidates = embarkCandidates(session, me, ship, marked)
       const full = ship.passengers.length >= craftedMeta(session.rules).ferryCapacity
-      if (!candidates.length) { report(full ? `Ferry #${shipId} is full.` : marked.length ? 'No marked soldiers are ready to board. Rally them or clear the selection.' : 'Bring soldiers, pioneers or geologists to the shore beside the ferry first.'); return }
-      report(send('embark-ship', { ship: shipId, settlers: candidates }) ?? `${candidates.length} settlers boarded ferry #${shipId}.`)
+      if (!candidates.length) { report(full ? say('ship.full', { id: shipId }) : marked.length ? say('ship.noneMarked') : say('ship.bringFirst')); return }
+      report(send('embark-ship', { ship: shipId, settlers: candidates }) ?? say('ship.boarded', { n: candidates.length, id: shipId }))
     },
-    disembarkShip(ship: number, x: number, y: number) { if (!session) return; report(send('disembark-ship', { ship, x, y }) ?? `Disembarking near (${x}, ${y}).`) },
+    disembarkShip(ship: number, x: number, y: number) { if (!session) return; report(send('disembark-ship', { ship, x, y }) ?? say('ship.landNear', { x, y })) },
     /** Sends a cargo ship to unload on the player's own shore, for land that has no landing dock yet. */
-    seaLanding(ship: number, fromHarbor: number, x: number, y: number, orders: { good: string, amount: number }[]) { if (!session) return; report(send('sea-route', { ship, fromHarbor, x, y, orders }) ?? `Sea cargo will be landed near (${x}, ${y}).`) },
-    seaRoute(ship: number, fromHarbor: number, toHarbor: number, orders: { good: string, amount: number }[]) { if (!session) return; report(send('sea-route', { ship, fromHarbor, toHarbor, orders }) ?? 'Sea cargo route assigned.') },
-    setTradeRoute(building: number, target: Point, orders: { good: string, amount: number }[], waypoints?: Point[]) { if (!session) return; report(send('trade-route', tradeRouteOrder(building, target, orders, waypoints)) ?? 'Overland trade route assigned.') },
-    cancelDonkey(donkey: number) { if (!session) return; report(send('cancel-donkey', { donkey }) ?? 'Donkey cargo order cancelled.') },
+    seaLanding(ship: number, fromHarbor: number, x: number, y: number, orders: { good: string, amount: number }[]) { if (!session) return; report(send('sea-route', { ship, fromHarbor, x, y, orders }) ?? say('ship.cargoNear', { x, y })) },
+    seaRoute(ship: number, fromHarbor: number, toHarbor: number, orders: { good: string, amount: number }[]) { if (!session) return; report(send('sea-route', { ship, fromHarbor, toHarbor, orders }) ?? say('ship.route')) },
+    setTradeRoute(building: number, target: Point, orders: { good: string, amount: number }[], waypoints?: Point[]) { if (!session) return; report(send('trade-route', tradeRouteOrder(building, target, orders, waypoints)) ?? say('route.overland')) },
+    cancelDonkey(donkey: number) { if (!session) return; report(send('cancel-donkey', { donkey }) ?? say('route.donkeyStop')) },
     seekHealing(soldier: number) {
       const error = send('seek-healing', { soldier })
       if (error) refusal('seek-healing', null, error)
@@ -3374,9 +3392,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const error = send('send-tribute', { target, good, amount })
       if (!error && session) {
         const home = castle()
-        if (home) renderer.popup(session, home, `−${amount} ${good} → P${target}`, '#93c5fd')
+        if (home) renderer.popup(session, home, `−${amount} ${wareName(good)} → P${target}`, '#93c5fd')
       }
-      report(error ?? `Sent ${amount} ${good} tribute.`)
+      report(error ?? say('tribute.sent', { n: amount, good: wareName(good) }))
     },
     setAccessibility(change: Partial<AccessibilityPreferences>) {
       accessibility = normalizeAccessibility({ ...accessibility, ...change })
@@ -3397,13 +3415,13 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       try { requireLocalLaunch() }
       catch (error) { next.session.dispose(); throw error }
       startLocal(next, 0)
-      report('High Meadow is paused. Send pikeman #58 to the healer before you resume.')
+      report(say('meadow.started'))
       void persist()
     },
     startSkirmish(config: SkirmishConfig) {
       requireLocalLaunch()
       startLocal(createLocalGame(createSkirmishSession(config), config.players))
-      report(`Skirmish started on ${config.template} (${config.size}, seed ${config.seed}).`)
+      report(say('start.skirmish', { map: say('template.' + config.template), size: say('size.' + config.size), seed: config.seed }))
       void persist()
     },
     startDailyChallenge(challenge: DailyChallenge) {
@@ -3412,7 +3430,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const next = createSkirmishSession(config)
       next.identity.content = { id: `daily:${challenge.dateKey}`, digest: `seed:${challenge.seed}` }
       startLocal(createLocalGame(next, config.players))
-      report(`Daily Challenge (${challenge.dateKey}) started on ${challenge.template} · seed ${challenge.seed}.`)
+      report(say('start.daily', { date: challenge.dateKey, map: say('template.' + challenge.template), seed: challenge.seed }))
       void persist()
     },
     startDailyPuzzle(puzzle: DailyPuzzle) {
@@ -3421,16 +3439,16 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const next = createSkirmishSession(config)
       next.identity.content = { id: `puzzle:${puzzle.dateKey}`, digest: `seed:${puzzle.seed}` }
       startLocal(createLocalGame(next, config.players))
-      report(`Daily 5-Min Puzzle (${puzzle.title}) started · Gold Par ${Math.round(puzzle.goldParSeconds / 60)}m.`)
+      report(say('start.puzzle', { title: puzzle.title, n: Math.round(puzzle.goldParSeconds / 60) }))
       void persist()
     },
     startCampaign(slot: string, progress = new CampaignProgress(), opts?: { heroic?: boolean }) {
       requireLocalLaunch()
       const spec = CAMPAIGN_BY_SLOT.get(slot)
-      if (!spec) throw new Error('Unknown campaign mission.')
+      if (!spec) throw new Error(say('start.noMission'))
       if (!progress.isUnlocked(slot) && sessionCampaignSlot(session) !== slot) {
-        const required = spec.unlocksAfter.map(req => CAMPAIGN_BY_SLOT.get(req)!.title)
-        throw new Error(`Complete ${required.join(' and ')} to unlock ${spec.title}.`)
+        const required = spec.unlocksAfter.map(req => campaignTitle(CAMPAIGN_BY_SLOT.get(req)!, accessibility.locale))
+        throw new Error(say('start.locked', { needs: required.join(` ${say('say.and')} `), name: campaignTitle(spec, accessibility.locale) }))
       }
       const mapUrl = officialCampaignMapUrl(slot)
       if (mapUrl && typeof fetch === 'function') {
@@ -3440,7 +3458,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
             try {
               const loaded = createCampaignSessionFromOriginal(spec, bytes, opts)
               startLocal(createLocalGame(loaded.session, loaded.seats, loaded.briefing))
-              report(`${campaignTitle(spec, accessibility.locale)}${opts?.heroic ? ' (Heroic)' : ''} · Original 1998 map loaded.`)
+              report(say('start.original', { name: `${campaignTitle(spec, accessibility.locale)}${opts?.heroic ? ' ' + say('start.heroic') : ''}` }))
               void persist()
               return
             }
@@ -3449,7 +3467,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
           const { session: fallback } = progress.launch(slot, session, opts)
           startLocal(fallback)
           report(t('campaign.started', accessibility.locale, {
-            name: `${campaignTitle(spec, accessibility.locale)}${opts?.heroic ? ' (Heroic)' : ''}`,
+            name: `${campaignTitle(spec, accessibility.locale)}${opts?.heroic ? ' ' + say('start.heroic') : ''}`,
             civ: accessibility.locale === 'en' ? spec.civilization : t('civ.' + spec.civilization, accessibility.locale),
           }))
           void persist()
@@ -3459,7 +3477,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const { session: next } = progress.launch(slot, session, opts)
       startLocal(next)
       report(t('campaign.started', accessibility.locale, {
-        name: `${campaignTitle(spec, accessibility.locale)}${opts?.heroic ? ' (Heroic)' : ''}`,
+        name: `${campaignTitle(spec, accessibility.locale)}${opts?.heroic ? ' ' + say('start.heroic') : ''}`,
         civ: accessibility.locale === 'en' ? spec.civilization : t('civ.' + spec.civilization, accessibility.locale),
       }))
       void persist()
@@ -3467,13 +3485,13 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     async startOfficialClassicMap(slug: string, signal?: AbortSignal) {
       requireLocalLaunch()
       const meta = officialClassicMapBySlug(slug)
-      if (!meta) throw new Error(`Unknown classic map "${slug}".`)
+      if (!meta) throw new Error(say('start.noClassic', { name: slug }))
       const bytes = await fetchOfficialMapBytes(meta.url, signal)
-      if (!bytes) throw new Error(`Could not load classic map "${meta.name}".`)
+      if (!bytes) throw new Error(say('start.classicFail', { name: meta.name }))
       if (disposed || signal?.aborted) return
       const loaded = loadUserS3Map(bytes, `${meta.name}.map`, 1)
       startLocal(createLocalGame(loaded.session, loaded.seats, loaded.briefing))
-      report(`Loaded classic 1998 map ${meta.name} (${meta.size}×${meta.size}, ${loaded.playerCount} players).`)
+      report(say('start.classic', { name: meta.name, size: meta.size, players: loaded.playerCount }))
       void persist()
     },
     async loadScenario(doc: ScenarioDocument, seed = 1) {
@@ -3482,13 +3500,13 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (disposed) return
       const next = compileLocalScenario(doc, seed)
       startLocal(next)
-      report(`Custom scenario "${doc.name}" loaded.`)
+      report(say('start.custom', { name: doc.name }))
       void persist()
     },
     startOriginalMap(loaded: LoadedOriginalMap) {
       requireLocalLaunch()
       startLocal(createLocalGame(loaded.session, loaded.seats, loaded.briefing))
-      report(`Loaded ${loaded.mapName}. Open the Guide for the map briefing.`)
+      report(say('start.map', { name: loaded.mapName }))
       void persist()
     },
     setViewportVisible(visible: boolean) {
@@ -3534,7 +3552,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         ids = ashore(session, troops.selected())
       }
       ids = marchingParty(session, me, ids)
-      if (!ids.length) { report('No field soldiers available for formation orders.'); return }
+      if (!ids.length) { report(say('form.noField')); return }
       const { map } = session.state
       if (stance === 'defend') {
         const forts = garrisons(session, me)
@@ -3542,7 +3560,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         if (!anchor) return
         const error = send('move-soldiers', { soldiers: ids, ...marchDestination(session, me, anchor) })
         if (!error) renderer.ping(anchor, 'move')
-        report(error ?? `${ids.length} soldiers rallying to defend (${anchor.x}, ${anchor.y}).`)
+        report(error ?? say('form.defending', { n: ids.length, x: anchor.x, y: anchor.y }))
         return
       }
       let sx = 0, sy = 0, n = 0
@@ -3561,21 +3579,21 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         if (!send('move-soldiers', { soldiers: [ids[i]!], x: tx, y: ty })) issued++
       }
       renderer.ping({ x: cx, y: cy }, 'move')
-      report(issued ? `${issued} soldiers forming a defensive battle line.` : 'Could not form a battle line here.')
+      report(issued ? say('form.lineOrdered', { n: issued }) : say('form.lineFail'))
     },
     toggleStatusOverlay() {
       statusOverlay = !statusOverlay
-      report(statusOverlay ? 'Workshop status overlay ON (green: active, amber: waiting, red: stalled).' : 'Workshop status overlay OFF.')
+      report(statusOverlay ? say('set.overlayOn') : say('set.overlayOff'))
     },
     toggleLogisticsHeatmap() {
       logisticsHeatmap = !logisticsHeatmap
-      report(logisticsHeatmap ? 'Logistics congestion & footpath heatmap ON (F7).' : 'Logistics heatmap OFF.')
+      report(logisticsHeatmap ? say('set.heatOn') : say('set.heatOff'))
     },
     setAtmosphere(mode: AtmosphereMode) {
       atmosphere = mode
       drawDirty = true
       if (sound && session) audioScheduler.setWeather(weatherOf(mode), session.state.tick)
-      report(`Atmosphere set to ${mode}.`)
+      report(say('set.atmosphere', { mode: atmosphereName(mode) }))
     },
     setColorblind(enabled: boolean) {
       colorblind = enabled
@@ -3583,17 +3601,17 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       renderer.invalidate()
       drawDirty = true
       drawOverview()
-      report(enabled ? 'Colorblind-safe Okabe-Ito palette enabled.' : 'Classic Settlers III faction palette restored.')
+      report(enabled ? say('set.colorOn') : say('set.colorOff'))
     },
     setEdgeScroll(enabled: boolean) {
       edgeScroll = enabled
       if (!enabled) edgePointer = null
-      report(enabled ? 'Viewport edge-scrolling ON (move mouse to screen edge to pan).' : 'Viewport edge-scrolling OFF.')
+      report(enabled ? say('set.edgeOn') : say('set.edgeOff'))
     },
     setMusicTrack(track: JukeboxTrack) {
       if (session) audioScheduler.setMusicTrack(track, session.state.tick)
       else audioScheduler.setMusicTrack(track, 0)
-      report(track === 'auto' ? 'Music Jukebox set to automatic dynamic scoring.' : `Music Jukebox locked to ${track} theme.`)
+      report(track === 'auto' ? say('set.musicAuto') : say('set.music', { track: accessibility.locale === 'en' ? track : say('jukebox.' + track) }))
     },
     exportPostcard(): string | null {
       if (!session || !ready) return null
@@ -3607,7 +3625,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         population: view.population,
         score: computeSettlementScore(session, me).total,
       })
-      if (dataUrl) report('Settlement postcard PNG captured.')
+      if (dataUrl) report(say('card.postcard'))
       return dataUrl
     },
     setRallyPoint(point?: Point | null) {
@@ -3615,7 +3633,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (point === null) {
         rallyPoint = null
         drawDirty = true
-        report('Barracks rally point cleared.')
+        report(say('say.rallyCleared'))
         return
       }
       if (point) {
@@ -3623,25 +3641,25 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         drawDirty = true
         renderer.ping(rallyPoint, 'gold')
         if (sound) audioScheduler.playUi('rally', session.state.tick)
-        report(`Barracks rally point set at (${rallyPoint.x}, ${rallyPoint.y}).`)
+        report(say('say.rallySet', { x: rallyPoint.x, y: rallyPoint.y }))
         return
       }
       tool = 'rally'
-      report('Click on the map to place your Barracks Rally Flag.')
+      report(say('say.rallyPlace'))
     },
     startPatrolTool() {
       if (!session || !ready) return
       tool = 'patrol'
-      report('Click a destination on the map to start an A↔B soldier patrol.')
+      report(say('say.patrolPlace'))
     },
     clearPatrols() {
       patrols.length = 0
-      report('All active patrol routes cleared.')
+      report(say('say.patrolCleared'))
     },
     toggleAutoHealWounded() {
       autoHealWounded = !autoHealWounded
       if (sound && session) audioScheduler.playUi('click', session.state.tick)
-      report(autoHealWounded ? 'Auto-retreat wounded soldiers (<45% HP) to Healer\'s Huts ON.' : 'Auto-retreat wounded soldiers OFF.')
+      report(autoHealWounded ? say('set.healOn') : say('set.healOff'))
     },
     filterWoundedSelection() {
       if (!session || !ready) return
@@ -3655,7 +3673,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       }
       const after = troops.selected().length
       if (sound) audioScheduler.playUi('click', session.state.tick)
-      report(after ? `Selected ${after} wounded soldier${after === 1 ? '' : 's'} — send them to a Healer's Hut.` : 'No wounded field soldiers found.')
+      report(after ? many('marks.wounded', after) : say('marks.noWounded'))
       emit()
     },
     getMatchHistory(): readonly HistoryPoint[] {
@@ -3667,10 +3685,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     specializeStorage(buildingId: number, good: string | null) {
       if (!session || !ready) return
       const err = send('specialize-storage', { building: buildingId, good })
-      report(err ?? (good ? `Storehouse #${buildingId} specialized to ${good}.` : `Storehouse #${buildingId} returned to general storage.`))
+      report(err ?? (good ? say('storage.special', { id: buildingId, good: wareName(good) }) : say('storage.general', { id: buildingId })))
     },
     runSandboxCommand(cmd: SandboxCommandId, daily = false): string {
-      if (!session || !ready) return 'Start a settlement first.'
+      if (!session || !ready) return say('comms.startFirst')
       const res = runSandboxCommand(session, me, cmd, { online: !!link, daily })
       report(res.message)
       emit()
@@ -3679,18 +3697,18 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     toggleAutoPromote() {
       autoPromote = !autoPromote
       if (sound && session) audioScheduler.playUi('click', session.state.tick)
-      report(autoPromote ? 'Auto-Promote soldier ranks ON when manna reaches each threshold.' : 'Auto-Promote soldier ranks OFF.')
+      report(autoPromote ? say('set.promoteOn') : say('set.promoteOff'))
     },
     toggleAutoToolsmith() {
       autoToolsmith = !autoToolsmith
       if (sound && session) audioScheduler.playUi('click', session.state.tick)
-      report(autoToolsmith ? 'Auto-Toolsmith Emergency Guard ON: missing craftable tools will be queued automatically.' : 'Auto-Toolsmith Emergency Guard OFF.')
+      report(autoToolsmith ? say('set.toolsOn') : say('set.toolsOff'))
     },
     recallFleet() {
       if (!session || !ready) return
       const orders = planFleetRecallOrders(session, me)
       if (!orders.length) {
-        report('All vessels are already docked near your harbor or shipyard.')
+        report(say('fleet.docked'))
         return
       }
       let sent = 0
@@ -3701,13 +3719,13 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         }
       }
       if (sound) audioScheduler.playUi('rally', session.state.tick)
-      report(sent ? `Recalled ${sent} vessel${sent === 1 ? '' : 's'} to your nearest harbor.` : 'Could not recall vessels.')
+      report(sent ? many('fleet.recalled', sent) : say('fleet.recallFail'))
     },
     jumpIdleUnit() {
       if (!session || !ready) return
       const idle = findIdleUnitLocations(session, me)
       if (!idle.length) {
-        report('No idle geologists, pioneers, thieves, priests, ships or donkeys found.')
+        report(say('idle.none'))
         return
       }
       const target = idle[idleUnitCycleIndex % idle.length]!
@@ -3715,19 +3733,19 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       visit(target)
       renderer.ping(target, 'gold')
       if (sound) audioScheduler.playUi('click', session.state.tick)
-      report(`${target.label} is idle at (${target.x}, ${target.y}) [${idle.length} idle].`)
+      report(say('idle.at', { name: idleName(target), x: target.x, y: target.y, n: idle.length }))
     },
     setPeacetime(minutes: number) {
       peacetimeMinutes = Math.max(0, Math.min(90, Math.trunc(minutes)))
       truceAnnouncedLifted = false
       if (session && ready) send('set-peacetime', { minutes: peacetimeMinutes })
       if (sound && session) audioScheduler.playUi('click', session.state.tick)
-      report(peacetimeMinutes > 0 ? `Peacetime truce set to ${peacetimeMinutes} min.` : 'Peacetime truce disabled.')
+      report(peacetimeMinutes > 0 ? say('truce.set', { n: peacetimeMinutes }) : say('truce.off'))
     },
     demolishDepletedMines() {
       if (!session || !ready) return
       const mines = findDepletedMines(session, me)
-      if (!mines.length) { report('No depleted mines found — all active mines still have ore.'); return }
+      if (!mines.length) { report(say('mines.none')); return }
       let count = 0
       for (const m of mines) {
         if (!send('demolish', { building: m.buildingId })) {
@@ -3736,7 +3754,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
           count++
         }
       }
-      report(count ? `Demolished ${count} depleted mine${count === 1 ? '' : 's'} to reclaim workers and territory.` : 'Could not demolish depleted mines.')
+      report(count ? many('mines.cleared', count) : say('mines.fail'))
     },
     dropFlare(point?: Point, kind: 'assist' | 'attack' | 'defend' = 'assist') {
       if (!session || !ready) return
@@ -3744,27 +3762,27 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (!target) return
       if (kind === 'attack') {
         renderer.ping(target, 'attack')
-        renderer.popup(session, target, '⚔ Attack Here', '#fca5a5')
+        renderer.popup(session, target, '⚔ ' + say('ping.attackHere'), '#fca5a5')
         pushMinimapPulse(target, '#f87171')
       }
       else if (kind === 'defend') {
         renderer.ping(target, 'alert')
-        renderer.popup(session, target, '🛡 Defend Here', '#fcd34d')
+        renderer.popup(session, target, '🛡 ' + say('ping.defendHere'), '#fcd34d')
         pushMinimapPulse(target, '#fbbf24')
       }
       else {
         renderer.effect(session, target, 'flare')
-        renderer.popup(session, target, '⚑ Assist Here', '#7dd3fc')
+        renderer.popup(session, target, '⚑ ' + say('ping.assistHere'), '#7dd3fc')
         pushMinimapPulse(target, '#38bdf8')
       }
       drawOverview(false)
       if (sound) audioScheduler.playUi('flare', session.state.tick)
-      const label = kind === 'attack' ? 'Attack' : kind === 'defend' ? 'Defend' : 'Assist'
-      report(`Tactical ${label} ping dropped at (${target.x}, ${target.y}).`)
+      const label = say(kind === 'attack' ? 'ping.attackWord' : kind === 'defend' ? 'ping.defendWord' : 'ping.assistWord')
+      report(say('ping.sent', { kind: label, x: target.x, y: target.y }))
     },
     commandAlly(order: 'attack' | 'defend' | 'economy' | 'tribute') {
       if (!session || !ready || !localGame) {
-        report('AI ally commands are available in local 2v2 skirmishes.')
+        report(say('ally.only'))
         return
       }
       const view = session.view(me)
@@ -3772,7 +3790,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         p.id !== me && p.controller === 'computer' && (view.diplomacy?.[diplomacyKey(me, p.id)] ?? 'war') === 'ally',
       )
       if (!allies.length) {
-        report('You have no allied AI commanders in this match.')
+        report(say('ally.none'))
         return
       }
       const ally = allies[0]!
@@ -3782,29 +3800,29 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         const bestGood = candidates.reduce((best, g) => ((allyView.goods[g] ?? 0) > (allyView.goods[best] ?? 0) ? g : best), 'plank')
         const have = allyView.goods[bestGood] ?? 0
         if (have < 4) {
-          report(`${ally.name} has too few surplus resources to send tribute yet.`)
+          report(say('ally.poor', { name: playerName(ally.name) }))
           return
         }
         const amount = Math.min(8, Math.max(4, Math.floor(have / 3)))
         const error = localGame.sendAs(ally.id, 'send-tribute', { target: me, good: bestGood, amount })
         if (!error) {
           const home = castle()
-          if (home) renderer.popup(session, home, `+${amount} ${bestGood} from ${ally.name}`, '#86efac')
+          if (home) renderer.popup(session, home, say('ally.gift', { n: amount, good: wareName(bestGood), name: playerName(ally.name) }), '#86efac')
           if (sound) audioScheduler.playUi('milestone', session.state.tick)
         }
-        report(error ?? `${ally.name} dispatched ${amount} ${bestGood} to your settlement!`)
+        report(error ?? say('ally.gave', { name: playerName(ally.name), n: amount, good: wareName(bestGood) }))
         return
       }
       if (order === 'economy') {
         const error = localGame.sendAs(ally.id, 'settings', { settings: buildDoctrineSettings('boom', session.rules) })
-        report(error ?? `${ally.name} shifted focus to rapid settlement & resource expansion.`)
+        report(error ?? say('ally.eco', { name: playerName(ally.name) }))
         return
       }
       const allySoldiers = [...session.state.settlers.values()]
         .filter(s => s.owner === ally.id && s.soldier && !s.inside && s.aboard === undefined)
         .map(s => s.id)
       if (!allySoldiers.length) {
-        report(`${ally.name} has no free field soldiers to march right now.`)
+        report(say('ally.noTroops', { name: playerName(ally.name) }))
         return
       }
       if (order === 'defend') {
@@ -3813,9 +3831,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         const error = localGame.sendAs(ally.id, 'move-soldiers', { soldiers: allySoldiers, x: home.x, y: home.y })
         if (!error) {
           renderer.ping(home, 'alert')
-          renderer.popup(session, home, `${ally.name} Reinforcing`, '#93c5fd')
+          renderer.popup(session, home, say('ally.popHelp', { name: playerName(ally.name) }), '#93c5fd')
         }
-        report(error ?? `${ally.name} is marching ${allySoldiers.length} soldiers to defend (${home.x}, ${home.y}).`)
+        report(error ?? say('ally.defending', { name: playerName(ally.name), n: allySoldiers.length, x: home.x, y: home.y }))
         return
       }
       // order === 'attack'
@@ -3828,18 +3846,18 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         const error = localGame.sendAs(ally.id, 'attack', { soldiers: allySoldiers, building: targetFort.id })
         if (!error) {
           renderer.ping({ x: targetFort.x, y: targetFort.y }, 'attack')
-          renderer.popup(session, { x: targetFort.x, y: targetFort.y }, `${ally.name} Assault!`, '#fca5a5')
+          renderer.popup(session, { x: targetFort.x, y: targetFort.y }, say('ally.popAttack', { name: playerName(ally.name) }), '#fca5a5')
         }
-        report(error ?? `${ally.name} launched an assault with ${allySoldiers.length} soldiers on enemy fort (${targetFort.x}, ${targetFort.y})!`)
+        report(error ?? say('ally.assault', { name: playerName(ally.name), n: allySoldiers.length, x: targetFort.x, y: targetFort.y }))
         return
       }
-      if (!cursor) { report('No visible enemy fort or cursor target found for your ally.'); return }
+      if (!cursor) { report(say('ally.noTarget')); return }
       const error = localGame.sendAs(ally.id, 'move-soldiers', { soldiers: allySoldiers, x: cursor.x, y: cursor.y })
       if (!error) {
         renderer.ping(cursor, 'attack')
-        renderer.popup(session, cursor, `${ally.name} Marching!`, '#fca5a5')
+        renderer.popup(session, cursor, say('ally.popMarch', { name: playerName(ally.name) }), '#fca5a5')
       }
-      report(error ?? `${ally.name} marched ${allySoldiers.length} soldiers toward (${cursor.x}, ${cursor.y})!`)
+      report(error ?? say('ally.marching', { name: playerName(ally.name), n: allySoldiers.length, x: cursor.x, y: cursor.y }))
     },
     saveBookmark(slot: 1 | 2 | 3 | 4) {
       if (!session || !ready) return
@@ -3849,12 +3867,12 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const names: Record<1 | 2 | 3 | 4, string> = { 1: 'Heartland', 2: 'Frontier', 3: 'Quarry', 4: 'Harbor' }
       bookmarks.set(slot, { slot, x: center.x, y: center.y, zoom: renderer.camera.zoom, label: names[slot] })
       if (sound) audioScheduler.playUi('click', session.state.tick)
-      report(`Saved camera bookmark F${slot} at (${center.x}, ${center.y}).`)
+      report(say('view.saved', { n: slot, x: center.x, y: center.y }))
     },
     jumpBookmark(slot: 1 | 2 | 3 | 4) {
       if (!session || !ready) return
       const bm = bookmarks.get(slot)
-      if (!bm) { report(`Bookmark F${slot} is empty. Press Ctrl+F${slot} to save this camera view.`); return }
+      if (!bm) { report(say('view.empty', { n: slot })); return }
       renderer.camera.zoom = bm.zoom
       visit({ x: bm.x, y: bm.y })
       renderer.ping({ x: bm.x, y: bm.y }, 'gold')
@@ -3863,7 +3881,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     garrisonAll(policy: 'fill' | 'strip') {
       if (!session || !ready) return
       const forts = garrisons(session, me)
-      if (!forts.length) { report('No active towers or castles found.'); return }
+      if (!forts.length) { report(say('forts.none')); return }
       let ordersIssued = 0
       if (policy === 'fill') {
         for (const f of forts) {
@@ -3874,7 +3892,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
             }
           }
         }
-        report(ordersIssued ? `Called ${ordersIssued} soldier${ordersIssued === 1 ? '' : 's'} to reinforce your forts.` : 'All forts are already at full capacity or no field soldiers are free.')
+        report(ordersIssued ? many('forts.called', ordersIssued) : say('forts.full'))
       }
       else {
         for (const f of forts) {
@@ -3884,7 +3902,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
             if (!send('garrison', { building: f.id, action: 'release', soldier: inside[i]!.id })) ordersIssued++
           }
         }
-        report(ordersIssued ? `Released ${ordersIssued} spare guard${ordersIssued === 1 ? '' : 's'} to the field army.` : 'Every fort is already down to a single skeleton guard.')
+        report(ordersIssued ? many('forts.freed', ordersIssued) : say('forts.single'))
       }
     },
     suspendAllOfType(type: string, suspended: boolean) {
@@ -3894,8 +3912,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         if (b.owner !== me || b.phase !== 'active' || b.type !== type || !!b.suspended === suspended) continue
         if (!send('suspend', { building: b.id, suspended })) count++
       }
-      const name = session.context.building.get(type)?.name ?? type
-      report(count ? `${suspended ? 'Paused' : 'Resumed'} ${count} ${name}${count === 1 ? '' : 's'}.` : `No active ${name}s needed changing.`)
+      const name = siteName(type, session.context.building.get(type)?.name)
+      report(count ? say(suspended ? 'works.paused' : 'works.resumed', { n: count, name: count === 1 ? name : plural(name) }) : say('works.same', { name: plural(name) }))
     },
     applyDoctrine(id: DoctrineId) {
       if (!session || !ready) return
@@ -3904,16 +3922,16 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const settings = buildDoctrineSettings(id, session.rules)
       const error = send('settings', { settings })
       if (sound) audioScheduler.playUi(error ? 'reject' : 'confirm', session.state.tick)
-      report(error ?? `Applied "${doctrine.name}" economy doctrine.`)
+      report(error ?? say('doctrine.set', { name: accessibility.locale === 'en' ? doctrine.name : say('doctrine.' + doctrine.id) }))
     },
     placeCluster(clusterId: ClusterBlueprintId) {
       if (!session || !ready) return
       const origin = cursor ?? castle()
       if (!origin) return
-      const blueprint = ECONOMY_CLUSTERS.find(c => c.id === clusterId)
+      const blueprint = ECONOMY_CLUSTERS.find(c => c.id === clusterId), clusterName = accessibility.locale === 'en' ? blueprint?.name ?? clusterId : say('cluster.' + clusterId)
       const planned = planClusterSites(session, me, clusterId, origin)
       if (!planned.length) {
-        report(`No open territory near (${origin.x}, ${origin.y}) for ${blueprint?.name ?? clusterId}.`)
+        report(say('stake.noLand', { x: origin.x, y: origin.y, name: clusterName }))
         return
       }
       let placed = 0
@@ -3924,12 +3942,12 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         }
       }
       if (placed > 0) {
-        renderer.popup(session, planned[0]!, `+${placed} ${blueprint?.name ?? 'Cluster'}`, '#a7f3d0')
+        renderer.popup(session, planned[0]!, `+${placed} ${clusterName}`, '#a7f3d0')
         if (sound) audioScheduler.playUi('milestone', session.state.tick)
       }
       report(placed
-        ? `Staked ${placed}/${blueprint?.buildings.length ?? placed} sites for ${blueprint?.name ?? clusterId}.`
-        : `Could not stake ${blueprint?.name ?? clusterId} here.`)
+        ? say('stake.placed', { n: placed, total: blueprint?.buildings.length ?? placed, name: clusterName })
+        : say('stake.fail', { name: clusterName }))
     },
     repairBuilding(buildingId: number) {
       if (!session || !ready) return
@@ -3937,10 +3955,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const error = send('repair', { building: buildingId })
       if (!error && b) {
         renderer.ping({ x: b.x, y: b.y }, 'gold')
-        renderer.popup(session, { x: b.x, y: b.y }, 'Repaired!', '#86efac')
+        renderer.popup(session, { x: b.x, y: b.y }, say('worksite.repairedPop'), '#86efac')
         if (sound) audioScheduler.playUi('milestone', session.state.tick)
       }
-      report(error ?? 'Building structural repairs completed.')
+      report(error ?? say('worksite.repaired'))
     },
     scoutAutoExplore() {
       if (!session || !ready) return
@@ -3955,14 +3973,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const origin = anchor ? { x: anchor.x, y: anchor.y } : (cursor ?? castle())
       if (!origin) return
       const target = nextScoutWaypoint(session, me, origin)
-      if (!target) { report('The entire reachable island is already explored!'); return }
+      if (!target) { report(say('scout.done')); return }
       if (scouts.length) {
         const error = send('move-soldiers', { soldiers: scouts, x: target.x, y: target.y })
         if (!error) {
           renderer.ping(target, 'move')
-          renderer.popup(session, target, 'Scouting Fog', '#7dd3fc')
+          renderer.popup(session, target, say('scout.pop'), '#7dd3fc')
         }
-        report(error ?? `Dispatched ${scouts.length} scout${scouts.length === 1 ? '' : 's'} into shrouded territory (${target.x}, ${target.y}).`)
+        report(error ?? many('scout.sent', scouts.length, { x: target.x, y: target.y }))
         return
       }
       const idleThief = [...session.state.settlers.values()].find(s => s.owner === me && s.profession === 'thief' && s.path.length === 0)
@@ -3970,23 +3988,23 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         const error = send('thief', { thief: idleThief.id, x: target.x, y: target.y, steal: false })
         if (!error) {
           renderer.ping(target, 'move')
-          renderer.popup(session, target, 'Thief Scouting', '#c4b5fd')
+          renderer.popup(session, target, say('scout.thiefPop'), '#c4b5fd')
         }
-        report(error ?? `Thief #${idleThief.id} scouting shrouded terrain (${target.x}, ${target.y}).`)
+        report(error ?? say('scout.thief', { id: idleThief.id, x: target.x, y: target.y }))
         return
       }
-      report('Select or recruit at least one field soldier or thief to auto-scout fog of war.')
+      report(say('scout.nobody'))
     },
     stakeBuildRow(count = 3) {
       if (!session || !ready || !tool || !session.context.building.has(tool)) {
-        report('Select a building from the catalog first to stake a row.')
+        report(say('stake.pick'))
         return
       }
       const start = cursor ?? castle()
       if (!start) return
       const end = { x: Math.min(session.state.map.width - 2, start.x + count * 5), y: start.y }
       const sites = planBuildLine(session, me, tool, start, end, count)
-      if (!sites.length) { report(`No open row of tiles starting at (${start.x}, ${start.y}).`); return }
+      if (!sites.length) { report(say('stake.noRow', { x: start.x, y: start.y })); return }
       let placed = 0
       for (const pt of sites) {
         if (!send('build', { building: tool, x: pt.x, y: pt.y })) {
@@ -3994,18 +4012,18 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
           renderer.ping(pt, 'gold')
         }
       }
-      const name = session.context.building.get(tool)?.name ?? tool
+      const name = siteName(tool, session.context.building.get(tool)?.name)
       if (placed > 0) {
-        renderer.popup(session, sites[0]!, `+${placed} ${name}s`, '#fde68a')
+        renderer.popup(session, sites[0]!, `+${placed} ${plural(name)}`, '#fde68a')
         if (sound) audioScheduler.playUi('milestone', session.state.tick)
       }
-      report(placed ? `Staked a row of ${placed} ${name}${placed === 1 ? '' : 's'}.` : `Could not stake a row of ${name}s here.`)
+      report(placed ? say('stake.row', { n: placed, name: placed === 1 ? name : plural(name) }) : say('stake.rowFail', { name: plural(name) }))
     },
     setBarracksRally(buildingId: number, target?: Point | null) {
       if (!session || !ready) return
       if (target === undefined) {
         tool = `barracks-rally:${buildingId}`
-        report('Click on the map to plant this Barracks Rally Banner.')
+        report(say('say.bannerPlace'))
         emit()
         return
       }
@@ -4013,10 +4031,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const error = send('set-rally', payload)
       if (!error && target) {
         renderer.ping(target, 'gold')
-        renderer.popup(session, target, 'Rally Flag', '#fde68a')
+        renderer.popup(session, target, say('form.rally'), '#fde68a')
         if (sound) audioScheduler.playUi('rally', session.state.tick)
       }
-      report(error ?? (target ? `Barracks rally banner planted at (${target.x}, ${target.y}).` : 'Barracks rally flag cleared.'))
+      report(error ?? (target ? say('say.banner', { x: target.x, y: target.y }) : say('say.bannerCleared')))
     },
     filterMarkedClass(profession: string) {
       if (!session || !ready) return
@@ -4024,24 +4042,24 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (!matching.length) return
       troops.band(matching, { shift: false })
       if (sound) audioScheduler.playUi('select', session.state.tick)
-      report(`Filtered selection to ${matching.length} ${profession}${matching.length === 1 ? '' : 's'}.`)
+      report(many('say.filtered', matching.length, { unit: personName(profession) }))
     },
     setSoldierStance(stance: 'aggressive' | 'hold') {
       if (!session || !ready) return
       const markedIds = troops.selected()
-      if (!markedIds.length) { report('Mark one or more field soldiers first.'); return }
+      if (!markedIds.length) { report(say('marks.fieldFirst')); return }
       const error = send('set-stance', { soldiers: markedIds, stance })
       if (!error) {
         const lead = session.state.settlers.get(markedIds[0]!)
-        if (lead) renderer.popup(session, { x: lead.x, y: lead.y }, stance === 'hold' ? 'Hold Ground' : 'Aggressive', stance === 'hold' ? '#93c5fd' : '#fca5a5')
+        if (lead) renderer.popup(session, { x: lead.x, y: lead.y }, say(stance === 'hold' ? 'stance.hold' : 'stance.aggressive'), stance === 'hold' ? '#93c5fd' : '#fca5a5')
         if (sound) audioScheduler.playUi('order', session.state.tick)
       }
-      report(error ?? `${markedIds.length} soldier${markedIds.length === 1 ? '' : 's'} set to ${stance === 'hold' ? 'Hold Ground' : 'Aggressive'} stance.`)
+      report(error ?? many('stance.set', markedIds.length, { stance: say(stance === 'hold' ? 'stance.hold' : 'stance.aggressive') }))
     },
     formLineFormation(facing?: Point) {
       if (!session || !ready) return
       const markedIds = troops.selected()
-      if (!markedIds.length) { report('Mark a squad of soldiers before forming battle ranks.'); return }
+      if (!markedIds.length) { report(say('form.squadRanks')); return }
       const units = markedIds
         .map(id => session!.state.settlers.get(id))
         .filter((s): s is NonNullable<typeof s> => !!s && s.owner === me && !!s.soldier && !s.inside && s.aboard === undefined)
@@ -4066,14 +4084,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         if (!send('move-soldiers', { soldiers: [slot.id], x: slot.x, y: slot.y, mode: 'move' })) ordered++
       }
       if (ordered > 0) {
-        renderer.popup(session, anchor, 'Two-Rank Line!', '#fde047')
+        renderer.popup(session, anchor, say('form.ranksPop'), '#fde047')
         if (sound) audioScheduler.playUi('order', session.state.tick)
-        report(`Formed ${ordered} soldier${ordered === 1 ? '' : 's'} into melee-front / bowmen-rear ranks.`)
+        report(many('form.ranksDone', ordered))
       }
     },
     stampBlueprint(blueprintId: string) {
       if (!session || !ready) return 0
-      const bp = SUPPLY_BLUEPRINTS.find(b => b.id === blueprintId)
+      const bp = SUPPLY_BLUEPRINTS.find(b => b.id === blueprintId), bpName = accessibility.locale === 'en' ? bp?.name ?? blueprintId : say('blueprint.' + blueprintId)
       const anchor = cursor ?? castle()
       if (!bp || !anchor) return 0
       const plots = planBlueprintSites(session, me, blueprintId, anchor, 20)
@@ -4082,19 +4100,19 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         if (!send('build', { building: plot.building, x: plot.x, y: plot.y })) placed++
       }
       if (placed > 0) {
-        renderer.popup(session, anchor, `${bp.name} (${placed})`, '#86efac')
+        renderer.popup(session, anchor, `${bpName} (${placed})`, '#86efac')
         if (sound) audioScheduler.playUi('place', session.state.tick)
-        report(`Stamped ${bp.name}: placed ${placed}/${bp.buildings.length} construction sites.`)
+        report(say('stake.stamped', { name: bpName, n: placed, total: bp.buildings.length }))
       }
       else {
-        report(`No clear ground near cursor for ${bp.name}. Pan over open meadow and try again.`)
+        report(say('stake.noGround', { name: bpName }))
       }
       return placed
     },
     marchFormation(formation: FormationKind, target?: Point) {
       if (!session || !ready) return
       const markedIds = troops.selected()
-      if (!markedIds.length) { report('Mark a squad of soldiers before ordering a formation.'); return }
+      if (!markedIds.length) { report(say('form.squadFirst')); return }
       const goal = target ?? cursor ?? castle()
       if (!goal) return
       const slots = computeFormationTargets(session, me, markedIds, goal, formation)
@@ -4104,10 +4122,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       }
       if (ordered > 0) {
         renderer.ping(goal, 'move')
-        renderer.popup(session, goal, `${formation.toUpperCase()} Formation`, '#fde68a')
+        renderer.popup(session, goal, say('form.pop', { name: accessibility.locale === 'en' ? formation.toUpperCase() : say('form.' + formation) }), '#fde68a')
         if (sound) audioScheduler.playUi('order', session.state.tick)
       }
-      report(ordered ? `Ordered ${ordered} soldiers into ${formation} formation at (${goal.x}, ${goal.y}).` : 'Could not form up at that tile.')
+      report(ordered ? say('form.ordered', { n: ordered, name: accessibility.locale === 'en' ? formation : say('form.' + formation), x: goal.x, y: goal.y }) : say('form.noTile'))
     },
     autoSurveyGeologist() {
       if (!session || !ready) return
@@ -4115,16 +4133,16 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const origin = geo ? { x: geo.x, y: geo.y } : (cursor ?? castle())
       if (!origin) return
       const site = nextGeologistSite(session, me, origin)
-      if (!site) { report('No unsurveyed owned mountain ridges found nearby.'); return }
+      if (!site) { report(say('survey.none')); return }
       const error = geo
         ? send('geologist', { action: 'survey', settler: geo.id, x: site.x, y: site.y })
         : send('specialists', { profession: 'geologist', x: site.x, y: site.y, count: 1 })
       if (!error) {
         renderer.ping(site, 'gold')
-        renderer.popup(session, site, 'Survey Ridge', '#fde68a')
+        renderer.popup(session, site, say('herald.prospect.action'), '#fde68a')
         if (sound) audioScheduler.playUi('order', session.state.tick)
       }
-      report(error ?? `Dispatched geologist to survey mountain ridge at (${site.x}, ${site.y}).`)
+      report(error ?? say('survey.sent', { x: site.x, y: site.y }))
     },
     sweepFrontierPioneers() {
       if (!session || !ready) return
@@ -4132,14 +4150,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const origin = pio ? { x: pio.x, y: pio.y } : (cursor ?? castle())
       if (!origin) return
       const site = nextPioneerFrontier(session, me, origin)
-      if (!site) { report('No neutral frontier border tiles found nearby.'); return }
+      if (!site) { report(say('sweep.none')); return }
       const error = send('specialists', { profession: 'pioneer', x: site.x, y: site.y, count: 2 })
       if (!error) {
         renderer.ping(site, 'gold')
-        renderer.popup(session, site, 'Claim Frontier', '#86efac')
+        renderer.popup(session, site, say('sweep.pop'), '#86efac')
         if (sound) audioScheduler.playUi('order', session.state.tick)
       }
-      report(error ?? `Dispatched pioneers to sweep neutral frontier at (${site.x}, ${site.y}).`)
+      report(error ?? say('sweep.sent', { x: site.x, y: site.y }))
     },
     playBuildingInspectSound(buildingType: string) {
       if (sound && session) audioScheduler.playBuildingSignature(buildingType, session.state.tick)
@@ -4174,20 +4192,20 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         const popCount = [...session.state.settlers.values()].filter(s => s.owner === me).length
         octx.fillStyle = '#f5d476'
         octx.font = 'bold 17px Georgia, serif'
-        octx.fillText(`THE SETTLERS III REMAKE · ${civ} SETTLEMENT`, 18, h + 24)
+        octx.fillText(say('card.postTitle', { civ: accessibility.locale === 'en' ? civ : say('civ.' + civ.toLowerCase()).toUpperCase() }), 18, h + 24)
         octx.fillStyle = '#e7d7b8'
         octx.font = '12px system-ui, sans-serif'
-        octx.fillText(`${mapName(session)} · ${popCount} settlers · ${buildingsCount} buildings · ${mins}m · settlers-remake.app`, 18, h + 43)
+        octx.fillText(say('card.postLine', { map: shownMapName(mapName(session), accessibility.locale), settlers: popCount, buildings: buildingsCount, n: mins }), 18, h + 43)
         const url = out.toDataURL('image/png')
         const link = document.createElement('a')
         link.href = url
         link.download = `settlers-iii-chronicle-${civ.toLowerCase()}-${Date.now()}.png`
         link.click()
-        report('Saved framed Chronicle Postcard (.png)!')
+        report(say('card.postSaved'))
         return url
       }
       catch {
-        report('Could not capture Chronicle Postcard.')
+        report(say('card.postFail'))
         return null
       }
     },
@@ -4202,13 +4220,13 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
           send('suspend', { building: d.buildingId, suspended: d.suspended })
         }
       }
-      report(clean > 0 ? `${rule.label} set to ${clean} units.` : `${rule.label} removed (unlimited).`)
+      report(say(clean > 0 ? 'cap.set' : 'cap.removed', { name: accessibility.locale === 'en' ? rule.label : say('cap.' + rule.id), n: clean }))
     },
     balanceFrontierGarrisons() {
       if (!session || !ready) return
       const plan = planFrontierGarrisons(session, me)
       if (!plan.length) {
-        report('Need at least two active military buildings to balance frontier garrisons.')
+        report(say('forts.needTwo'))
         return
       }
       const forts = new Map(garrisons(session, me).map(f => [f.id, f]))
@@ -4237,9 +4255,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const front = plan[0] ? session.state.buildings.get(plan[0].buildingId) : null
       if (front) {
         renderer.ping({ x: front.x, y: front.y }, 'gold')
-        renderer.popup(session, { x: front.x, y: front.y }, 'Frontier Balanced', '#fde68a')
+        renderer.popup(session, { x: front.x, y: front.y }, say('forts.balancedPop'), '#fde68a')
       }
-      report(moved ? `Balanced frontier garrisons (${moved} garrison orders issued).` : 'Frontier forts are already reinforced and interior forts trimmed.')
+      report(moved ? say('forts.balanced', { n: moved }) : say('forts.alreadyBalanced'))
     },
     jumpAlert() {
       if (!session || !ready) return
@@ -4247,7 +4265,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         .filter(ev => ev.at !== null)
       if (!events.length) {
         const home = castle()
-        if (home) { visit(home); renderer.ping(home, 'gold'); report('No recent map alerts. Centered on your keep.') }
+        if (home) { visit(home); renderer.ping(home, 'gold'); report(say('say.noAlerts')) }
         return
       }
       lastAlertIndex = (lastAlertIndex + 1) % Math.min(8, events.length)
@@ -4263,25 +4281,25 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         .filter(s => s.owner === me && !s.inside && s.aboard === undefined && s.action === 'idle'
           && (s.profession === 'pioneer' || s.profession === 'geologist' || s.profession === 'thief' || (priestProf && s.profession === priestProf && !s.cast)))
         .sort((a, b) => a.id - b.id)
-      if (!idle.length) { report('No idle specialists right now.'); return }
+      if (!idle.length) { report(say('idle.noSpecialists')); return }
       const next = idle.find(s => lastSpecialistId === null || s.id > lastSpecialistId) ?? idle[0]!
       lastSpecialistId = next.id
       visit({ x: next.x, y: next.y })
       renderer.ping({ x: next.x, y: next.y }, 'gold')
-      report(`Idle ${next.profession} #${next.id} at (${next.x}, ${next.y}).`)
+      report(say('idle.specialist', { name: personName(next.profession), id: next.id, x: next.x, y: next.y }))
     },
     jumpStalled() {
       if (!session || !ready) return
       const stalled = [...session.state.buildings.values()]
         .filter(b => b.owner === me && b.phase === 'active' && !b.suspended && !!b.shortage)
         .sort((a, b) => a.id - b.id)
-      if (!stalled.length) { report('No stalled workplaces right now.'); return }
+      if (!stalled.length) { report(say('say.noStalled')); return }
       const next = stalled.find(b => selected === null || b.id > selected) ?? stalled[0]!
       selected = next.id
       visit({ x: next.x, y: next.y })
       renderer.ping({ x: next.x, y: next.y }, 'alert')
       const rule = session.context.building.get(next.type)
-      report(`${rule?.name ?? next.type} needs ${next.shortage}.`)
+      report(say('say.stalled', { name: siteName(next.type, rule?.name), good: wareName(next.shortage!) }))
     },
     draftSpecialists(profession: 'pioneer' | 'geologist' | 'thief', count: number) {
       if (!session || !ready) return
@@ -4290,7 +4308,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const safe = Math.max(1, Math.min(10, Math.round(count)))
       const error = send('specialists', { profession, x: anchor.x, y: anchor.y, count: safe })
       if (!error) renderer.ping(anchor, 'gold')
-      report(error ?? `Drafted ${safe} ${profession}${safe === 1 ? '' : 's'} toward (${anchor.x}, ${anchor.y}).`)
+      report(error ?? say('say.drafted', { n: safe, name: safe === 1 ? personName(profession) : plural(personName(profession)), x: anchor.x, y: anchor.y }))
     },
     scoreSubmission(forcedOutcome?: 'won' | 'milestone'): HighscoreSubmission | null {
       if (!session || !ready) return null

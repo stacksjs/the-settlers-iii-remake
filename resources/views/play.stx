@@ -12,7 +12,8 @@ import { unitIconDataUrl } from '../game/unit-icons'
 import { buildSkirmishSeedPreview, previewToSvgDataUrl } from '../game/workshop-preview'
 import { KEYBIND_ACTIONS, KEYBIND_LABELS, readKeybinds, resetKeybinds, saveKeybinds, type KeybindAction } from '../game/keybinds'
 import type { JukeboxTrack } from '@stacksjs/ts-game-engine/audio/audio-scheduler'
-import { hasGameLocale, t } from '../game/i18n'
+import { hasGameLocale, t, tc } from '../game/i18n'
+import { shownAward, shownMapName, shownPlayerName } from '../game/shown-names'
 import { HISTORY_FILTERS, type HistoryFilter } from '@stacksjs/ts-game-engine/rendering/minimap'
 import { parseCoordinates, PLACE_LIMIT } from '@stacksjs/ts-game-engine/command/map-places'
 import { controlLayout } from '../game/control-layout'
@@ -72,6 +73,7 @@ import {
   heraldCadenceDue,
   heraldForRace,
   heraldOutcomeLine,
+  heraldStepLine,
   loadHeraldProgress,
   saveHeraldProgress,
   typewriterSlice,
@@ -106,7 +108,7 @@ const TERRITORY = ['players', 'simple', 'topographic', 'resources'] as const
 const SETTLERS = ['all', 'military', 'none'] as const
 function nextTerritory(): void { const at = TERRITORY.indexOf(view().minimap.territory); game?.overview({ territory: TERRITORY[(at + 1) % TERRITORY.length] }) }
 function nextSettlers(): void { const at = SETTLERS.indexOf(view().minimap.settlers); game?.overview({ settlers: SETTLERS[(at + 1) % SETTLERS.length] }) }
-const view = state(snapshot(null, null, 'Preparing your settlement...', 1))
+const view = state(snapshot(null, null, t('boot.loading'), 1))
 // A chosen language takes over once its strings have arrived.
 const locale = derived(() => hasGameLocale(view().accessibility.locale) ? view().accessibility.locale : 'en')
 // Keep the current ruleset's English names, including those from older saves.
@@ -115,6 +117,7 @@ function label(key: string, english?: string): string {
   const text = t(key, locale())
   return text === key && english !== undefined ? english : text
 }
+function civName(race?: string): string { return race ? label('civ.' + race, race.charAt(0).toUpperCase() + race.slice(1)) : '' }
 const selectedTool = state('')
 const plotType = state('storage')
 const plannedBuilding = derived(() => menu().main === 'settlers' && menu().sub === 'occupations' ? (view().catalog.find(item => item.id === plotType()) ?? view().catalog.find(item => item.id === 'storage')) : undefined)
@@ -167,10 +170,12 @@ const originalInstall = createOriginalInstallLibrary(
 )
 const teamLayout = state(0)
 const originalPreview = state<OriginalMapReview | null>(null)
+// The sentence around the civilization's name, which the review shows in bold.
+const reviewSeat = derived(() => tc('review.seat', originalPreview()?.vessels ?? 0, locale(), { civ: '\n' }).split('\n'))
 const demoSelection = derived(() => DEMO_MAPS.find(entry => entry.sha256 === originalPreview()?.mapDigest)?.id)
 const currentDemo = derived(() => DEMO_MAPS.find(entry => entry.sha256 === view().mapDigest)?.id)
 function displayMapName(name: string, demo: DemoMapId | undefined): string {
-  return demo && /^(demo|t1)$/i.test(name) ? label('demo.' + demo) : name
+  return demo && /^(demo|t1)$/i.test(name) ? label('demo.' + demo) : shownMapName(name, locale())
 }
 const mapTitle = derived(() => displayMapName(view().briefing?.mapName ?? view().map, currentDemo()))
 const importDetails = derived(() => Object.entries(originalPreview()?.diagnostics ?? {}).map(([key, n]) => `${key} (${n})`))
@@ -195,7 +200,7 @@ function chooseLayout(index: number): void {
     teamLayout.set(index)
     seedError.set('')
   }
-  catch (error) { seedError.set(error instanceof Error ? error.message : 'Invalid team layout.') }
+  catch (error) { seedError.set(error instanceof Error ? error.message : label('problem.teams')) }
 }
 function configureMapSeat(player: number, field: 'civilization' | 'difficulty', value: string): void {
   if (!pendingOriginal) return
@@ -203,7 +208,7 @@ function configureMapSeat(player: number, field: 'civilization' | 'difficulty', 
     pendingOriginal.configure(player, field, value)
     chooseLayout(teamLayout())
   }
-  catch (error) { seedError.set(error instanceof Error ? error.message : 'Invalid player choice.') }
+  catch (error) { seedError.set(error instanceof Error ? error.message : label('problem.player')) }
 }
 function startingStock(resources: SkirmishResources): string {
   const { settlers, goods } = RESOURCE_PRESETS[resources]
@@ -216,7 +221,7 @@ function configureMapOpening(field: 'resources' | 'army', value: string): void {
     pendingOriginal.configureOpening(field, value)
     chooseLayout(teamLayout())
   }
-  catch (error) { seedError.set(error instanceof Error ? error.message : 'Invalid starting settlement.') }
+  catch (error) { seedError.set(error instanceof Error ? error.message : label('problem.opening')) }
 }
 function startOriginal(): void {
   if (!pendingOriginal) return
@@ -237,7 +242,7 @@ function startOriginal(): void {
     }
     loaded?.session.dispose()
     cancelMap()
-    seedError.set(error instanceof Error ? error.message : 'Could not start this map.')
+    seedError.set(error instanceof Error ? error.message : label('problem.startMap'))
   }
 }
 const battleProgress = state<number | null>(null)
@@ -264,19 +269,12 @@ function confirmDemolition(): void {
 const keybinds = state(readKeybinds())
 const keybindRows = derived(() => KEYBIND_ACTIONS.map(action => ({
   action,
-  label: KEYBIND_LABELS[action],
+  label: label('keybind.' + action, KEYBIND_LABELS[action]),
   key: keybinds()[action].toUpperCase(),
 })))
 const rebinding = state<KeybindAction | null>(null)
 const fullscreen = state(false)
-const jukeboxTracks: readonly { id: JukeboxTrack, label: string }[] = [
-  { id: 'auto', label: 'Auto' },
-  { id: 'roman', label: 'Roman' },
-  { id: 'egyptian', label: 'Egyptian' },
-  { id: 'asian', label: 'Asian' },
-  { id: 'amazon', label: 'Amazon' },
-  { id: 'battle', label: 'Battle' },
-]
+const jukeboxTracks: readonly JukeboxTrack[] = ['auto', 'roman', 'egyptian', 'asian', 'amazon', 'battle']
 function toggleFullscreen(): void {
   const doc = document as Document & { webkitFullscreenElement?: Element }
   if (doc.fullscreenElement || doc.webkitFullscreenElement) {
@@ -325,9 +323,9 @@ async function downloadBattleCard(): Promise<void> {
     soldiers: v.score?.soldiers ?? 0,
     goldBars: v.score?.goldBars ?? 0,
     territoryTiles: v.score?.ownedTiles ?? 0,
-    deedSummary: `Royal Deeds: ${summary.unlockedCount}/${summary.totalCount} (${summary.points} pts)`,
+    deedSummary: t('card.deeds', locale(), { done: summary.unlockedCount, total: summary.totalCount, points: summary.points }),
   })
-  if (!blob) { scoreNotice.set('Could not render Battle Card PNG on this device.'); return }
+  if (!blob) { scoreNotice.set(label('card.failed')); return }
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
@@ -336,7 +334,7 @@ async function downloadBattleCard(): Promise<void> {
   link.click()
   link.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1500)
-  scoreNotice.set('Downloaded 1200x630 Battle Chronicle Card PNG!')
+  scoreNotice.set(label('card.done'))
 }
 async function copySeedChallengeLink(): Promise<void> {
   const v = view()
@@ -348,7 +346,7 @@ async function copySeedChallengeLink(): Promise<void> {
   })
   try {
     await navigator.clipboard.writeText(link)
-    scoreNotice.set(`Copied Seed #${v.seed} Challenge Link! Send it to a friend to race the exact same map.`)
+    scoreNotice.set(t('card.seedLink', locale(), { seed: v.seed }))
   }
   catch {
     scoreNotice.set(link)
@@ -404,7 +402,7 @@ function launchDailyPuzzle(): void {
     localGame().startDailyPuzzle(pz)
     finishLaunch()
   }
-  catch (error) { seedError.set(error instanceof Error ? error.message : 'Could not launch today\'s Daily Puzzle.') }
+  catch (error) { seedError.set(error instanceof Error ? error.message : label('problem.puzzle')) }
 }
 function launchDailyChallenge(dateOverride?: string): void {
   try {
@@ -416,7 +414,7 @@ function launchDailyChallenge(dateOverride?: string): void {
     localGame().startDailyChallenge(spec)
     finishLaunch()
   }
-  catch (error) { seedError.set(error instanceof Error ? error.message : 'Could not launch today\'s Daily Challenge.') }
+  catch (error) { seedError.set(error instanceof Error ? error.message : label('problem.daily')) }
 }
 async function requestRematch(): Promise<void> {
   if (!room || rematching()) return
@@ -425,7 +423,7 @@ async function requestRematch(): Promise<void> {
     const next = await rematchMatch(room)
     navigate(`/multiplayer?join=${encodeURIComponent(next.code)}`, { reload: true })
   }
-  catch (err) { scoreError.set(err instanceof Error ? err.message : 'Could not create rematch.') }
+  catch (err) { scoreError.set(err instanceof Error ? err.message : label('problem.rematch')) }
   finally { rematching.set(false) }
 }
 const savedCampaign = useLocalStorage<(CampaignProgressSnapshot & { lastGroup?: string, bestTimes?: Record<string, number> }) | null>('settlers-gold-campaign-progress', null)
@@ -503,9 +501,9 @@ async function reviewPendingScenario(): Promise<void> {
     customScenarioText.set(json)
     const { deadline } = readGoals(doc.mission)
     const goals = doc.mission?.objectives.filter(o => o.player === 1).map(o => o.text) ?? []
-    editorMap.set([`${doc.name} (${doc.width} x ${doc.height})`, ...goals, deadline ? `${deadline} min limit` : ''].filter(Boolean).join(' · '))
+    editorMap.set([`${doc.name} (${doc.width} x ${doc.height})`, ...goals, deadline ? t('custom.limit', locale(), { n: deadline }) : ''].filter(Boolean).join(' · '))
   }
-  catch (error) { seedError.set(error instanceof Error ? error.message : 'Could not read the editor map.') }
+  catch (error) { seedError.set(error instanceof Error ? error.message : label('problem.editor')) }
 }
 function editScenario(json: string): void {
   cancelMap()
@@ -580,7 +578,7 @@ function selectSetupTab(tab: ReturnType<typeof setupTab>): void {
   }
 }
 function localGame(): Game {
-  if (!game) throw new Error('The settlement is not ready.')
+  if (!game) throw new Error(label('problem.notReady'))
   return game
 }
 function finishLaunch(): void {
@@ -606,7 +604,7 @@ async function launchHighMeadow(): Promise<void> {
   catch (error) {
     if (signal.aborted) return
     battleProgress.set(null)
-    seedError.set(error instanceof Error ? error.message : 'Could not prepare High Meadow.')
+    seedError.set(error instanceof Error ? error.message : label('problem.meadow'))
   }
 }
 function launchSkirmish(): void {
@@ -628,7 +626,7 @@ function launchSkirmish(): void {
     finishLaunch()
     if (skirmishArmy() === 'patrol') showArmy()
   }
-  catch (error) { seedError.set(error instanceof Error ? error.message : 'Could not start skirmish.') }
+  catch (error) { seedError.set(error instanceof Error ? error.message : label('problem.skirmish')) }
 }
 const campaignHeroic = state(false)
 const classicMapLoading = state('')
@@ -643,7 +641,7 @@ async function launchClassicMap(slug: string): Promise<void> {
   }
   catch (error) {
     if (signal.aborted) return
-    seedError.set(error instanceof Error ? error.message : 'Could not load classic 1998 map.')
+    seedError.set(error instanceof Error ? error.message : label('problem.classic'))
   }
   finally {
     if (classicMapLoading() === slug) classicMapLoading.set('')
@@ -660,7 +658,7 @@ function launchCampaign(slotOverride?: string): void {
   catch (error) {
     setupTab.set('campaigns')
     confirmRestart.set(true)
-    seedError.set(error instanceof Error ? error.message : 'Could not start campaign mission.')
+    seedError.set(error instanceof Error ? error.message : label('problem.campaign'))
   }
 }
 function playNextMission(): void {
@@ -702,7 +700,7 @@ async function launchCustomScenario(): Promise<void> {
     await localGame().loadScenario(importScenario(customScenarioText(), GOLD_ENGINEERING), 1)
     finishLaunch()
   }
-  catch (error) { seedError.set(error instanceof Error ? error.message : 'Invalid scenario JSON.') }
+  catch (error) { seedError.set(error instanceof Error ? error.message : label('problem.json')) }
 }
 async function onDemoFile(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
@@ -784,7 +782,7 @@ function reviewInstallMap(id: string): void {
     pendingOriginal = prepareUserS3Map(bytes, path)
     chooseLayout(0)
   }
-  catch (error) { seedError.set(error instanceof Error ? error.message : 'Could not open that original map.') }
+  catch (error) { seedError.set(error instanceof Error ? error.message : label('problem.original')) }
 }
 function openMatchedCampaignMap(): void {
   const hit = matchedCampaignOriginalMap()
@@ -805,7 +803,7 @@ async function onOriginalMapUpload(event: Event): Promise<void> {
     pendingOriginal = prepareUserS3Map(bytes, file.name)
     chooseLayout(0)
   }
-  catch (error) { if (!signal.aborted) seedError.set(error instanceof Error ? error.message : 'Could not read map file.') }
+  catch (error) { if (!signal.aborted) seedError.set(error instanceof Error ? error.message : label('problem.mapFile')) }
   finally { if (input) input.value = '' }
 }
 const REQUESTED_CIV_LANDSCAPE: Record<string, { race: Race, landscape: Landscape }> = {
@@ -916,7 +914,7 @@ async function openWhisperInPlay(friend: FriendItem): Promise<void> {
     whisperMessages.set(res.messages)
     chatFriends.update(list => list.map(f => f.userId === friend.userId ? { ...f, unreadMessages: 0 } : f))
   }
-  catch (err) { chatProblem.set(err instanceof Error ? err.message : 'Could not load whispers.') }
+  catch (err) { chatProblem.set(err instanceof Error ? err.message : label('comms.whisperLoadFail')) }
 }
 async function sendWhisperInPlay(): Promise<void> {
   const friend = activeWhisperFriend()
@@ -935,7 +933,7 @@ async function sendWhisperInPlay(): Promise<void> {
     whisperMessages.set(res.messages)
     whisperDraft.set('')
   }
-  catch (err) { chatProblem.set(err instanceof Error ? err.message : 'Could not send whisper.') }
+  catch (err) { chatProblem.set(err instanceof Error ? err.message : label('comms.whisperSendFail')) }
   finally { whisperSending.set(false) }
 }
 async function addMatchPlayerAsFriend(userId?: number | null): Promise<void> {
@@ -944,7 +942,7 @@ async function addMatchPlayerAsFriend(userId?: number | null): Promise<void> {
     await sendFriendRequest({ userId })
     friendReqSent.update(ids => [...ids, userId])
   }
-  catch (err) { chatProblem.set(err instanceof Error ? err.message : 'Could not send friend request.') }
+  catch (err) { chatProblem.set(err instanceof Error ? err.message : label('comms.requestFail')) }
 }
 function sendLocalCommand(rawOverride?: string): void {
   const raw = (rawOverride ?? localDraft()).trim()
@@ -952,7 +950,7 @@ function sendLocalCommand(rawOverride?: string): void {
   const parsed = parseSmartChatInput(raw, game?.chatSitrep() ?? null)
   if (parsed.kind === 'empty') return
   if (parsed.kind === 'sandbox') {
-    const msg = game?.runSandboxCommand(parsed.command, requestedMode === 'daily' || view().seed === todayChallenge.seed) ?? 'Start a settlement first.'
+    const msg = game?.runSandboxCommand(parsed.command, requestedMode === 'daily' || view().seed === todayChallenge.seed) ?? label('comms.startFirst')
     localNotes.update(list => [...list.slice(-39), { id: Date.now() + Math.random(), time: view().time, text: msg, pin: null }])
     infoFeed.push(msg, 'info'); infoFeedItems.set(infoFeed.visible())
   }
@@ -1025,14 +1023,14 @@ function receiveChat(incoming: ChatHistory): void {
     const muted = chatMuted()
     for (const msg of latest.all) {
       if (msg.id > lastToastAllId && msg.player !== meId && !muted.includes(msg.player)) {
-        const who = seats.find(s => s.player === msg.player)?.name ?? 'Commander'
-        pushChatToast(who, 'All', msg.text)
+        const who = seats.find(s => s.player === msg.player)?.name ?? label('comms.commander')
+        pushChatToast(who, label('chat.all', 'All'), msg.text)
       }
     }
     for (const msg of latest.team) {
       if (msg.id > lastToastTeamId && msg.player !== meId && !muted.includes(msg.player)) {
-        const who = seats.find(s => s.player === msg.player)?.name ?? 'Ally'
-        pushChatToast(who, 'Team', msg.text)
+        const who = seats.find(s => s.player === msg.player)?.name ?? label('map.ally')
+        pushChatToast(who, label('comms.team'), msg.text)
       }
     }
   }
@@ -1098,7 +1096,7 @@ async function sendChat(event?: KeyboardEvent, overrideDraft?: string): Promise<
   const rawDraft = overrideDraft ?? chatDraft()
   const parsed = parseSmartChatInput(rawDraft, game?.chatSitrep() ?? null)
   if (parsed.kind === 'sandbox') {
-    chatProblem.set(game?.runSandboxCommand(parsed.command, requestedMode === 'daily' || view().seed === todayChallenge.seed) ?? 'Sandbox commands are solo-only.')
+    chatProblem.set(game?.runSandboxCommand(parsed.command, requestedMode === 'daily' || view().seed === todayChallenge.seed) ?? label('comms.soloOnly'))
     if (!overrideDraft) chatDrafts.update(drafts => ({ ...drafts, [chatScope()]: '' }))
     return
   }
@@ -1276,13 +1274,13 @@ function addCargo(): void {
   const plan = tradePlan()
   const good = tradeGood(), amount = tradeRepeat() ? -1 : Number(tradeQuantity())
   if (!tradeRepeat() && (!Number.isInteger(amount) || amount < 1 || amount > 10000)) {
-    tradeError.set('Enter a whole number from 1 to 10,000.')
+    tradeError.set(label('trade.wholeNumber'))
     return
   }
   const orders = [...plan.orders]
   const index = orders.findIndex(row => row.good === good)
   if (index !== -1) orders[index] = { good, amount }
-  else if (orders.length >= 32) { tradeError.set('A route holds up to 32 orders.'); return }
+  else if (orders.length >= 32) { tradeError.set(label('trade.limit')); return }
   else orders.push({ good, amount })
   tradePlan.set({ ...plan, orders })
   tradeError.set('')
@@ -1668,7 +1666,7 @@ function displayCopies(list: SaveInfo[]): void {
 function toggleAutoSave(): void {
   const next = !autoSaveEnabled()
   autoSaveScheduler.setEnabled(next); autoSaveEnabled.set(next)
-  infoFeed.push(next ? 'Periodic 15-minute autosave enabled.' : 'Periodic 15-minute autosave disabled.', 'save')
+  infoFeed.push(next ? label('saves.autoEnabled') : label('saves.autoDisabled'), 'save')
   infoFeedItems.set(infoFeed.visible())
 }
 async function saveToSlot(slot: number): Promise<void> {
@@ -1686,7 +1684,7 @@ async function saveToSlot(slot: number): Promise<void> {
         .then(async s => { if (s) cloudSlots.set(await fetchCloudSaveSlots()) })
         .catch(() => {})
     }
-    saveNotice.set(slot === AUTOSAVE_SLOT ? 'Autosave slot updated.' : `Saved to Slot ${slot}.`)
+    saveNotice.set(slot === AUTOSAVE_SLOT ? label('saves.autoUpdated') : t('saves.savedTo', locale(), { n: slot }))
   }
   catch (error) { if (active === library) saveProblem(error) }
   finally { if (active === library) savingCopy.set(false) }
@@ -1705,9 +1703,9 @@ async function syncCloudSlot(slot: number): Promise<void> {
       tick: Math.round(view().score?.total ?? 0),
       payload: JSON.stringify(copy),
     })
-    if (!saved) throw new Error('Cloud save sync unavailable right now.')
+    if (!saved) throw new Error(label('saves.cloudDown'))
     cloudSlots.set(await fetchCloudSaveSlots())
-    saveNotice.set(`Synced "${view().map}" to Cloud Slot ${slot}.`)
+    saveNotice.set(t('saves.synced', locale(), { map: mapTitle(), n: slot }))
   }
   catch (error) { saveProblem(error) }
   finally { savingCopy.set(false) }
@@ -1718,7 +1716,7 @@ async function loadCloudSlot(slot: number): Promise<void> {
   savingCopy.set(true); clearPreview()
   try {
     const rec = await fetchCloudSaveSlot(slot)
-    if (!rec) throw new Error(`Cloud Slot ${slot} is empty.`)
+    if (!rec) throw new Error(t('saves.cloudEmpty', locale(), { n: slot }))
     const copy = await readSaveFile({ size: rec.payload.length, text: async () => rec.payload }, signal)
     if (!signal.aborted) chooseCopy(copy)
   }
@@ -1731,13 +1729,13 @@ async function clearCloudSlot(slot: number): Promise<void> {
   try {
     await deleteCloudSaveSlot(slot)
     cloudSlots.set(await fetchCloudSaveSlots())
-    saveNotice.set(`Removed Cloud Slot ${slot}.`)
+    saveNotice.set(t('saves.cloudRemoved', locale(), { n: slot }))
   }
   catch (error) { saveProblem(error) }
   finally { savingCopy.set(false) }
 }
 function saveProblem(error: unknown): void {
-  saveError.set(error instanceof Error ? error.message : 'Could not access saved games on this device.')
+  saveError.set(error instanceof Error ? error.message : label('saves.noAccess'))
 }
 function clearPreview(): void {
   pendingCopy = null
@@ -1774,13 +1772,13 @@ function beginRecording(): void {
 }
 function stopRecording(): void {
   game?.stopRecording()
-  saveNotice.set('Recording stopped. Download the replay before leaving Play.')
+  saveNotice.set(label('rec.stopped'))
 }
 function exportReplay(): void {
   clearPreview()
   try {
     downloadReplay(localGame().recording())
-    saveNotice.set('Download requested. Check your browser downloads.')
+    saveNotice.set(label('saves.downloaded'))
   }
   catch (error) { saveProblem(error) }
 }
@@ -1795,7 +1793,7 @@ async function watchRecording(input?: Replay): Promise<void> {
   if (!watching()) return
   try {
     const canvas = replayCanvas.current
-    if (!canvas) throw new Error('The replay canvas is unavailable.')
+    if (!canvas) throw new Error(label('rec.noCanvas'))
     const active = localGame()
     viewer = await active.watchReplay(canvas, input ?? active.recording(), value => playback.set(value), replayFailed)
     canvas.focus({ preventScroll: true })
@@ -1894,7 +1892,7 @@ async function changeCopies(remove: boolean): Promise<void> {
     clearPreview()
     saveName.set('')
     if (!remove) autoSaveScheduler.markSaved()
-    saveNotice.set(remove ? 'Copy removed.' : 'Copy saved on this device.')
+    saveNotice.set(remove ? label('saves.copyRemoved') : label('saves.copySaved'))
   }
   catch (error) { if (active === library) saveProblem(error) }
   finally { if (active === library) savingCopy.set(false) }
@@ -1904,7 +1902,7 @@ function exportSave(copy?: SaveCopy): void {
   saveError.set('')
   try {
     downloadSaveCopy(copy ?? localGame().saveCopy(saveName().trim() || view().map, campaignProgress()))
-    saveNotice.set('Download requested. Check your browser downloads.')
+    saveNotice.set(label('saves.downloaded'))
   }
   catch (error) { saveProblem(error) }
 }
@@ -1915,7 +1913,7 @@ async function exportAllSlots(): Promise<void> {
     const copies: SaveCopy[] = []
     for (const row of savedRows()) copies.push(await library.read(row.id))
     downloadSaveArchiveBundle(copies)
-    saveNotice.set(`Exported ${copies.length} saved slot${copies.length === 1 ? '' : 's'} into one portable archive.`)
+    saveNotice.set(tc('saves.exported', copies.length, locale()))
   }
   catch (error) { saveProblem(error) }
   finally { savingCopy.set(false) }
@@ -1979,7 +1977,7 @@ const radialBuildings = derived(() => {
   const cat = view().catalog
   return base.map(item => {
     const match = cat.find(c => c.id === item.id)
-    return { id: item.id, label: match?.name ? match.name.split(' ')[0]! : item.label, image: match?.image || item.fallback }
+    return { id: item.id, label: label('radial.' + item.id, match?.name ? match.name.split(' ')[0]! : item.label), image: match?.image || item.fallback }
   })
 })
 const radialOpen = state(false)
@@ -2115,7 +2113,7 @@ async function watchHallOfFameReplay(id: number): Promise<void> {
     showSaves.set(true); game.playUiSound('menu-open')
     replayTab.set(true)
     await watchRecording(parsed)
-    saveNotice.set(`Watching Hall of Fame replay: ${res.playerName} on ${res.mapName}.`)
+    saveNotice.set(t('rec.fame', locale(), { name: res.playerName, map: res.mapName }))
   }
   catch (err) {
     showSaves.set(true); game.playUiSound('menu-open')
@@ -2186,7 +2184,7 @@ async function restart(landscape: Landscape): Promise<void> {
   }
   catch (error) {
     if (signal.aborted) return
-    seedError.set(error instanceof Error ? error.message : 'Could not read the map seed.')
+    seedError.set(error instanceof Error ? error.message : label('problem.seed'))
     void nextTick(() => seedInput.current?.focus())
   }
 }
@@ -2299,8 +2297,8 @@ function update(value: Parameters<typeof view.set>[0]): void {
       }).then(res => {
         milestoneBanner.set({
           id: `siege:${res.reportId}`,
-          title: value.outcome === 'won' ? `⚔️ Live Siege Victory — ${siegeDone.title}!` : `🛡️ Siege Repelled at ${siegeDone.title}`,
-          detail: 'Eternal Empire Battle Chronicle & +20% Commander Spoils recorded!',
+          title: t(value.outcome === 'won' ? 'liveSiege.won' : 'liveSiege.lost', locale(), { title: siegeDone.title }),
+          detail: label('liveSiege.recorded'),
         })
       }).catch(() => {})
     }
@@ -2369,7 +2367,7 @@ function update(value: Parameters<typeof view.set>[0]): void {
       void nextTick(() => map.current?.scrollIntoView({ block: 'center', behavior: 'instant' }))
       if (value.outcome === 'won' || value.outcome === 'lost') {
         const persona = heraldForRace(value.civilization)
-        speakHeraldLine(heraldOutcomeLine(persona, value.outcome), `herald.${persona.race}.${value.outcome}`)
+        speakHeraldLine(heraldOutcomeLine(persona, value.outcome, locale()), `herald.${persona.race}.${value.outcome}`)
       }
     }
     if (active) {
@@ -2449,8 +2447,8 @@ function update(value: Parameters<typeof view.set>[0]): void {
       haptic(18)
       milestoneBanner.set({
         id: `deed:${deed.id}`,
-        title: `${deed.icon} Royal Deed: ${deed.title} (+${deed.points} pts)`,
-        detail: `${deed.description} (${deedProgressSummary().unlockedCount}/${ROYAL_DEEDS.length} deeds)`,
+        title: t('deed.done', locale(), { icon: deed.icon, title: deed.title, n: deed.points }),
+        detail: t('deed.count', locale(), { text: deed.description, done: deedProgressSummary().unlockedCount, total: ROYAL_DEEDS.length }),
       })
       clearTimeout(milestoneTimer)
       milestoneTimer = setTimeout(() => milestoneBanner.set(null), 5500)
@@ -2501,7 +2499,7 @@ useEventListener('keydown', (event: KeyboardEvent) => {
     case 'idle-unit': game?.jumpIdleUnit(); break
     case 'filter-wounded': game?.filterWoundedSelection(); break
     case 'turbo-speed': if (!online && turboPrevSpeed === null) { turboPrevSpeed = view().speed || 1; game?.speed(10) } break
-    case 'perf-hud': perfHudOpen.update(v => !v); infoFeed.push(perfHudOpen() ? 'Perf telemetry HUD enabled (F8 / Shift+F3)' : 'Perf telemetry HUD hidden', 'info'); infoFeedItems.set(infoFeed.visible()); break
+    case 'perf-hud': perfHudOpen.update(v => !v); infoFeed.push(perfHudOpen() ? label('feed.perfOn') : label('feed.perfOff'), 'info'); infoFeedItems.set(infoFeed.visible()); break
     case 'codex': openCodex(); break
     case 'radial-wheel': if (radialOpen()) closeRadialWheel(); else openRadialWheel(); break
     case 'quick-cast': {
@@ -2555,9 +2553,9 @@ async function startPlay(): Promise<void> {
       }
       const own = info.seats.find(seat => seat.player === info.you)
       const rivals = info.seats.filter(seat => seat.team !== own?.team)
-      opponent.set(rivals.length === 1 ? rivals[0]!.name : rivals.length + ' rivals')
-      const position = castlePosition(info.setup.kind === 'duel', info.you)
-      onlineSeat.set(info.setup.kind === 'duel' ? position : position + ' · Team ' + own?.team)
+      opponent.set(rivals.length === 1 ? rivals[0]!.name : t('match.rivals', locale(), { n: rivals.length }))
+      const seat = castlePosition(info.setup.kind === 'duel', info.you), position = label('seat.' + seat.toLowerCase(), seat)
+      onlineSeat.set(info.setup.kind === 'duel' ? position : position + ' · ' + t('chat.team', locale(), { n: own?.team ?? 0 }))
       chatLifetime = signal
       signal.addEventListener('abort', cancelChatRetry, { once: true })
       chatInfo.set(info)
@@ -2587,12 +2585,12 @@ useInterval(() => {
     autoSaveScheduler.markSaved(now)
     const ctrl = new AbortController()
     void openBrowserLibrary(ctrl.signal).then(async lib => {
-      try { await lib.refresh(); await lib.upsert(localGame().saveCopy(slotNameFor(AUTOSAVE_SLOT, view().map), campaignProgress()), 'Autosave'); infoFeed.push('Autosaved settlement to Slot 8.', 'save'); infoFeedItems.set(infoFeed.visible()) }
+      try { await lib.refresh(); await lib.upsert(localGame().saveCopy(slotNameFor(AUTOSAVE_SLOT, view().map), campaignProgress()), 'Autosave'); infoFeed.push(label('saves.autosaved'), 'save'); infoFeedItems.set(infoFeed.visible()) }
       finally { ctrl.abort() }
     }).catch(() => {})
   }
   else {
-    const rem = infoFeed.checkUnsavedReminder(autoSaveScheduler.lastSavedAt, now, 30)
+    const rem = infoFeed.checkUnsavedReminder(autoSaveScheduler.lastSavedAt, now, 30, locale())
     if (rem) infoFeedItems.set(infoFeed.visible(now))
   }
 }, 60_000)
@@ -2624,11 +2622,11 @@ async function recordHallOfFame(forcedOutcome?: 'won' | 'milestone'): Promise<vo
   try {
     const res = await submitHighscore(payload)
     scoreNotice.set(res.duplicate
-      ? `Already recorded at Hall of Fame rank #${res.rank}.`
-      : `Recorded! Hall of Fame rank #${res.rank} (${payload.score.toLocaleString(locale())} pts).`)
+      ? t('fame.already', locale(), { rank: res.rank })
+      : t('fame.recorded', locale(), { rank: res.rank, points: payload.score.toLocaleString(locale()) }))
   }
   catch (error) {
-    scoreError.set(error instanceof Error ? error.message : 'Saved on this device; could not reach the Hall of Fame server.')
+    scoreError.set(error instanceof Error ? error.message : label('fame.offline'))
   }
   finally {
     submittingScore.set(false)
@@ -2639,9 +2637,9 @@ async function saveOnlineMatch(): Promise<void> {
   savingMatch.set(true)
   try {
     const save = await keepMatchSave(room)
-    game?.notify(`Match ${save.code} saved on this device at turn ${save.turn}. Restore it from the lobby if the server loses the match.`)
+    game?.notify(t('match.kept', locale(), { code: save.code, turn: save.turn }))
   }
-  catch (error) { game?.notify(error instanceof Error ? error.message : 'The match could not be saved.') }
+  catch (error) { game?.notify(error instanceof Error ? error.message : label('match.keepFail')) }
   finally { savingMatch.set(false) }
 }
 const FACTION_PORTRAITS: Record<string, string> = {
@@ -2682,8 +2680,8 @@ const heraldAlert = derived(() => evaluateHeraldAlert(heraldPersona(), {
   invaders: view().invaders,
   depletedMines: view().depletedMines.length,
   fightingPowerPercent: view().fightingPower?.homePercent ?? 100,
-}))
-const heraldFullLine = derived(() => heraldAlert()?.line ?? heraldStep().lines(heraldPersona()))
+}, locale()))
+const heraldFullLine = derived(() => heraldAlert()?.line ?? heraldStepLine(heraldStep(), heraldPersona(), locale()))
 const heraldSubtitle = derived(() => typewriterSlice(heraldFullLine(), heraldElapsedMs(), view().accessibility.reduceMotion))
 const heraldDoneCount = derived(() => heraldProgress().completedIds.length)
 let heraldTypeTimer: ReturnType<typeof setInterval> | undefined
@@ -2692,7 +2690,7 @@ let heraldLastTickChar = 0
 
 function speakHeraldLine(line: string, cueId?: string): void {
   const resolvedCue = cueId ?? `herald.${heraldPersona().race}.${heraldStep().id}`
-  speakPlayHeraldLine(line, resolvedCue, heraldVoiceOn, speaking => heraldAudioSpeaking.set(speaking))
+  speakPlayHeraldLine(line, resolvedCue, heraldVoiceOn, speaking => heraldAudioSpeaking.set(speaking), locale())
 }
 
 function restartHeraldTypewriter(): void {
@@ -2743,7 +2741,7 @@ function selectHeraldChapter(index: number): void {
   heraldProgress.set(next)
   saveHeraldProgress(next)
   restartHeraldTypewriter()
-  speakHeraldLine(HERALD_STEPS[clamped]!.lines(heraldPersona()), `herald.${heraldPersona().race}.${HERALD_STEPS[clamped]!.id}`)
+  speakHeraldLine(heraldStepLine(HERALD_STEPS[clamped]!, heraldPersona(), locale()), `herald.${heraldPersona().race}.${HERALD_STEPS[clamped]!.id}`)
 }
 
 function toggleHeraldVoice(): void {
@@ -2790,11 +2788,11 @@ effect(() => {
   if (evaluated.newlyCompleted) {
     heraldProgress.set(evaluated.next)
     saveHeraldProgress(evaluated.next)
-    heraldCelebration.set(`Chapter ${evaluated.newlyCompleted.chapter} Complete · ${evaluated.newlyCompleted.title}`)
+    heraldCelebration.set(t('herald.done', locale(), { n: evaluated.newlyCompleted.chapter, title: label(`herald.${evaluated.newlyCompleted.id}.title`) }))
     clearTimeout(heraldCelebrateTimer)
     heraldCelebrateTimer = setTimeout(() => heraldCelebration.set(null), 3600)
     restartHeraldTypewriter()
-    speakHeraldLine(evaluated.current.lines(heraldPersona()))
+    speakHeraldLine(heraldStepLine(evaluated.current, heraldPersona(), locale()))
   }
 })
 
@@ -2805,7 +2803,7 @@ const shareStatus = state('')
 const shareOutcomeMode = state<ShareOutcomeMode>('chronicle')
 let shareCardBlob: Blob | null = null
 
-const shareCaption = derived(() => formatPlayShareCaption(view(), shareOutcomeMode()))
+const shareCaption = derived(() => formatPlayShareCaption(view(), shareOutcomeMode(), locale()))
 const shareChallengeUrl = derived(() => challengeSeedUrl(typeof location !== 'undefined' ? location.origin : 'https://settlers-remake.app', { seed: view().seed, civ: view().civilization }))
 const shareIntents = derived(() => shareOpen() ? buildSocialIntents({ title: `The Settlers III Remake · ${view().civilization} settlement`, text: shareCaption(), url: shareChallengeUrl() }) : { x: '', bluesky: '', reddit: '', whatsapp: '' })
 
@@ -2814,17 +2812,17 @@ async function openShareSheet(mode: ShareOutcomeMode = 'chronicle'): Promise<voi
   shareStatus.set('')
   shareOpen.set(true)
   const v = view()
-  const blob = await renderPlayShareCard(v, map.current, activeStory()?.chapterTitle ?? (v.map || 'Settlers III Settlement'), mode)
+  const blob = await renderPlayShareCard(v, map.current, activeStory()?.chapterTitle ?? (mapTitle() || label('share.settlement')), mode)
   if (shareCardUrl()) URL.revokeObjectURL(shareCardUrl()!)
   shareCardBlob = blob
   shareCardUrl.set(blob ? URL.createObjectURL(blob) : null)
 }
 function closeShareSheet(): void { shareOpen.set(false) }
-async function triggerNativeShare(): Promise<void> { shareStatus.set(await sharePlayCard(view(), shareCaption(), shareChallengeUrl(), shareCardBlob)) }
-async function copyBragCardImage(): Promise<void> { const msg = await copyPlayCardImage(shareCardBlob); if (msg) shareStatus.set(msg) }
-function downloadBragCard(): void { const msg = downloadPlayCardPng(shareCardUrl(), view()); if (msg) shareStatus.set(msg) }
-async function copyDailySnippet(): Promise<void> { shareStatus.set(await copyPlayDailySnippet(view(), todayChallenge)) }
-async function copyChallengeLink(): Promise<void> { shareStatus.set(await copyPlayText(shareChallengeUrl(), 'Copied Play-My-Seed challenge link!')) }
+async function triggerNativeShare(): Promise<void> { shareStatus.set(await sharePlayCard(view(), shareCaption(), shareChallengeUrl(), shareCardBlob, locale())) }
+async function copyBragCardImage(): Promise<void> { const msg = await copyPlayCardImage(shareCardBlob, locale()); if (msg) shareStatus.set(msg) }
+function downloadBragCard(): void { const msg = downloadPlayCardPng(shareCardUrl(), view(), locale()); if (msg) shareStatus.set(msg) }
+async function copyDailySnippet(): Promise<void> { shareStatus.set(await copyPlayDailySnippet(view(), todayChallenge, locale())) }
+async function copyChallengeLink(): Promise<void> { shareStatus.set(await copyPlayText(shareChallengeUrl(), label('share.seedCopied'), locale())) }
 
 effect(() => {
   const v = view()
@@ -2866,8 +2864,8 @@ onDestroy(() => {
          between pages and falls back to a full load without one, which is what a
          page with its own chrome and game runtime needs. -->
       <div role="main" class="playfield" :style="hud().style" :data-hud-profile="hud().profile">
-        <section class="map-region" aria-label="Settlement map">
-          <canvas ref="island" class="island-map" tabindex="0" role="application" aria-label="Settlement map. Drag with the right button to pan and with the left to mark soldiers, scroll to zoom. Arrow keys select a tile, Enter builds or inspects, Space pauses a single-player game, Escape cancels, H centers and S saves." aria-describedby="map-help" @touchstart="onMapTouchStart($event)" @touchmove="onMapTouchMove($event)" @touchend="clearRadialPress()" @touchcancel="clearRadialPress()">Your browser needs Canvas 2D to play this game.</canvas>
+        <section class="map-region" :aria-label="label('a11y.map')">
+          <canvas ref="island" class="island-map" tabindex="0" role="application" aria-describedby="map-help" @touchstart="onMapTouchStart($event)" @touchmove="onMapTouchMove($event)" @touchend="clearRadialPress()" @touchcancel="clearRadialPress()">{{ label('a11y.noCanvas') }}</canvas>
           <p id="map-help" class="sr-only">{{ label('orders.help') }}</p>
           <div :if="view().bootError" class="boot-problem match-over" role="alert">
             <strong>{{ label('boot.failed') }}</strong>
@@ -2888,7 +2886,7 @@ onDestroy(() => {
           @include('../components/game/GrandCodexDialog')
           @include('../components/game/SocialShareDialog')
           <div :if="rivalPace() && view().outcome === 'playing'" role="status" class="absolute right-3 top-14 z-30 px-3 py-1.5 font-serif text-amber-100 text-xs bg-stone-950/90 border border-amber-400/60 rounded-xl shadow-lg pointer-events-none">
-            ⚔️ Rival Pace: <strong>{{ rivalPace()!.playerName }}</strong> (at {{ Math.floor((view().score?.durationSeconds ?? 0) / 60) }}m: {{ interpolateGhostSplit(rivalPace()!.splits, rivalPace()!, view().score?.durationSeconds ?? 0).expectedScore.toLocaleString('en-US') }} pts) · <span :class="(view().score?.total ?? 0) >= interpolateGhostSplit(rivalPace()!.splits, rivalPace()!, view().score?.durationSeconds ?? 0).expectedScore ? 'text-emerald-300 font-bold' : 'text-amber-300'">{{ (view().score?.total ?? 0) >= interpolateGhostSplit(rivalPace()!.splits, rivalPace()!, view().score?.durationSeconds ?? 0).expectedScore ? '+' : '' }}{{ ((view().score?.total ?? 0) - interpolateGhostSplit(rivalPace()!.splits, rivalPace()!, view().score?.durationSeconds ?? 0).expectedScore).toLocaleString('en-US') }}</span>
+            ⚔️ {{ label('pace.rival') }}: <strong>{{ rivalPace()!.playerName }}</strong> {{ t('pace.at', locale(), { m: Math.floor((view().score?.durationSeconds ?? 0) / 60), points: interpolateGhostSplit(rivalPace()!.splits, rivalPace()!, view().score?.durationSeconds ?? 0).expectedScore.toLocaleString(locale()) }) }} · <span :class="(view().score?.total ?? 0) >= interpolateGhostSplit(rivalPace()!.splits, rivalPace()!, view().score?.durationSeconds ?? 0).expectedScore ? 'text-emerald-300 font-bold' : 'text-amber-300'">{{ (view().score?.total ?? 0) >= interpolateGhostSplit(rivalPace()!.splits, rivalPace()!, view().score?.durationSeconds ?? 0).expectedScore ? '+' : '' }}{{ ((view().score?.total ?? 0) - interpolateGhostSplit(rivalPace()!.splits, rivalPace()!, view().score?.durationSeconds ?? 0).expectedScore).toLocaleString(locale()) }}</span>
           </div>
           <div :if="liveVoiceCaption()" role="status" aria-live="polite" class="absolute left-1/2 top-14 z-30 px-4 py-2 max-w-xl font-serif italic text-amber-100 text-center text-xs bg-stone-950/88 border border-amber-500/55 rounded-xl shadow-xl backdrop-blur-sm pointer-events-none -translate-x-1/2">{{ liveVoiceCaption() }}</div>
           @include('../components/game/RoyalHerald')
@@ -2899,8 +2897,8 @@ onDestroy(() => {
         </section>
 
         <aside class="sidebar" :aria-label="label('a11y.management')">
-          <section class="overview" aria-label="Overview map">
-            <canvas ref="overview" class="overview-map" width="576" height="384" role="application" tabindex="0" :aria-label="label('a11y.overview')">The overview map needs Canvas 2D.</canvas>
+          <section class="overview" :aria-label="label('a11y.overviewName')">
+            <canvas ref="overview" class="overview-map" width="576" height="384" role="application" tabindex="0" :aria-label="label('a11y.overview')">{{ label('a11y.noOverview') }}</canvas>
             <div class="minimap-frame-left" aria-hidden="true"></div>
             <div class="minimap-frame-right" aria-hidden="true"></div>
           </section>
@@ -2910,7 +2908,7 @@ onDestroy(() => {
                 <img :src="menuImage(name, null, menu().main === name)" width="55" height="55" alt="">
                 <span class="sr-only">{{ label('tab.' + name, LABELS[name]) }}</span></button>
             </div>
-            <div class="flex category-list" :aria-label="label('tab.' + menu().main) + ' menus'">
+            <div class="flex category-list" :aria-label="t('a11y.menus', locale(), { name: label('tab.' + menu().main) })">
               <button :for="name in subs()" :key="name" type="button" :aria-label="label('tab.' + name, LABELS[name])" :title="label('tab.' + name, LABELS[name])" :aria-pressed="menu().sub === name" @click="switchMenu(name, true)">
                 <img :src="menuImage(menu().main, name, menu().sub === name)" width="45" height="40" alt="">
                 <span class="sr-only">{{ label('tab.' + name, LABELS[name]) }}</span></button>
@@ -2924,7 +2922,7 @@ onDestroy(() => {
                     <span class="settlement-meta"><span class="settlement-count">{{ view().buildings }} {{ label(view().buildings === 1 ? 'hud.building' : 'hud.buildings') }}</span> · <strong>{{ view().population }}</strong></span>
                   </div>
                   <div class="flex gap-1 items-center justify-between mt-0.5">
-                    <button :if="view().score" type="button" class="score-jump" title="Open Settler Statistics and Hall of Fame submission" @click="menu.set(chooseMenu(openMenu(menu(), 'settlers'), 'statistics'))">Score <strong class="tabular-nums">{{ (view().score?.total ?? 0).toLocaleString(locale()) }}</strong></button>
+                    <button :if="view().score" type="button" class="score-jump" :title="label('score.open')" @click="menu.set(chooseMenu(openMenu(menu(), 'settlers'), 'statistics'))">{{ label('ui.score') }} <strong class="tabular-nums">{{ (view().score?.total ?? 0).toLocaleString(locale()) }}</strong></button>
                     <button type="button" class="open-places open-places-pill" aria-haspopup="dialog" aria-keyshortcuts="G" :disabled="!view().ready" @click="openPlaces()">{{ label('places.open') }} <kbd>G</kbd></button>
                   </div>
                 </div>
@@ -2933,7 +2931,7 @@ onDestroy(() => {
                   @include('../components/game/SidebarMilitary')
                 </section>
                 @include('../components/game/SidebarInspector')
-                <footer class="sidebar-footer">Art &amp; sound: The Settlers III, Blue Byte / Ubisoft (free demo); fan remake · <a href="/credits">Credits</a></footer>
+                <footer class="sidebar-footer">{{ label('footer.art') }} · <a href="/credits">{{ label('guide.credits') }}</a></footer>
               </div>
             </div>
           </div>

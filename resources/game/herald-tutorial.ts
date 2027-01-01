@@ -1,15 +1,14 @@
 import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
+import { t, tc, type SupportedLocale } from './i18n'
 
 export type HeraldMood = 'welcoming' | 'advising' | 'excited' | 'celebrating'
 
 export interface HeraldPersona {
   race: Race
+  /** A proper name, the same in every language. The title and greeting live in the language files under `herald.`. */
   name: string
-  title: string
-  deity: string
   portrait: string
   accent: string
-  greeting: string
 }
 
 export interface HeraldStepSnapshot {
@@ -20,19 +19,17 @@ export interface HeraldStepSnapshot {
   hasRally: boolean
 }
 
+/** One chapter. Its title, button and spoken line are `herald.<id>.title`, `.action` and `.line` in the language files. */
 export interface HeraldStep {
   id: string
   chapter: number
-  title: string
   mood: HeraldMood
   /** Suggested HUD tab or action button to highlight gently. */
   focusTarget: 'buildings' | 'goods' | 'settlers' | 'orders' | 'map'
-  actionLabel: string
   /** Optional building slug to select directly when clicking the step's action button. */
   quickTool?: string
   /** Optional named helper action ('survey' | 'sweep' | 'rally' | 'formation' | 'share'). */
   quickAction?: 'survey' | 'sweep' | 'rally' | 'formation' | 'share'
-  lines: (persona: HeraldPersona) => string
   check: (snap: HeraldStepSnapshot) => boolean
 }
 
@@ -40,38 +37,26 @@ export const HERALD_PERSONAS: Record<Race, HeraldPersona> = {
   roman: {
     race: 'roman',
     name: 'Marcus',
-    title: 'Roman Master Architect',
-    deity: 'Jupiter',
     portrait: '/images/advisors/roman-herald.webp',
     accent: '#e8b34a',
-    greeting: 'Salve, Governor! Jupiter watches from Olympus — let us raise a proud Roman colony from timber and stone.',
   },
   egyptian: {
     race: 'egyptian',
     name: 'Imhotep',
-    title: 'Royal Scribe of the Nile',
-    deity: 'Horus',
     portrait: '/images/advisors/egyptian-herald.webp',
     accent: '#5ea8f5',
-    greeting: 'May Horus light our shores! Every granary, quarry, and temple begins with a single true cornerstone.',
   },
   asian: {
     race: 'asian',
     name: 'Master Shen',
-    title: 'Imperial Strategist',
-    deity: 'Ch\'ih-Yu',
     portrait: '/images/advisors/asian-herald.webp',
     accent: '#52c48c',
-    greeting: 'Peace and balance, Commander. Ch\'ih-Yu rewards harmony between forest, forge, and disciplined steel.',
   },
   amazon: {
     race: 'amazon',
     name: 'Lyra',
-    title: 'Highland Pathfinder',
-    deity: 'Q\'nqüra',
     portrait: '/images/advisors/amazon-herald.webp',
     accent: '#7cd458',
-    greeting: 'Well met under the canopy! Q\'nqüra guides swift hands — let us weave our forest stronghold with grace.',
   },
 }
 
@@ -79,67 +64,49 @@ export const HERALD_STEPS: readonly HeraldStep[] = [
   {
     id: 'timber',
     chapter: 1,
-    title: 'Raise Your Timber Chain',
     mood: 'welcoming',
     focusTarget: 'buildings',
-    actionLabel: 'Select Woodcutter',
     quickTool: 'woodcutter',
-    lines: p => `${p.greeting} Start by placing a Woodcutter's Hut beside the forest edge — carriers will haul every plank by hand!`,
     check: s => s.buildings.some(b => b.type === 'woodcutter'),
   },
   {
     id: 'sawmill',
     chapter: 2,
-    title: 'Mill Planks & Cut Stone',
     mood: 'advising',
     focusTarget: 'buildings',
-    actionLabel: 'Select Sawmill',
     quickTool: 'sawmill',
-    lines: () => 'Splendid! Fresh logs will soon stack by the door. Now place a Sawmill nearby — and a Forester if you want endless timber.',
     check: s => s.buildings.some(b => b.type === 'sawmill'),
   },
   {
     id: 'residence',
     chapter: 3,
-    title: 'Quarry Stone & Welcome Settlers',
     mood: 'advising',
     focusTarget: 'buildings',
-    actionLabel: 'Select Stonecutter',
     quickTool: 'stonecutter',
-    lines: () => 'Every great settlement thrives on stone and busy hands. Place a Stonecutter near boulders or raise a Residence to grow your workforce.',
     check: s => s.buildings.some(b => b.type === 'stonecutter' || b.type === 'small-residence' || b.type === 'medium-residence'),
   },
   {
     id: 'prospect',
     chapter: 4,
-    title: 'Prospect the Mountain Ridges',
     mood: 'excited',
     focusTarget: 'settlers',
-    actionLabel: 'Survey Ridge',
     quickAction: 'survey',
-    lines: p => `Now look toward the grey mountain slopes! Send a Geologist to strike for coal, iron, and gold — ${p.deity} favors rich veins.`,
     check: s => s.signs > 0 || s.buildings.some(b => b.type.endsWith('-mine')),
   },
   {
     id: 'steel',
     chapter: 5,
-    title: 'Forge Weapons & Muster Troops',
     mood: 'excited',
     focusTarget: 'buildings',
-    actionLabel: 'Select Barracks',
     quickTool: 'barracks',
-    lines: () => 'Iron and coal forge the shields of your realm. Build a Barracks or Guard Tower to train soldiers and secure your frontiers!',
     check: s => s.buildings.some(b => b.type === 'barracks' || b.type === 'guard-tower' || b.type === 'small-tower' || b.type === 'large-tower'),
   },
   {
     id: 'share-legacy',
     chapter: 6,
-    title: 'Claim Territory & Share Your Chronicle',
     mood: 'celebrating',
     focusTarget: 'orders',
-    actionLabel: 'Share Postcard',
     quickAction: 'share',
-    lines: p => `Magnificent work! Your colony stands proud under ${p.deity}'s gaze. Snap a Chronicle Postcard anytime with F9 or command formations from Orders!`,
     check: s => s.buildings.length >= 6 && s.soldiers >= 1,
   },
 ]
@@ -181,6 +148,14 @@ export function saveHeraldProgress(progress: HeraldProgress): void {
 export function heraldForRace(race: string | undefined): HeraldPersona {
   if (race === 'egyptian' || race === 'asian' || race === 'amazon' || race === 'roman') return HERALD_PERSONAS[race]
   return HERALD_PERSONAS.roman
+}
+
+/** What the Herald says for a chapter, in the player's language. */
+export function heraldStepLine(step: HeraldStep, persona: HeraldPersona, locale: SupportedLocale = 'en'): string {
+  return t(`herald.${step.id}.line`, locale, {
+    greeting: t(`herald.greeting.${persona.race}`, locale),
+    deity: t(`deity.${persona.race}`, locale),
+  })
 }
 
 /**
@@ -235,14 +210,15 @@ export interface HeraldAlert {
 export function evaluateHeraldAlert(
   persona: HeraldPersona,
   telemetry: { invaders: number, depletedMines: number, fightingPowerPercent: number },
+  locale: SupportedLocale = 'en',
 ): HeraldAlert | null {
   if (telemetry.invaders > 0) {
     return {
       id: `invaders:${telemetry.invaders > 3 ? 'wave' : 'scout'}`,
       mood: 'urgent',
-      title: 'Border Under Threat!',
-      line: `To arms! ${telemetry.invaders} hostile soldier${telemetry.invaders === 1 ? '' : 's'} crossed our frontier — rally our troops immediately!`,
-      actionLabel: 'Jump to Threat',
+      title: t('herald.invaders.title', locale),
+      line: tc('herald.invaders.line', telemetry.invaders, locale),
+      actionLabel: t('herald.invaders.action', locale),
       actionKind: 'invader',
     }
   }
@@ -250,9 +226,9 @@ export function evaluateHeraldAlert(
     return {
       id: `dry-mines:${telemetry.depletedMines}`,
       mood: 'advising',
-      title: 'Exhausted Mine Vein',
-      line: `${telemetry.depletedMines} mine${telemetry.depletedMines === 1 ? ' has' : 's have'} tapped dry. Salvage the timber and stone, and send a Geologist to a fresh ridge.`,
-      actionLabel: 'Salvage Mines',
+      title: t('herald.mines.title', locale),
+      line: tc('herald.mines.line', telemetry.depletedMines, locale),
+      actionLabel: t('herald.mines.action', locale),
       actionKind: 'mines',
     }
   }
@@ -260,9 +236,9 @@ export function evaluateHeraldAlert(
     return {
       id: 'kampfkraft-120',
       mood: 'celebrating',
-      title: 'Golden Legion Morale',
-      line: `Gleaming gold fills our vaults! ${persona.deity}'s warriors now strike at ${telemetry.fightingPowerPercent}% fighting power — a proud moment worth sharing!`,
-      actionLabel: 'Share Chronicle',
+      title: t('herald.morale.title', locale),
+      line: t('herald.morale.line', locale, { deity: t(`deity.${persona.race}`, locale), percent: telemetry.fightingPowerPercent }),
+      actionLabel: t('herald.morale.action', locale),
       actionKind: 'share',
     }
   }
@@ -270,11 +246,8 @@ export function evaluateHeraldAlert(
 }
 
 /** Returns a faction-flavored Herald epilogue toast for the Victory or Defeat Chronicle screen. */
-export function heraldOutcomeLine(persona: HeraldPersona, outcome: 'won' | 'lost'): string {
-  if (outcome === 'won') {
-    return `${persona.name}: "Glory to ${persona.deity}! Every plank, loaf, and sword brought us to triumph — share your Chronicle Card with fellow commanders!"`
-  }
-  return `${persona.name}: "A hard lesson on the frontier, Governor. Hold the high ground, fortify early, and ${persona.deity} shall see us victorious next time."`
+export function heraldOutcomeLine(persona: HeraldPersona, outcome: 'won' | 'lost', locale: SupportedLocale = 'en'): string {
+  return t(`herald.${outcome}`, locale, { name: persona.name, deity: t(`deity.${persona.race}`, locale) })
 }
 
 /**

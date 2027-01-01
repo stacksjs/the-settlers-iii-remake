@@ -7,11 +7,11 @@
   <button :if="view().plotSuggestion" type="button" class="place-suggested primary-button" @click="game?.claimSuggested()">{{ label('plot.confirm') }} ({{ view().plotSuggestion?.x }}, {{ view().plotSuggestion?.y }})</button>
   <button :if="view().suggestedBuilding" type="button" class="place-suggested primary-button" @click="game?.placeSuggested()">{{ t('play.place', locale(), { name: view().suggestedBuilding }) }}</button>
   <div :if="view().placementHint" class="placement-hud" :data-allowed="view().placementHint?.allowed ? 'yes' : 'no'" role="status">
-    <strong>{{ view().placementHint?.allowed ? (view().placementHint?.name + ' · Click to build (Shift+Click for multiple)') : (view().placementHint?.name + ' · ' + (view().placementHint?.reason ?? 'Blocked')) }}</strong>
+    <strong>{{ view().placementHint?.allowed ? t('hint.build', locale(), { name: view().placementHint?.name ?? '' }) : (view().placementHint?.name + ' · ' + (view().placementHint?.reason ?? label('hint.blocked'))) }}</strong>
     <span :if="view().placementHint?.yieldSummary" class="inline-block ml-1 px-1.5 py-0.5 font-bold text-[10px] rounded" :class="view().placementHint?.yieldRating === 'rich' ? 'bg-emerald-950/80 text-emerald-200 border border-emerald-400/50' : view().placementHint?.yieldRating === 'fair' ? 'bg-amber-950/80 text-amber-200 border border-amber-400/50' : 'bg-red-950/80 text-red-200 border border-red-400/50'">{{ view().placementHint?.yieldGrade ? view().placementHint?.yieldGrade + ' · ' : '' }}{{ view().placementHint?.yieldSummary }}</span>
     <span class="placement-costs">
       <span :for="c in (view().placementHint?.costs ?? [])" :key="c.good" :data-short="c.have < c.need ? 'yes' : 'no'">{{ stockName(c.good) }} {{ c.have }}/{{ c.need }}</span>
-      <button :if="view().placementHint?.allowed" type="button" class="ml-2 text-button" @click="game?.stakeBuildRow(3)">Stake 3× Row</button>
+      <button :if="view().placementHint?.allowed" type="button" class="ml-2 text-button" @click="game?.stakeBuildRow(3)">{{ label('hint.stake') }}</button>
     </span>
   </div>
   <button :if="view().surveySuggested" type="button" class="place-suggested primary-button" @click="game?.placeSuggested()">{{ label('play.survey') }}</button>
@@ -20,6 +20,6 @@
   <span :if="view().armySetup && !selectedTool()" class="tutorial-tip">{{ t('play.builder', locale(), { n: view().armySetup?.builderLimit ?? 0 }) }}<span :if="view().armySetup?.carrierRatio"> {{ t('play.ratio', locale(), { n: view().armySetup?.carrierRatio ?? 0 }) }}</span></span>
   <span :if="view().goalProgress" class="tabular-nums goal-progress">{{ label(view().goalProgress?.label ?? '') }} {{ view().goalProgress?.value }}</span>
   <button :if="view().training && !selectedTool()" type="button" class="place-suggested primary-button" data-training-open @click="openTraining()">{{ view().training?.completed }}/{{ view().training?.total }} · {{ view().training?.title }}</button>
-  <span :if="!view().training && !view().tutorialTip && !view().goalProgress && !view().rescue && view().map !== 'Generated landscape'">{{ view().map === 'Original tutorial map' ? 'Original T1 tutorial map from the Amazons demo' : view().map === 'Computer rival' ? 'A computer economy and army grow to the east by the same rules' : view().map === 'Imported map' ? (view().objectives.length ? 'Map loaded from your device' : 'Sandbox · No victory conditions') : view().map === 'Custom scenario' ? 'Map editor scenario' : 'Generated landscape' }}</span>
+  <span :if="!view().training && !view().tutorialTip && !view().goalProgress && !view().rescue && view().map !== 'Generated landscape'">{{ label(view().map === 'Original tutorial map' ? 'mapName.tutorialNote' : view().map === 'Computer rival' ? 'mapName.rivalNote' : view().map === 'Imported map' ? (view().objectives.length ? 'mapName.importedNote' : 'mapName.sandboxNote') : view().map === 'Custom scenario' ? 'mapName.scenarioNote' : 'mapName.generated') }}</span>
   <span class="map-seed" :if="view().seed !== null">{{ t('play.seed', locale(), { seed: view().seed ?? 0 }) }}</span>
 </div>

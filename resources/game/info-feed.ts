@@ -2,6 +2,8 @@
  * Floating in-field Info Feed and live Performance Telemetry HUD helpers
  * (matching monogameSettlers' InfoFeed.cs & PerfStats.cs).
  */
+import { t, type SupportedLocale } from './i18n'
+
 export type InfoFeedCategory = 'info' | 'combat' | 'economy' | 'diplomacy' | 'save'
 
 export interface InfoFeedItem {
@@ -65,7 +67,7 @@ export function createInfoFeed(maxItems = 5, ttlMs = 30_000) {
   }
 
   /** Emits a gentle reminder every 30 minutes of real time since the last manual/auto save. */
-  function checkUnsavedReminder(lastSavedAt: number, now = Date.now(), everyMinutes = 30): InfoFeedItem | null {
+  function checkUnsavedReminder(lastSavedAt: number, now = Date.now(), everyMinutes = 30, locale: SupportedLocale = 'en'): InfoFeedItem | null {
     const elapsedMin = Math.floor((now - lastSavedAt) / 60_000)
     if (elapsedMin < everyMinutes) {
       lastUnsavedReminderMin = 0
@@ -74,7 +76,7 @@ export function createInfoFeed(maxItems = 5, ttlMs = 30_000) {
     const bucket = Math.floor(elapsedMin / everyMinutes) * everyMinutes
     if (bucket <= lastUnsavedReminderMin) return null
     lastUnsavedReminderMin = bucket
-    return push(`Not saved for ${bucket} minutes — open Saves or enable 15m autosave.`, 'save', undefined, now)
+    return push(t('saves.reminder', locale, { n: bucket }), 'save', undefined, now)
   }
 
   function clear(): void {

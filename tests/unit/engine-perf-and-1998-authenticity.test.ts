@@ -182,7 +182,7 @@ describe('Engine optimizations, cast shadows, 1998 spatial audio, and HUD authen
     const ctrlSrc = readFileSync(resolve(ROOT, 'resources/game/controller.ts'), 'utf8')
     expect((ctrlSrc.match(/overview\?\.addEventListener\('contextmenu'/g) ?? []).length).toBe(1)
     expect(ctrlSrc).toContain('audioScheduler.playBuildingSignature(')
-    expect(ctrlSrc).toContain('Under construction ')
+    expect(ctrlSrc).toContain("say('hover.building'")
     expect(ctrlSrc).toContain('rule.garrison.infantry + rule.garrison.bowmen')
     expect(ctrlSrc).not.toContain('${garrisonCount}/${rule.garrison}')
 

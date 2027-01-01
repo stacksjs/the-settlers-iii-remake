@@ -38,7 +38,7 @@ describe('Gold Wave 15 — Replay hotkeys, Royal Deeds UI, Minimap march, Constr
   test('Royal Deeds Trophy UI is exposed across Grand Codex, Hall of Fame web, and Native Highscores', () => {
     const codex = readFileSync(join(ROOT, 'resources/components/game/GrandCodexDialog.stx'), 'utf8')
     expect(codex).toContain("codexTab() === 'deeds'")
-    expect(codex).toContain('Royal Deeds')
+    expect(codex).toContain("label('codex.deeds')")
 
     const highscores = readFileSync(join(ROOT, 'resources/views/highscores.stx'), 'utf8')
     expect(highscores).toContain('Royal Deeds Trophy Shelf')

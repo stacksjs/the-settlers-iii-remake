@@ -107,3 +107,8 @@ export function hasGameLocale(locale: SupportedLocale): boolean {
 export function t(key: string, locale: SupportedLocale = 'en', values?: Record<string, string | number>): string {
   return words.t(key, values, locale)
 }
+
+/** Translates a counted string, choosing the language's plural form. The text can use `{count}`. */
+export function tc(key: string, count: number, locale: SupportedLocale = 'en', values?: Record<string, string | number>): string {
+  return words.tc(key, count, values, locale)
+}

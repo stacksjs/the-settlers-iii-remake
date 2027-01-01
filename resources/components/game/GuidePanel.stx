@@ -9,50 +9,50 @@
     <button type="button" class="quiet-button" :aria-pressed="view().accessibility.reduceMotion" @click="game?.setAccessibility({ reduceMotion: !view().accessibility.reduceMotion })">{{ label('a11y.reduceMotion', 'Reduce motion') }}</button>
     <button type="button" class="quiet-button" :aria-pressed="view().accessibility.textScale > 1" @click="game?.setAccessibility({ textScale: view().accessibility.textScale > 1 ? 1 : 1.25 })">{{ label('a11y.large') }}</button>
     <button type="button" class="quiet-button" :aria-pressed="view().accessibility.highContrast" @click="game?.setAccessibility({ highContrast: !view().accessibility.highContrast })">{{ label('a11y.highContrast') }}</button>
-    <button :if="!online" type="button" class="quiet-button" :aria-pressed="autoPauseOnBlur()" @click="autoPauseOnBlur.set(!autoPauseOnBlur())">Auto-pause on tab switch</button>
+    <button :if="!online" type="button" class="quiet-button" :aria-pressed="autoPauseOnBlur()" @click="autoPauseOnBlur.set(!autoPauseOnBlur())">{{ label('guide.autoPause') }}</button>
   </div>
   <details class="my-2 hotkeys-reference">
-    <summary>Atmosphere, Truce &amp; Camera Bookmarks</summary>
-    <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Atmosphere and weather">
-      <span class="guide-note">Atmosphere</span>
-      <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'daylight'" @click="game?.setAtmosphere('daylight')">Daylight</button>
-      <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'dusk'" @click="game?.setAtmosphere('dusk')">Dusk</button>
-      <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'mist'" @click="game?.setAtmosphere('mist')">Mist</button>
-      <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'rain'" @click="game?.setAtmosphere('rain')">Rain</button>
-      <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'cycle'" @click="game?.setAtmosphere('cycle')">Dynamic Cycle</button>
+    <summary>{{ label('guide.atmosphereMenu') }}</summary>
+    <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" :aria-label="label('guide.atmosphereName')">
+      <span class="guide-note">{{ label('guide.atmosphere') }}</span>
+      <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'daylight'" @click="game?.setAtmosphere('daylight')">{{ label('guide.daylight') }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'dusk'" @click="game?.setAtmosphere('dusk')">{{ label('guide.dusk') }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'mist'" @click="game?.setAtmosphere('mist')">{{ label('guide.mist') }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'rain'" @click="game?.setAtmosphere('rain')">{{ label('guide.rain') }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'cycle'" @click="game?.setAtmosphere('cycle')">{{ label('guide.cycle') }}</button>
     </div>
-    <div :if="!online" role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Peacetime truce rule">
-      <span class="guide-note">Peacetime Truce</span>
-      <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 0" @click="game?.setPeacetime(0)">Off</button>
-      <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 15" @click="game?.setPeacetime(15)">15m</button>
-      <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 30" @click="game?.setPeacetime(30)">30m</button>
-      <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 45" @click="game?.setPeacetime(45)">45m</button>
+    <div :if="!online" role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" :aria-label="label('guide.truceName')">
+      <span class="guide-note">{{ label('guide.truce') }}</span>
+      <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 0" @click="game?.setPeacetime(0)">{{ label('ui.off') }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 15" @click="game?.setPeacetime(15)">{{ t('ui.minutes', locale(), { n: 15 }) }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 30" @click="game?.setPeacetime(30)">{{ t('ui.minutes', locale(), { n: 30 }) }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 45" @click="game?.setPeacetime(45)">{{ t('ui.minutes', locale(), { n: 45 }) }}</button>
     </div>
-    <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Camera bookmarks">
-      <span class="guide-note">Camera (Ctrl+F1–F4 save)</span>
+    <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" :aria-label="label('guide.bookmarks')">
+      <span class="guide-note">{{ label('guide.camera') }}</span>
       <button type="button" class="quiet-button" @click="game?.jumpBookmark(1)" @contextmenu.prevent="game?.saveBookmark(1)">F1</button>
       <button type="button" class="quiet-button" @click="game?.jumpBookmark(2)" @contextmenu.prevent="game?.saveBookmark(2)">F2</button>
       <button type="button" class="quiet-button" @click="game?.jumpBookmark(3)" @contextmenu.prevent="game?.saveBookmark(3)">F3</button>
       <button type="button" class="quiet-button" @click="game?.jumpBookmark(4)" @contextmenu.prevent="game?.saveBookmark(4)">F4</button>
-      <button type="button" class="quiet-button" @click="game?.dropFlare()" title="Alt+Click on map or minimap to flare">Map Flare</button>
+      <button type="button" class="quiet-button" @click="game?.dropFlare()" :title="label('guide.flareTip')">{{ label('guide.flare') }}</button>
     </div>
-    <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Display, controls and postcard">
-      <span class="guide-note">Display &amp; Controls</span>
-      <button type="button" class="quiet-button" :aria-pressed="fullscreen()" @click="toggleFullscreen()">{{ fullscreen() ? 'Exit Fullscreen' : 'Fullscreen' }}</button>
-      <button type="button" class="quiet-button" :aria-pressed="view().edgeScroll" @click="game?.setEdgeScroll(!view().edgeScroll)">Edge-Scroll</button>
-      <button type="button" class="quiet-button" :aria-pressed="hudSkin() === 'classic'" @click="toggleHudSkin()">{{ hudSkin() === 'classic' ? 'HUD: Classic 1998 Stone' : 'HUD: Modern Bronze' }}</button>
-      <button type="button" class="quiet-button" :aria-pressed="view().colorblind" @click="game?.setColorblind(!view().colorblind)">Colorblind Palette</button>
-      <button type="button" class="quiet-button" :disabled="!view().ready" @click="downloadPostcard()" title="Save a framed settlement postcard PNG (Shift+P)">Postcard PNG</button>
+    <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" :aria-label="label('guide.displayName')">
+      <span class="guide-note">{{ label('guide.display') }}</span>
+      <button type="button" class="quiet-button" :aria-pressed="fullscreen()" @click="toggleFullscreen()">{{ fullscreen() ? label('guide.exitFullscreen') : label('guide.fullscreen') }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="view().edgeScroll" @click="game?.setEdgeScroll(!view().edgeScroll)">{{ label('guide.edgeScroll') }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="hudSkin() === 'classic'" @click="toggleHudSkin()">{{ hudSkin() === 'classic' ? label('guide.skinClassic') : label('guide.skinModern') }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="view().colorblind" @click="game?.setColorblind(!view().colorblind)">{{ label('guide.colorblind') }}</button>
+      <button type="button" class="quiet-button" :disabled="!view().ready" @click="downloadPostcard()" :title="label('guide.postcardTip')">{{ label('guide.postcard') }}</button>
     </div>
-    <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Graphics quality">
-      <span class="guide-note">Graphics Quality</span>
-      <button type="button" class="quiet-button" :aria-pressed="view().accessibility.graphicsQuality === 'high'" @click="game?.setAccessibility({ graphicsQuality: 'high' })">High (Retina)</button>
-      <button type="button" class="quiet-button" :aria-pressed="view().accessibility.graphicsQuality === 'balanced'" @click="game?.setAccessibility({ graphicsQuality: 'balanced' })">Balanced</button>
-      <button type="button" class="quiet-button" :aria-pressed="view().accessibility.graphicsQuality === 'battery'" @click="game?.setAccessibility({ graphicsQuality: 'battery' })">Battery (1×)</button>
+    <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" :aria-label="label('guide.graphicsName')">
+      <span class="guide-note">{{ label('guide.graphics') }}</span>
+      <button type="button" class="quiet-button" :aria-pressed="view().accessibility.graphicsQuality === 'high'" @click="game?.setAccessibility({ graphicsQuality: 'high' })">{{ label('guide.high') }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="view().accessibility.graphicsQuality === 'balanced'" @click="game?.setAccessibility({ graphicsQuality: 'balanced' })">{{ label('guide.balanced') }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="view().accessibility.graphicsQuality === 'battery'" @click="game?.setAccessibility({ graphicsQuality: 'battery' })">{{ label('guide.battery') }}</button>
     </div>
-    <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Music jukebox">
-      <span class="guide-note">Music Jukebox</span>
-      <button :for="tr in jukeboxTracks" :key="tr.id" type="button" class="quiet-button" :aria-pressed="view().jukeboxTrack === tr.id" @click="game?.setMusicTrack(tr.id)">{{ tr.label }}</button>
+    <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" :aria-label="label('guide.jukeboxName')">
+      <span class="guide-note">{{ label('guide.jukebox') }}</span>
+      <button :for="tr in jukeboxTracks" :key="tr" type="button" class="quiet-button" :aria-pressed="view().jukeboxTrack === tr" @click="game?.setMusicTrack(tr)">{{ label('jukebox.' + tr) }}</button>
     </div>
   </details>
   <details class="my-3 sound-mixer">
@@ -71,36 +71,36 @@
     <p class="guide-note">{{ label('audio.hint') }}</p>
   </details>
   <details class="my-3 hotkeys-reference">
-    <summary>Keyboard shortcuts &amp; Keybind Remapper</summary>
+    <summary>{{ label('keys.title') }}</summary>
     <div class="flex flex-wrap gap-1.5 items-center my-2">
       <button :for="row in keybindRows()" :key="row.action" type="button" class="quiet-button" :aria-pressed="rebinding() === row.action" @click="rebinding.set(rebinding() === row.action ? null : row.action)">
-        {{ row.label }}: <kbd>{{ rebinding() === row.action ? 'Press key…' : row.key }}</kbd>
+        {{ row.label }}: <kbd>{{ rebinding() === row.action ? label('keys.press') : row.key }}</kbd>
       </button>
-      <button type="button" class="text-button" @click="resetAllKeybinds()">Reset defaults</button>
+      <button type="button" class="text-button" @click="resetAllKeybinds()">{{ label('keys.reset') }}</button>
     </div>
     <dl class="hotkey-grid">
-      <dt><kbd>Space</kbd> / <kbd>P</kbd></dt><dd>Pause or resume simulation</dd>
-      <dt><kbd>[</kbd> / <kbd>]</kbd></dt><dd>Step game speed down / up (Pause, 1x, 2x, 4x)</dd>
-      <dt><kbd>H</kbd></dt><dd>Center camera on your castle</dd>
-      <dt><kbd>B</kbd> / <kbd>Shift+B</kbd></dt><dd>Cycle forward / backward through your buildings</dd>
-      <dt><kbd>N</kbd></dt><dd>Jump to next stalled workplace needing attention</dd>
-      <dt><kbd>C</kbd></dt><dd>Cycle through active construction sites</dd>
-      <dt><kbd>M</kbd></dt><dd>Cycle through military forts and towers</dd>
-      <dt><kbd>+</kbd> / <kbd>-</kbd> / <kbd>Z</kbd></dt><dd>Zoom map in / out / reset to 100%</dd>
-      <dt><kbd>Arrows</kbd></dt><dd>Move tile cursor</dd>
-      <dt><kbd>Enter</kbd></dt><dd>Place building or confirm order</dd>
-      <dt><kbd>Shift+Click</kbd></dt><dd>Keep building tool active to place multiple sites</dd>
-      <dt><kbd>Right-click</kbd></dt><dd>Cancel building placement or command marked troops</dd>
-      <dt><kbd>0</kbd></dt><dd>Select all soldiers standing in the field</dd>
-      <dt><kbd>A</kbd></dt><dd>Attack-move marked (or field) soldiers to target</dd>
-      <dt><kbd>V</kbd></dt><dd>Toggle workshop productivity &amp; shortage overlay</dd>
-      <dt><kbd>E</kbd></dt><dd>Jump camera to latest map alert</dd>
-      <dt><kbd>T</kbd></dt><dd>Cycle through buildings of the inspected type</dd>
-      <dt><kbd>Ctrl+K</kbd></dt><dd>Open Quick-Build command palette</dd>
-      <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>Recall squad (hold <kbd>Alt</kbd> to assign)</dd>
-      <dt><kbd>Tab</kbd></dt><dd>Filter wounded soldiers in selection</dd>
-      <dt><kbd>S</kbd></dt><dd>Quick-save settlement on this device</dd>
-      <dt><kbd>Esc</kbd></dt><dd>Cancel current tool or deselect</dd>
+      <dt><kbd>{{ label('key.space') }}</kbd> / <kbd>P</kbd></dt><dd>{{ label('keys.pause') }}</dd>
+      <dt><kbd>[</kbd> / <kbd>]</kbd></dt><dd>{{ label('keys.speed') }}</dd>
+      <dt><kbd>H</kbd></dt><dd>{{ label('keys.home') }}</dd>
+      <dt><kbd>B</kbd> / <kbd>Shift+B</kbd></dt><dd>{{ label('keys.cycle') }}</dd>
+      <dt><kbd>N</kbd></dt><dd>{{ label('keys.stalled') }}</dd>
+      <dt><kbd>C</kbd></dt><dd>{{ label('keys.sites') }}</dd>
+      <dt><kbd>M</kbd></dt><dd>{{ label('keys.forts') }}</dd>
+      <dt><kbd>+</kbd> / <kbd>-</kbd> / <kbd>Z</kbd></dt><dd>{{ label('keys.zoom') }}</dd>
+      <dt><kbd>{{ label('key.arrows') }}</kbd></dt><dd>{{ label('keys.cursor') }}</dd>
+      <dt><kbd>{{ label('key.enter') }}</kbd></dt><dd>{{ label('keys.confirm') }}</dd>
+      <dt><kbd>{{ label('key.shiftClick') }}</kbd></dt><dd>{{ label('keys.multi') }}</dd>
+      <dt><kbd>{{ label('key.rightClick') }}</kbd></dt><dd>{{ label('keys.cancel') }}</dd>
+      <dt><kbd>0</kbd></dt><dd>{{ label('keys.all') }}</dd>
+      <dt><kbd>A</kbd></dt><dd>{{ label('keys.attack') }}</dd>
+      <dt><kbd>V</kbd></dt><dd>{{ label('keys.overlay') }}</dd>
+      <dt><kbd>E</kbd></dt><dd>{{ label('keys.alert') }}</dd>
+      <dt><kbd>T</kbd></dt><dd>{{ label('keys.type') }}</dd>
+      <dt><kbd>Ctrl+K</kbd></dt><dd>{{ label('keys.palette') }}</dd>
+      <dt><kbd>1</kbd>-<kbd>9</kbd></dt><dd>{{ label('keys.recallA') }} <kbd>Alt</kbd> {{ label('keys.recallB') }}</dd>
+      <dt><kbd>Tab</kbd></dt><dd>{{ label('keys.wounded') }}</dd>
+      <dt><kbd>S</kbd></dt><dd>{{ label('keys.save') }}</dd>
+      <dt><kbd>{{ label('ui.esc') }}</kbd></dt><dd>{{ label('keys.escape') }}</dd>
     </dl>
   </details>
   <section :if="view().briefing" class="original-briefing" data-map-guide>
@@ -139,24 +139,24 @@
   <p class="guide-note">{{ t('guide.rules', locale(), { version: view().rulesVersion }) }}</p>
   <p class="guide-note">{{ label('guide.rights') }} <a href="/credits">{{ label('guide.credits') }}</a> · {{ label('guide.contact') }} chris@stacksjs.com.</p>
   <div class="flex flex-wrap gap-2 items-center my-3">
-    <button type="button" class="quiet-button" :disabled="!view().ready || submittingScore()" @click="recordHallOfFame()">{{ submittingScore() ? 'Recording...' : 'Post score to Hall of Fame' }}</button>
-    <button type="button" class="primary-button" :disabled="!view().ready" @click="openShareSheet('chronicle')" title="Open Social Share Studio with 1200×630 Chronicle Card (F9)">Share Postcard (F9)</button>
-    <button type="button" class="quiet-button" :disabled="!view().ready" @click="toggleHeraldMinimized(false)">Summon Royal Herald</button>
-    <a href="/highscores" class="quiet-button">Hall of Fame</a>
-    <a href="/replays" class="quiet-button">Replay Theater</a>
+    <button type="button" class="quiet-button" :disabled="!view().ready || submittingScore()" @click="recordHallOfFame()">{{ submittingScore() ? label('guide.recording') : label('guide.postScore') }}</button>
+    <button type="button" class="primary-button" :disabled="!view().ready" @click="openShareSheet('chronicle')" :title="label('guide.shareTip')">{{ label('guide.sharePostcard') }}</button>
+    <button type="button" class="quiet-button" :disabled="!view().ready" @click="toggleHeraldMinimized(false)">{{ label('guide.herald') }}</button>
+    <a href="/highscores" class="quiet-button">{{ label('guide.fame') }}</a>
+    <a href="/replays" class="quiet-button">{{ label('guide.replays') }}</a>
     <a :if="!online" href="/editor" class="quiet-button">{{ label('hud.editor') }}</a>
     <a :if="!online" href="/multiplayer" class="quiet-button">{{ label('hud.online') }}</a>
   </div>
   <details class="my-2 p-2.5 rounded-lg border border-amber-500/30 bg-stone-950/60 text-xs">
-    <summary class="cursor-pointer font-semibold text-amber-200">First 3 Minutes · Starter Build Order &amp; Keyboard Shortcuts</summary>
+    <summary class="cursor-pointer font-semibold text-amber-200">{{ label('first.title') }}</summary>
     <ol class="mt-2 mb-2 pl-4 space-y-1 text-amber-50/90">
-      <li><strong>Timber Chain:</strong> Place a Woodcutter's Hut near trees, a Forester beside it, and a Sawmill nearby.</li>
-      <li><strong>Stone &amp; Space:</strong> Place a Stonecutter beside boulders and a Small Residence before carriers drop below 15.</li>
-      <li><strong>Mountain Prospecting:</strong> Use <em>Survey Ridge</em> to send a Geologist to discover coal, iron, and gold veins.</li>
-      <li><strong>Steel &amp; Soldiers:</strong> Build Coal + Iron Mines → Iron Smelter → Weaponsmith → Barracks, then plant a Rally Flag.</li>
-      <li><strong>Expand &amp; Conquer:</strong> Stake a Guard Tower on your border or use <em>Sweep Frontier</em> with Pioneers.</li>
+      <li><strong>{{ label('first.timber') }}</strong> {{ label('first.timberHelp') }}</li>
+      <li><strong>{{ label('first.stone') }}</strong> {{ label('first.stoneHelp') }}</li>
+      <li><strong>{{ label('first.mountain') }}</strong> {{ label('first.mountainHelp') }}</li>
+      <li><strong>{{ label('first.steel') }}</strong> {{ label('first.steelHelp') }}</li>
+      <li><strong>{{ label('first.expand') }}</strong> {{ label('first.expandHelp') }}</li>
     </ol>
-    <p class="m-0 text-amber-200/80"><strong>Hotkeys:</strong> <code>Space</code> Pause · <code>1–9</code> Control Groups · <code>Shift+Click</code> Multi-Build · <code>A</code> Attack-Move · <code>R</code> Rally Flag · <code>T</code> Cycle Building · <code>H</code> Home · <code>F9</code> Chronicle Postcard</p>
+    <p class="m-0 text-amber-200/80"><strong>{{ label('first.hotkeys') }}</strong> <code>{{ label('key.space') }}</code> {{ label('first.hotPause') }} · <code>1-9</code> {{ label('first.hotGroups') }} · <code>{{ label('key.shiftClick') }}</code> {{ label('first.hotMulti') }} · <code>A</code> {{ label('first.hotAttack') }} · <code>R</code> {{ label('first.hotRally') }} · <code>T</code> {{ label('first.hotCycle') }} · <code>H</code> {{ label('first.hotHome') }} · <code>F9</code> {{ label('first.hotPostcard') }}</p>
   </details>
   <p :if="scoreNotice()" class="score-status">{{ scoreNotice() }}</p>
   <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>

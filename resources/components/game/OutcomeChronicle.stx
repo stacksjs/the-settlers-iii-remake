@@ -3,29 +3,29 @@
   <strong>{{ label('outcome.' + view().outcome) }}</strong>
   <p>{{ label(view().resultLabel === 'hud.goals' || view().resultLabel === 'hud.fallen' ? 'hud.forts.' + view().outcome : view().resultLabel) }}</p>
   <div :if="view().score" class="score-breakdown-card">
-    <div class="score-total-row"><span>Settlement Score</span><strong>{{ (view().score?.total ?? 0).toLocaleString(locale()) }}</strong></div>
+    <div class="score-total-row"><span>{{ label('score.settlement') }}</span><strong>{{ (view().score?.total ?? 0).toLocaleString(locale()) }}</strong></div>
     <dl class="score-grid">
-      <div><dt>Settlers</dt><dd>{{ view().score?.settlers }}</dd></div>
-      <div><dt>Buildings</dt><dd>{{ view().score?.buildings }}</dd></div>
-      <div><dt>Economy</dt><dd>{{ view().score?.economy }}</dd></div>
-      <div><dt>Territory</dt><dd>{{ view().score?.territory }}</dd></div>
-      <div :if="(view().score?.victoryBonus ?? 0) > 0"><dt>Victory Bonus</dt><dd>+{{ view().score?.victoryBonus }}</dd></div>
+      <div><dt>{{ label('score.settlers') }}</dt><dd>{{ view().score?.settlers }}</dd></div>
+      <div><dt>{{ label('score.buildings') }}</dt><dd>{{ view().score?.buildings }}</dd></div>
+      <div><dt>{{ label('ui.economy') }}</dt><dd>{{ view().score?.economy }}</dd></div>
+      <div><dt>{{ label('hud.territory') }}</dt><dd>{{ view().score?.territory }}</dd></div>
+      <div :if="(view().score?.victoryBonus ?? 0) > 0"><dt>{{ label('score.bonus') }}</dt><dd>+{{ view().score?.victoryBonus }}</dd></div>
     </dl>
   </div>
   <p :if="scoreNotice()" class="score-status">{{ scoreNotice() }}</p>
   <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>
   <div class="flex flex-wrap gap-2 justify-center mt-2">
-    <button :if="view().outcome === 'won'" type="button" class="primary-button" :disabled="submittingScore()" @click="recordHallOfFame('won')">{{ submittingScore() ? 'Recording...' : 'Post to Hall of Fame' }}</button>
-    <button type="button" class="primary-button" :disabled="rematching()" @click="requestRematch()">{{ rematching() ? 'Opening rematch...' : 'Instant Rematch' }}</button>
-    <a href="/highscores" class="quiet-button">Hall of Fame</a>
-    <a href="/multiplayer" class="quiet-button">Back to the lobby</a>
+    <button :if="view().outcome === 'won'" type="button" class="primary-button" :disabled="submittingScore()" @click="recordHallOfFame('won')">{{ submittingScore() ? label('guide.recording') : label('score.post') }}</button>
+    <button type="button" class="primary-button" :disabled="rematching()" @click="requestRematch()">{{ rematching() ? label('outcome.opening') : label('outcome.rematch') }}</button>
+    <a href="/highscores" class="quiet-button">{{ label('guide.fame') }}</a>
+    <a href="/multiplayer" class="quiet-button">{{ label('outcome.lobby') }}</a>
   </div>
 </div>
 <div :if="!online && view().outcome !== 'playing' && !outcomeDismissed()" id="mission-over" class="match-over" role="status" :data-outcome="view().outcome">
   <div :if="activeStory() && view().outcome === 'won'" class="story-victory-banner">
     <img :src="activeStory()?.victoryPlate" alt="" width="600" height="338" class="story-victory-img">
     <img :src="activeStory()?.arc.crest" alt="" width="44" height="44" class="story-victory-crest">
-    <span class="story-victory-medal" :data-pace="campaignPace()"><img :src="medalCrestDataUrl(campaignPace())" alt="" width="18" height="18">{{ campaignPace() }} medal</span>
+    <span class="story-victory-medal" :data-pace="campaignPace()"><img :src="medalCrestDataUrl(campaignPace())" alt="" width="18" height="18">{{ label('medal.' + campaignPace()) }}</span>
   </div>
   <div :if="activeStory() && view().outcome === 'lost'" class="hidden sm:block story-victory-banner">
     <img :src="activeStory()?.defeatPlate" alt="" width="600" height="338" class="story-victory-img">
@@ -36,52 +36,52 @@
   <p :if="activeStory()" class="story-epilogue-title">{{ activeStory()?.chapterLabel }} · {{ activeStory()?.chapterTitle }}</p>
   <p>{{ label(view().resultLabel) }}</p>
   <p :if="activeStory()" class="story-epilogue-body">{{ view().outcome === 'won' ? activeStory()?.victoryEpilogue : activeStory()?.defeatReflection }}</p>
-  <p :if="view().outcome === 'won' || view().outcome === 'lost'" class="m-0 my-1.5 italic text-amber-200/90 text-xs">{{ heraldOutcomeLine(heraldPersona(), view().outcome === 'won' ? 'won' : 'lost') }}</p>
+  <p :if="view().outcome === 'won' || view().outcome === 'lost'" class="m-0 my-1.5 italic text-amber-200/90 text-xs">{{ heraldOutcomeLine(heraldPersona(), view().outcome === 'won' ? 'won' : 'lost', locale()) }}</p>
   <div :if="view().score" class="score-breakdown-card">
-    <div class="flex flex-wrap gap-1 mb-2" role="tablist" aria-label="Post-match battle report tabs">
-      <button type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'overview'" :aria-pressed="outcomeTab() === 'overview'" @click="outcomeTab.set('overview')">Overview</button>
-      <button type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'economy'" :aria-pressed="outcomeTab() === 'economy'" @click="outcomeTab.set('economy')">Economy</button>
-      <button type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'military'" :aria-pressed="outcomeTab() === 'military'" @click="outcomeTab.set('military')">Military</button>
-      <button :if="matchAwards().length" type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'awards'" :aria-pressed="outcomeTab() === 'awards'" @click="outcomeTab.set('awards')">Awards</button>
-      <button :if="view().timeline.length >= 2" type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'timeline'" :aria-pressed="outcomeTab() === 'timeline'" @click="outcomeTab.set('timeline')">Timeline</button>
+    <div class="flex flex-wrap gap-1 mb-2" role="tablist" :aria-label="label('outcome.tabs')">
+      <button type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'overview'" :aria-pressed="outcomeTab() === 'overview'" @click="outcomeTab.set('overview')">{{ label('outcome.overview') }}</button>
+      <button type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'economy'" :aria-pressed="outcomeTab() === 'economy'" @click="outcomeTab.set('economy')">{{ label('ui.economy') }}</button>
+      <button type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'military'" :aria-pressed="outcomeTab() === 'military'" @click="outcomeTab.set('military')">{{ label('tab.military') }}</button>
+      <button :if="matchAwards().length" type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'awards'" :aria-pressed="outcomeTab() === 'awards'" @click="outcomeTab.set('awards')">{{ label('outcome.awards') }}</button>
+      <button :if="view().timeline.length >= 2" type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'timeline'" :aria-pressed="outcomeTab() === 'timeline'" @click="outcomeTab.set('timeline')">{{ label('outcome.timeline') }}</button>
     </div>
     <div :if="outcomeTab() === 'overview'">
-      <div class="score-total-row"><span>Settlement Score</span><strong>{{ (view().score?.total ?? 0).toLocaleString(locale()) }}</strong></div>
+      <div class="score-total-row"><span>{{ label('score.settlement') }}</span><strong>{{ (view().score?.total ?? 0).toLocaleString(locale()) }}</strong></div>
       <dl class="score-grid">
-        <div><dt>Settlers</dt><dd>{{ view().score?.settlers }}</dd></div>
-        <div><dt>Buildings</dt><dd>{{ view().score?.buildings }}</dd></div>
-        <div><dt>Economy</dt><dd>{{ view().score?.economy }}</dd></div>
-        <div><dt>Territory</dt><dd>{{ view().score?.territory }}</dd></div>
-        <div :if="(view().score?.victoryBonus ?? 0) > 0"><dt>Victory Bonus</dt><dd>+{{ view().score?.victoryBonus }}</dd></div>
+        <div><dt>{{ label('score.settlers') }}</dt><dd>{{ view().score?.settlers }}</dd></div>
+        <div><dt>{{ label('score.buildings') }}</dt><dd>{{ view().score?.buildings }}</dd></div>
+        <div><dt>{{ label('ui.economy') }}</dt><dd>{{ view().score?.economy }}</dd></div>
+        <div><dt>{{ label('hud.territory') }}</dt><dd>{{ view().score?.territory }}</dd></div>
+        <div :if="(view().score?.victoryBonus ?? 0) > 0"><dt>{{ label('score.bonus') }}</dt><dd>+{{ view().score?.victoryBonus }}</dd></div>
       </dl>
     </div>
     <div :if="outcomeTab() === 'economy'" class="text-xs">
       <dl class="score-grid">
-        <div><dt>Gold Bars</dt><dd>{{ view().score?.goldBars ?? 0 }}</dd></div>
-        <div><dt>Buildings</dt><dd>{{ view().buildings }}</dd></div>
-        <div><dt>Goods Made</dt><dd>{{ view().production.reduce((sum, p) => sum + p.produced, 0) }}</dd></div>
-        <div><dt>Goods Used</dt><dd>{{ view().production.reduce((sum, p) => sum + p.consumed, 0) }}</dd></div>
+        <div><dt>{{ label('outcome.goldBars') }}</dt><dd>{{ view().score?.goldBars ?? 0 }}</dd></div>
+        <div><dt>{{ label('score.buildings') }}</dt><dd>{{ view().buildings }}</dd></div>
+        <div><dt>{{ label('outcome.goodsMade') }}</dt><dd>{{ view().production.reduce((sum, p) => sum + p.produced, 0) }}</dd></div>
+        <div><dt>{{ label('outcome.goodsUsed') }}</dt><dd>{{ view().production.reduce((sum, p) => sum + p.consumed, 0) }}</dd></div>
       </dl>
     </div>
     <div :if="outcomeTab() === 'military'" class="text-xs">
       <dl class="score-grid">
-        <div><dt>Soldiers</dt><dd>{{ view().score?.soldiers ?? 0 }}</dd></div>
-        <div><dt>Kampfkraft</dt><dd>{{ view().fightingPower?.homePercent ?? 100 }}% / {{ view().fightingPower?.foreignPercent ?? 100 }}%</dd></div>
-        <div><dt>Divine Manna</dt><dd>{{ view().army.manna }}</dd></div>
-        <div><dt>Rank 3 Elites</dt><dd>{{ view().workforceLedger?.ranks[2] ?? 0 }}</dd></div>
+        <div><dt>{{ label('ui.soldiers') }}</dt><dd>{{ view().score?.soldiers ?? 0 }}</dd></div>
+        <div><dt>{{ label('ui.kampfkraft') }}</dt><dd>{{ view().fightingPower?.homePercent ?? 100 }}% / {{ view().fightingPower?.foreignPercent ?? 100 }}%</dd></div>
+        <div><dt>{{ label('outcome.manna') }}</dt><dd>{{ view().army.manna }}</dd></div>
+        <div><dt>{{ label('outcome.elites') }}</dt><dd>{{ view().workforceLedger?.ranks[2] ?? 0 }}</dd></div>
       </dl>
     </div>
-    <div :if="outcomeTab() === 'awards'" class="text-xs" aria-label="Commander award ribbons">
+    <div :if="outcomeTab() === 'awards'" class="text-xs" :aria-label="label('outcome.ribbons')">
       <div class="flex flex-wrap gap-1">
-        <span :for="aw in matchAwards()" :key="aw.id" class="px-1.5 py-0.5 text-[10px] text-amber-100 bg-amber-950/60 border border-amber-400/35 rounded">★ {{ aw.title }} · {{ aw.winnerName }} ({{ aw.detail }})</span>
+        <span :for="aw in matchAwards()" :key="aw.id" class="px-1.5 py-0.5 text-[10px] text-amber-100 bg-amber-950/60 border border-amber-400/35 rounded">★ {{ label('award.' + aw.id, aw.title) }} · {{ aw.winnerName }} ({{ shownAward(aw.id, aw.detail, locale()) }})</span>
       </div>
     </div>
     <div :if="view().timeline.length >= 2 && (outcomeTab() === 'overview' || outcomeTab() === 'timeline')" class="chronicle-chart">
       <div class="flex items-center justify-between mb-1 text-[11px]">
-        <span>Settlement Chronicle</span>
-        <span class="chronicle-legend"><i class="leg-score"></i>Score <i class="leg-pop"></i>Pop <i class="leg-army"></i>Army</span>
+        <span>{{ label('outcome.chronicle') }}</span>
+        <span class="chronicle-legend"><i class="leg-score"></i>{{ label('ui.score') }} <i class="leg-pop"></i>{{ label('ui.pop') }} <i class="leg-army"></i>{{ label('hud.army') }}</span>
       </div>
-      <svg viewBox="0 0 280 78" class="h-18 w-full" aria-label="Post-match settlement timeline graph">
+      <svg viewBox="0 0 280 78" class="h-18 w-full" :aria-label="label('outcome.graph')">
         <polyline fill="none" stroke="#f5c451" stroke-width="2" :points="chronicleScoreLine()" />
         <polyline fill="none" stroke="#7dd3fc" stroke-width="1.6" :points="chroniclePopLine()" />
         <polyline fill="none" stroke="#f87171" stroke-width="1.6" :points="chronicleArmyLine()" />
@@ -93,12 +93,12 @@
   <p class="guide-note">{{ t('campaign.end', locale(), { time: view().time, population: view().population, buildings: view().buildings }) }}</p>
   <div class="flex flex-wrap gap-2 justify-center mt-2">
     <button :if="view().outcome === 'won' && nextCampaignSlot()" type="button" class="primary-button" @click="playNextMission()">{{ label('hud.next') }}</button>
-    <button :if="activeStory()" type="button" class="quiet-button" :aria-pressed="deitySpeaking()" @click="toggleActiveDeityVoice()">{{ deitySpeaking() ? 'Stop ' + activeStory()?.arc.deityVoice : 'Hear ' + activeStory()?.arc.deityVoice }}</button>
-    <button :if="view().outcome === 'won'" type="button" class="primary-button" :disabled="submittingScore()" @click="recordHallOfFame('won')">{{ submittingScore() ? 'Recording...' : 'Post to Hall of Fame' }}</button>
-    <button type="button" class="primary-button" @click="openShareSheet(view().outcome === 'won' ? 'victory' : 'defeat')">Share Victory Card</button>
-    <button :if="recordingAvailable()" type="button" class="quiet-button" @click="watchEndMatchReplay()">Watch Replay</button>
+    <button :if="activeStory()" type="button" class="quiet-button" :aria-pressed="deitySpeaking()" @click="toggleActiveDeityVoice()">{{ t(deitySpeaking() ? 'story.stopVoice' : 'story.hear', locale(), { name: activeStory()?.arc.deityVoice ?? '' }) }}</button>
+    <button :if="view().outcome === 'won'" type="button" class="primary-button" :disabled="submittingScore()" @click="recordHallOfFame('won')">{{ submittingScore() ? label('guide.recording') : label('score.post') }}</button>
+    <button type="button" class="primary-button" @click="openShareSheet(view().outcome === 'won' ? 'victory' : 'defeat')">{{ label('outcome.share') }}</button>
+    <button :if="recordingAvailable()" type="button" class="quiet-button" @click="watchEndMatchReplay()">{{ label('outcome.replay') }}</button>
     <button :if="view().canRestart" type="button" class="primary-button" data-retry-game @click="requestRestart()">{{ label('hud.again') }}</button>
-    <a href="/highscores" class="quiet-button">Hall of Fame</a>
+    <a href="/highscores" class="quiet-button">{{ label('guide.fame') }}</a>
     <button type="button" class="quiet-button" @click="replayCurrentMission()">{{ label(view().campaignSlot ? 'hud.again' : 'hud.new') }}</button>
     <button type="button" class="quiet-button" @click="outcomeDismissed.set(true)">{{ label('hud.continue') }}</button>
   </div>
@@ -106,11 +106,11 @@
 <div :if="milestoneBanner() && !aim()" class="milestone-toast" aria-live="polite">
   <span class="milestone-star" aria-hidden="true">★</span>
   <div>
-    <strong>{{ milestoneBanner()?.title }}</strong>
-    <small class="block">{{ milestoneBanner()?.detail }}</small>
+    <strong>{{ label('milestone.' + milestoneBanner()?.id, milestoneBanner()?.title) }}</strong>
+    <small class="block">{{ label('milestone.' + milestoneBanner()?.id + '.detail', milestoneBanner()?.detail) }}</small>
   </div>
-  <button type="button" class="text-button" @click="openShareSheet('chronicle')">Share</button>
-  <button type="button" class="text-button" aria-label="Dismiss milestone" @click="milestoneBanner.set(null)">×</button>
+  <button type="button" class="text-button" @click="openShareSheet('chronicle')">{{ label('ui.share') }}</button>
+  <button type="button" class="text-button" :aria-label="label('outcome.dismiss')" @click="milestoneBanner.set(null)">×</button>
 </div>
 <div :if="!chatOpen() && chatToasts().length" class="chat-toast-stack" aria-live="polite">
   <div :for="toast in chatToasts()" :key="toast.key" class="chat-toast">
@@ -121,10 +121,10 @@
   </div>
 </div>
 <div :if="view().hoverTip && !aim()" class="hover-micro-tip" aria-hidden="true">{{ view().hoverTip }}</div>
-<div :if="touchHud() && view().ready && !aim() && !showGuide()" class="touch-thumb-bar" role="toolbar" aria-label="Quick touch actions">
-  <button type="button" class="map-button" @click="haptic(10); switchMenu('buildings')">Build</button>
-  <button type="button" class="map-button" @click="haptic(10); openOrders()">Orders</button>
-  <button type="button" class="map-button" @click="haptic(10); game?.jumpAlert()">Alert</button>
+<div :if="touchHud() && view().ready && !aim() && !showGuide()" class="touch-thumb-bar" role="toolbar" :aria-label="label('outcome.touch')">
+  <button type="button" class="map-button" @click="haptic(10); switchMenu('buildings')">{{ label('touch.build') }}</button>
+  <button type="button" class="map-button" @click="haptic(10); openOrders()">{{ label('orders.title') }}</button>
+  <button type="button" class="map-button" @click="haptic(10); game?.jumpAlert()">{{ label('bar.alert') }}</button>
   <button type="button" class="map-button" @click="haptic(10); openPalette()">⌘K</button>
 </div>
 <div :if="aim()" class="aim-panel" role="group" :aria-label="label('aim.open')">

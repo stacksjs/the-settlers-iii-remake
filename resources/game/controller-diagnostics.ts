@@ -1,10 +1,9 @@
 import type { Condition, PlayerView, Session } from '@stacksjs/ts-game-engine/simulation'
-import type { SupportedLocale } from './i18n'
 import { armyTip, landBattle } from './campaign-army'
 import { CAMPAIGN_BY_SLOT } from './campaigns'
 import { editorProgress } from './editor-mission'
 import { embarkCandidates } from '@stacksjs/ts-game-engine/command/ferry'
-import { t } from './i18n'
+import { t, type SupportedLocale } from './i18n'
 import { assignments, goldTip } from './prospecting'
 
 export interface IdleAlertChip {
@@ -139,10 +138,10 @@ export function goalProgress(session: Session, view: PlayerView): { label: strin
       return { label: 'hud.goldBars', value: `${view.goods.gold ?? 0} / ${c.amount}` }
     if (c.kind === 'manna-at-least' && c.player === view.player) {
       const manna = Math.max(view.religion?.manna ?? 0, view.religion?.produced ?? 0)
-      return { label: 'Divine Manna', value: `${manna} / ${c.amount}` }
+      return { label: 'hud.divineManna', value: `${manna} / ${c.amount}` }
     }
     if (c.kind === 'score-lead-at-tick' && c.player === view.player) {
-      return { label: 'Time Remaining', value: clockTime(Math.max(0, Math.ceil((c.tick - view.tick) / session.rules.tickRate))) }
+      return { label: 'hud.timeLeft', value: clockTime(Math.max(0, Math.ceil((c.tick - view.tick) / session.rules.tickRate))) }
     }
     return null
   }
@@ -165,15 +164,15 @@ export function resultLabel(session: Session, view: PlayerView): string {
       if (!trigger?.then.some(a => (a.kind === 'victory' || a.kind === 'defeat') && a.player === view.player)) continue
       if (id.startsWith('win-gold-p')) return `hud.gold.${outcome}`
       if (id.startsWith('win-land-p')) return `hud.territory.${outcome}`
-      if (id.startsWith('win-manna-p')) return outcome === 'won' ? 'Temple Supremacy Victory' : 'Rival achieved Temple Supremacy'
-      if (id.startsWith('win-score-p')) return outcome === 'won' ? 'Timed Score Victory' : 'Outscored at the Time Limit'
+      if (id.startsWith('win-manna-p')) return `hud.temple.${outcome}`
+      if (id.startsWith('win-score-p')) return `hud.score.${outcome}`
       break
     }
   }
   return outcome === 'won' ? 'hud.goals' : 'hud.fallen'
 }
 
-export function buildIdleAlerts(session: Session, me: number, view: ReturnType<Session['view']>): IdleAlertChip[] {
+export function buildIdleAlerts(session: Session, me: number, view: ReturnType<Session['view']>, locale: SupportedLocale = 'en'): IdleAlertChip[] {
   const chips: IdleAlertChip[] = []
   const player = session.state.players[me - 1]
   const settings = player?.settings
@@ -182,13 +181,13 @@ export function buildIdleAlerts(session: Session, me: number, view: ReturnType<S
   const queued = Object.values(settings?.recruit?.queue ?? {}).reduce((a, b) => a + b, 0)
   const isManualRecruit = !settings?.recruit || !settings.recruit.automatic
   if (hasBarracks && isManualRecruit && queued === 0 && weapons > 0) {
-    chips.push({ id: 'barracks-ready', label: 'Barracks Ready', detail: `${weapons} weapons waiting for manual recruit`, action: 'barracks' })
+    chips.push({ id: 'barracks-ready', label: t('chip.barracks', locale), detail: t('chip.barracksHelp', locale, { n: weapons }), action: 'barracks' })
   }
   const promoCosts = session.rules.religion?.promotions
   if (promoCosts?.length && player?.religion) {
     const nextCost = promoCosts[player.religion.promotions]
     if (nextCost !== undefined && player.religion.manna >= nextCost) {
-      chips.push({ id: 'promotion-ready', label: 'Promotion Ready', detail: `Enough divine manna (${player.religion.manna}/${nextCost}) to promote a soldier class`, action: 'promote' })
+      chips.push({ id: 'promotion-ready', label: t('chip.promotion', locale), detail: t('chip.promotionHelp', locale, { n: player.religion.manna, cost: nextCost }), action: 'promote' })
     }
   }
   let pausedTrade = false
@@ -196,7 +195,7 @@ export function buildIdleAlerts(session: Session, me: number, view: ReturnType<S
     if (b.owner === me && b.tradeRoute?.paused) { pausedTrade = true; break }
   }
   if (pausedTrade) {
-    chips.push({ id: 'trade-paused', label: 'Trade Paused', detail: 'A marketplace trade route is paused', action: 'trade' })
+    chips.push({ id: 'trade-paused', label: t('chip.trade', locale), detail: t('chip.tradeHelp', locale), action: 'trade' })
   }
   return chips
 }

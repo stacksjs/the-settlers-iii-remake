@@ -1,18 +1,15 @@
 import type { Snapshot } from './controller'
+import { t, type SupportedLocale } from './i18n'
 import { formatDailyShareSnippet, copyImageBlobToClipboard, renderSocialBragCard, shareSocialPayload } from './social-share'
 import { playStandaloneVoiceCue } from '@stacksjs/ts-game-engine/audio/voice-pack'
 
 export type ShareOutcomeMode = 'victory' | 'defeat' | 'chronicle'
 
-export function formatPlayShareCaption(v: Snapshot, mode: ShareOutcomeMode): string {
-  const civ = (v.civilization || 'roman').charAt(0).toUpperCase() + (v.civilization || 'roman').slice(1)
-  const score = (v.score?.total ?? 0).toLocaleString()
-  const prefix = mode === 'victory'
-    ? '🏆 Victory in The Settlers III Remake!'
-    : mode === 'defeat'
-      ? '⚔️ Hard-fought battle in The Settlers III Remake!'
-      : '🏛️ Raising my settlement in The Settlers III Remake!'
-  return `${prefix} ${civ} · ${v.population} settlers · ${v.buildings} buildings · ${score} pts (${v.time}). Try my map seed:`
+export function formatPlayShareCaption(v: Snapshot, mode: ShareOutcomeMode, locale: SupportedLocale = 'en'): string {
+  const race = v.civilization || 'roman'
+  const civ = locale === 'en' ? race.charAt(0).toUpperCase() + race.slice(1) : t('civ.' + race, locale)
+  const score = (v.score?.total ?? 0).toLocaleString(locale)
+  return t('shared.caption', locale, { prefix: t('shared.' + mode, locale), civ, settlers: v.population, buildings: v.buildings, score, time: v.time })
 }
 
 export async function renderPlayShareCard(
@@ -37,7 +34,7 @@ export async function renderPlayShareCard(
   })
 }
 
-export async function sharePlayCard(v: Snapshot, caption: string, url: string, blob: Blob | null): Promise<string> {
+export async function sharePlayCard(v: Snapshot, caption: string, url: string, blob: Blob | null, locale: SupportedLocale = 'en'): Promise<string> {
   const outcome = await shareSocialPayload({
     title: 'The Settlers III Remake',
     text: caption,
@@ -46,34 +43,35 @@ export async function sharePlayCard(v: Snapshot, caption: string, url: string, b
     filename: `settlers-iii-${v.civilization || 'roman'}.png`,
   })
   return outcome === 'native' || outcome === 'web-share'
-    ? 'Shared via your device share sheet!'
+    ? t('shared.native', locale)
     : outcome === 'clipboard'
-      ? 'Caption & seed link copied to clipboard!'
+      ? t('shared.copied', locale)
       : outcome === 'cancelled'
-        ? 'Share cancelled.'
-        : 'Use the buttons below to download or post directly.'
+        ? t('shared.cancelled', locale)
+        : t('shared.manual', locale)
 }
 
-export async function copyPlayCardImage(blob: Blob | null): Promise<string> {
+export async function copyPlayCardImage(blob: Blob | null, locale: SupportedLocale = 'en'): Promise<string> {
   if (!blob) return ''
   const ok = await copyImageBlobToClipboard(blob)
   return ok
-    ? '1200×630 PNG copied! Paste straight into Discord, X, or Slack (Cmd+V).'
-    : 'Image clipboard unavailable in this browser — click Download PNG instead.'
+    ? t('shared.image', locale)
+    : t('shared.noImage', locale)
 }
 
-export function downloadPlayCardPng(url: string | null, v: Snapshot): string {
+export function downloadPlayCardPng(url: string | null, v: Snapshot, locale: SupportedLocale = 'en'): string {
   if (!url) return ''
   const link = document.createElement('a')
   link.href = url
   link.download = `settlers-iii-${v.civilization || 'roman'}-${v.seed ?? 'card'}.png`
   link.click()
-  return 'Downloaded 1200×630 Chronicle Card (.png)!'
+  return t('shared.downloaded', locale)
 }
 
 export async function copyPlayDailySnippet(
   v: Snapshot,
   todayChallenge: { dateKey: string, title: string, seed: number },
+  locale: SupportedLocale = 'en',
 ): Promise<string> {
   const snippet = formatDailyShareSnippet({
     dateKey: todayChallenge.dateKey,
@@ -85,16 +83,16 @@ export async function copyPlayDailySnippet(
     durationLabel: v.time,
     won: v.outcome === 'won',
   }, typeof location !== 'undefined' ? location.origin : 'https://settlers-remake.app')
-  return copyPlayText(snippet, 'Copied spoiler-free Daily Challenge card to clipboard!')
+  return copyPlayText(snippet, t('shared.daily', locale), locale)
 }
 
-export async function copyPlayText(text: string, successMessage: string): Promise<string> {
+export async function copyPlayText(text: string, successMessage: string, locale: SupportedLocale = 'en'): Promise<string> {
   try {
     await navigator.clipboard.writeText(text)
     return successMessage
   }
   catch {
-    return 'Could not access clipboard.'
+    return t('shared.noClipboard', locale)
   }
 }
 
@@ -121,6 +119,7 @@ export function speakPlayHeraldLine(
   cueId: string,
   isVoiceOn: () => boolean,
   onSpeakingChange: (speaking: boolean) => void,
+  locale: SupportedLocale = 'en',
 ): void {
   if (!isVoiceOn()) return
   onSpeakingChange(true)
@@ -133,6 +132,7 @@ export function speakPlayHeraldLine(
     try {
       speechSynthesis.cancel()
       const u = new SpeechSynthesisUtterance(line)
+      u.lang = locale
       u.rate = 0.98
       u.pitch = 1.0
       u.volume = 0.72

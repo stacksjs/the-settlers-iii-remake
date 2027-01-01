@@ -3,30 +3,30 @@
   <DialogPanel :flush="true" variant="center" className="restart-panel codex-panel">
     <div class="overflow-hidden rounded-xl border border-amber-500/40 mb-3 p-3.5 text-amber-50 flex items-center justify-between gap-2" style="background: linear-gradient(115deg, rgba(20, 14, 9, 0.9) 0%, rgba(34, 24, 14, 0.65) 58%, rgba(16, 11, 8, 0.88) 100%), url('/images/banners/grand-codex.webp') center / cover no-repeat;">
       <div>
-        <span class="block text-[10px] font-bold tracking-[0.2em] uppercase text-amber-300">Archive of the Four Realms</span>
-        <DialogTitle as="h2" class="m-0 text-amber-50">Settlers III Codex</DialogTitle>
+        <span class="block text-[10px] font-bold tracking-[0.2em] uppercase text-amber-300">{{ label('codex.archive') }}</span>
+        <DialogTitle as="h2" class="m-0 text-amber-50">{{ label('codex.title') }}</DialogTitle>
       </div>
-      <button type="button" class="quiet-button" @click="closeCodex()">Close</button>
+      <button type="button" class="quiet-button" @click="closeCodex()">{{ label('ui.close') }}</button>
     </div>
     <div class="flex flex-wrap gap-1.5 mb-2">
-      <button type="button" class="quiet-button" :aria-pressed="codexTab() === 'chains'" @click="codexTab.set('chains')">Production Chains</button>
-      <button type="button" class="quiet-button" :aria-pressed="codexTab() === 'pantheon'" @click="codexTab.set('pantheon')">32 Divine Spells</button>
-      <button type="button" class="quiet-button" :aria-pressed="codexTab() === 'combat'" @click="codexTab.set('combat')">Combat &amp; Hotkeys</button>
-      <button type="button" class="quiet-button" :aria-pressed="codexTab() === 'graphs'" @click="codexTab.set('graphs')">Match Graphs</button>
-      <button type="button" class="quiet-button" :aria-pressed="codexTab() === 'deeds'" @click="codexTab.set('deeds')">Royal Deeds ({{ deedProgress().unlockedCount }}/{{ deedProgress().totalCount }})</button>
+      <button type="button" class="quiet-button" :aria-pressed="codexTab() === 'chains'" @click="codexTab.set('chains')">{{ label('codex.chains') }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="codexTab() === 'pantheon'" @click="codexTab.set('pantheon')">{{ label('codex.spells') }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="codexTab() === 'combat'" @click="codexTab.set('combat')">{{ label('codex.combat') }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="codexTab() === 'graphs'" @click="codexTab.set('graphs')">{{ label('codex.graphs') }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="codexTab() === 'deeds'" @click="codexTab.set('deeds')">{{ label('codex.deeds') }} ({{ deedProgress().unlockedCount }}/{{ deedProgress().totalCount }})</button>
     </div>
-    <input type="search" placeholder="Filter chains, deities, spells, or tactics..." aria-label="Search Settlers Codex" class="w-full px-3 py-1.5 mb-2 text-sm bg-stone-900 border border-amber-500/40 rounded-lg text-amber-50" :value="codexQuery()" @input="codexQuery.set($event.target.value)">
+    <input type="search" :placeholder="label('codex.filter')" :aria-label="label('codex.search')" class="w-full px-3 py-1.5 mb-2 text-sm bg-stone-900 border border-amber-500/40 rounded-lg text-amber-50" :value="codexQuery()" @input="codexQuery.set($event.target.value)">
     <div :if="codexTab() === 'chains'" class="codex-scroll">
       <article :for="chain in codexFiltered().chains" :key="chain.title" class="codex-card">
         <div class="flex items-center justify-between gap-2">
           <strong>{{ chain.title }}</strong>
-          <button type="button" class="text-button" :disabled="!view().ready" @click="buildFromCodex(chain.keyBuilding)">Build {{ chain.keyBuilding }}</button>
+          <button type="button" class="text-button" :disabled="!view().ready" @click="buildFromCodex(chain.keyBuilding)">{{ t('ui.build', locale(), { name: label('building.' + chain.keyBuilding, chain.keyBuilding) }) }}</button>
         </div>
-        <div :if="chain.nodes?.length" class="flex flex-wrap items-center gap-1 my-1.5" role="group" :aria-label="chain.title + ' interactive supply graph'">
+        <div :if="chain.nodes?.length" class="flex flex-wrap items-center gap-1 my-1.5" role="group" :aria-label="t('codex.graph', locale(), { title: chain.title })">
           <template :for="(node, nIdx) in (chain.nodes ?? [])" :key="node.buildingId + ':' + nIdx">
             <span :if="nIdx > 0" class="text-amber-400/80 text-xs" aria-hidden="true">→</span>
-            <button type="button" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-stone-950/85 border cursor-pointer transition" :class="(view().buildingCounts[node.buildingId]?.active ?? 0) > 0 ? 'border-emerald-400/55 text-emerald-200' : 'border-amber-500/40 text-amber-100'" :disabled="!view().ready" :title="'Click to build ' + node.label" @click="buildFromCodex(node.buildingId)">
-              <span>{{ node.label }}</span>
+            <button type="button" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-stone-950/85 border cursor-pointer transition" :class="(view().buildingCounts[node.buildingId]?.active ?? 0) > 0 ? 'border-emerald-400/55 text-emerald-200' : 'border-amber-500/40 text-amber-100'" :disabled="!view().ready" :title="t('codex.clickBuild', locale(), { name: label('building.' + node.buildingId, node.label) })" @click="buildFromCodex(node.buildingId)">
+              <span>{{ label('building.' + node.buildingId, node.label) }}</span>
               <strong class="tabular-nums opacity-85">({{ view().buildingCounts[node.buildingId]?.active ?? 0 }})</strong>
             </button>
           </template>
@@ -39,7 +39,7 @@
       <article :for="sp in codexFiltered().spells" :key="sp.name" class="codex-card">
         <div class="flex items-center justify-between gap-2">
           <strong>{{ sp.name }}</strong>
-          <span class="palette-tag">{{ sp.deity }} · {{ sp.mana }} mana</span>
+          <span class="palette-tag">{{ sp.deity }} · {{ t('codex.mana', locale(), { n: sp.mana }) }}</span>
         </div>
         <small>{{ sp.effect }}</small>
       </article>
@@ -51,37 +51,37 @@
       </article>
     </div>
     <div :if="codexTab() === 'graphs'" class="codex-scroll">
-      <div class="flex flex-wrap gap-1 mb-2" role="group" aria-label="Match statistics metric">
-        <button :for="m in HISTORY_METRICS" :key="m.id" type="button" class="quiet-button text-[11px]" :aria-pressed="!chartGood() && chartMetric() === m.id" @click="chartGood.set(''); chartMetric.set(m.id)">{{ m.label }}</button>
-        <select aria-label="Compare specific good production" class="px-2 py-1 text-[11px] bg-stone-900 border border-amber-500/40 rounded text-amber-100" :value="chartGood()" @change="chartGood.set($event.target.value)">
-          <option value="">All metrics</option>
-          <option :for="g in COMPARE_GOODS" :key="g" :value="g">Good: {{ g }}</option>
+      <div class="flex flex-wrap gap-1 mb-2" role="group" :aria-label="label('codex.metric')">
+        <button :for="m in HISTORY_METRICS" :key="m.id" type="button" class="quiet-button text-[11px]" :aria-pressed="!chartGood() && chartMetric() === m.id" @click="chartGood.set(''); chartMetric.set(m.id)">{{ label('metric.' + m.id, m.label) }}</button>
+        <select :aria-label="label('codex.compare')" class="px-2 py-1 text-[11px] bg-stone-900 border border-amber-500/40 rounded text-amber-100" :value="chartGood()" @change="chartGood.set($event.target.value)">
+          <option value="">{{ label('codex.allMetrics') }}</option>
+          <option :for="g in COMPARE_GOODS" :key="g" :value="g">{{ t('codex.good', locale(), { good: label('good.' + g, g) }) }}</option>
         </select>
       </div>
-      <img :if="matchChartUrl()" :src="matchChartUrl()" alt="Multi-player match statistics timeline chart" width="520" height="190" class="block w-full h-auto rounded-lg border border-amber-500/35 mb-2">
+      <img :if="matchChartUrl()" :src="matchChartUrl()" :alt="label('codex.chartAlt')" width="520" height="190" class="block w-full h-auto rounded-lg border border-amber-500/35 mb-2">
       <label :if="matchHistoryPoints().length > 1" class="flex items-center gap-2 text-[11px] text-amber-200/90 mb-2">
-        <span>Minute {{ inspectedHistory()?.minute.toFixed(1) ?? '0.0' }}</span>
+        <span>{{ t('codex.minute', locale(), { n: inspectedHistory()?.minute.toFixed(1) ?? '0.0' }) }}</span>
         <input type="range" min="0" :max="Math.max(0, matchHistoryPoints().length - 1)" :value="chartScrubIndex() === null ? Math.max(0, matchHistoryPoints().length - 1) : chartScrubIndex()!" @input="chartScrubIndex.set(Number($event.target.value))" class="flex-1">
       </label>
       <div class="grid gap-1.5">
         <article :for="p in latestHistoryPlayers()" :key="p.id" class="codex-card">
           <div class="flex items-center justify-between gap-2 text-xs">
-            <strong>{{ p.name }} <small class="opacity-75">({{ p.civilization }})</small></strong>
-            <span class="tabular-nums text-amber-200">{{ p.score }} pts · {{ p.combatStrength }}% str</span>
+            <strong>{{ p.name }} <small class="opacity-75">({{ label('civ.' + p.civilization, p.civilization) }})</small></strong>
+            <span class="tabular-nums text-amber-200">{{ t('codex.strength', locale(), { score: p.score, strength: p.combatStrength }) }}</span>
           </div>
-          <small class="tabular-nums">Land {{ p.land }} · Pop {{ p.settlers }} · Soldiers {{ p.soldiers }} · Buildings {{ p.buildings }} · Goods {{ p.goodsProduced }} · Manna {{ p.manna }} · Fallen {{ p.deaths }} · Captures {{ p.captures }}/{{ p.buildingsLost }}</small>
+          <small class="tabular-nums">{{ t('codex.player', locale(), { land: p.land, settlers: p.settlers, soldiers: p.soldiers, buildings: p.buildings, goods: p.goodsProduced, manna: p.manna, deaths: p.deaths, captures: p.captures, lost: p.buildingsLost }) }}</small>
         </article>
       </div>
     </div>
     <div :if="codexTab() === 'deeds'" class="codex-scroll">
       <div class="flex items-center justify-between text-xs text-amber-200/90 px-1 mb-1">
-        <span>Unlocked {{ deedProgress().unlockedCount }} / {{ deedProgress().totalCount }} Royal Deeds</span>
-        <strong class="tabular-nums">{{ deedProgress().points }} / {{ deedProgress().maxPoints }} pts</strong>
+        <span>{{ t('codex.unlocked', locale(), { n: deedProgress().unlockedCount, total: deedProgress().totalCount }) }}</span>
+        <strong class="tabular-nums">{{ t('ui.points', locale(), { n: deedProgress().points + ' / ' + deedProgress().maxPoints }) }}</strong>
       </div>
       <article :for="deed in filteredDeeds()" :key="deed.id" class="codex-card" :class="unlockedDeeds()[deed.id] ? 'border-amber-400/75 bg-amber-950/35' : 'opacity-70'">
         <div class="flex items-center justify-between gap-2">
           <strong><span aria-hidden="true">{{ deed.icon }} </span>{{ deed.title }}</strong>
-          <span class="palette-tag">{{ unlockedDeeds()[deed.id] ? 'Unlocked · +' + deed.points : deed.points + ' pts' }}</span>
+          <span class="palette-tag">{{ unlockedDeeds()[deed.id] ? t('codex.deedDone', locale(), { n: deed.points }) : t('ui.points', locale(), { n: deed.points }) }}</span>
         </div>
         <small>{{ deed.description }}</small>
       </article>

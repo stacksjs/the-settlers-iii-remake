@@ -1,4 +1,4 @@
-const CACHE_NAME = 'settlers-iii-remake-v41'
+const CACHE_NAME = 'settlers-iii-remake-v42'
 // are lazily cached on-demand via `isStaticAsset()` when a player actually launches `/play`.
 const PRECACHE_URLS = [
   '/offline.html',

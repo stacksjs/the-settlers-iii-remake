@@ -1,9 +1,9 @@
-<div :if="campaignAtlas().nodes.length" class="campaign-atlas-wrap" aria-label="Campaign archipelago map">
+<div :if="campaignAtlas().nodes.length" class="campaign-atlas-wrap" :aria-label="label('atlas.map')">
   <div class="flex items-center justify-between mb-1">
-    <span class="text-[10px] font-bold tracking-[0.16em] uppercase text-amber-300/90">Archipelago Sea Chart · {{ story().arc.sagaTitle }}</span>
-    <span class="text-[10px] text-amber-100/70">Click an unlocked island to chart course</span>
+    <span class="text-[10px] font-bold tracking-[0.16em] uppercase text-amber-300/90">{{ t('atlas.title', locale(), { saga: story().arc.sagaTitle }) }}</span>
+    <span class="text-[10px] text-amber-100/70">{{ label('atlas.hint') }}</span>
   </div>
-  <svg class="campaign-atlas-svg" :viewBox="'0 0 ' + campaignAtlas().width + ' ' + campaignAtlas().height" role="img" aria-label="Interactive campaign archipelago islands and sea routes">
+  <svg class="campaign-atlas-svg" :viewBox="'0 0 ' + campaignAtlas().width + ' ' + campaignAtlas().height" role="img" :aria-label="label('atlas.routes')">
     <defs>
       <linearGradient id="atlas-sea-bg" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="#132531" />

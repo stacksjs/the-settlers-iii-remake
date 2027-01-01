@@ -20,11 +20,16 @@ test('the web and API sites use ports the shared box owner does not, and mount t
 })
 
 test('every public page credits the original game and offers a way to object', () => {
-  for (const path of ['resources/components/SiteFooter.stx', 'resources/components/ShowcaseFigure.stx', 'resources/views/play.stx']) {
+  for (const path of ['resources/components/SiteFooter.stx', 'resources/components/ShowcaseFigure.stx']) {
     const page = read(path)
     expect(page, path).toContain('Blue Byte')
     expect(page, path).toContain('/credits')
   }
+  // The game page takes its credit line from the language files.
+  const play = read('resources/views/play.stx')
+  expect(play).toContain("label('footer.art')")
+  expect(play).toContain('/credits')
+  for (const locale of ['en', 'de', 'fr', 'pl']) expect(JSON.parse(read(`public/locales/${locale}.json`))['footer.art'], locale).toContain('Blue Byte')
   expect(read('resources/components/SiteFooter.stx')).toContain('chris@stacksjs.com')
 })
 

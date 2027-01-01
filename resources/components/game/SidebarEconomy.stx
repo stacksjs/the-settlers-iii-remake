@@ -1,31 +1,31 @@
 <div :if="menu().main === 'buildings'">
   <div class="flex items-center justify-between section-heading"><h2>{{ label('tab.' + menu().sub) }}{{ locale() === 'en' ? ' buildings' : '' }}</h2><button type="button" class="text-button" @click="inspect()">{{ label('hud.inspect') }}</button></div>
-  <div :if="labor()" class="crew-strip" aria-label="Construction workforce">
-    <span><strong>Diggers</strong> {{ labor()?.crews.digger.free }} free</span>
-    <span><strong>Builders</strong> {{ labor()?.crews.builder.free }} free</span>
-    <span><strong>Carriers</strong> {{ labor()?.idle }} idle</span>
+  <div :if="labor()" class="crew-strip" :aria-label="label('eco.workforce')">
+    <span><strong>{{ label('eco.diggers') }}</strong> {{ t('eco.free', locale(), { n: labor()?.crews.digger.free ?? 0 }) }}</span>
+    <span><strong>{{ label('eco.builders') }}</strong> {{ t('eco.free', locale(), { n: labor()?.crews.builder.free ?? 0 }) }}</span>
+    <span><strong>{{ label('crew.carriers') }}</strong> {{ t('eco.idle', locale(), { n: labor()?.idle ?? 0 }) }}</span>
   </div>
   <details class="blueprint-drawer">
-    <summary>Settlement blueprints ({{ blueprints().filter(b => b.completed === b.total).length }}/{{ blueprints().length }})</summary>
+    <summary>{{ t('eco.blueprints', locale(), { n: blueprints().filter(b => b.completed === b.total).length, total: blueprints().length }) }}</summary>
     <div class="blueprint-list">
       <div class="mb-2 pb-2 border-b border-white/15">
-        <small class="block mb-1 opacity-80">One-click Economy Clusters (auto-places near keep/cursor)</small>
+        <small class="block mb-1 opacity-80">{{ label('eco.clusters') }}</small>
         <div class="flex flex-wrap gap-1">
-          <button :for="cl in ECONOMY_CLUSTERS" :key="cl.id" type="button" class="quiet-button text-[11px]" :disabled="!view().ready" :title="cl.summary" @click="game?.placeCluster(cl.id)">+ {{ cl.name }}</button>
+          <button :for="cl in ECONOMY_CLUSTERS" :key="cl.id" type="button" class="quiet-button text-[11px]" :disabled="!view().ready" :title="label('cluster.' + cl.id + '.help', cl.summary)" @click="game?.placeCluster(cl.id)">+ {{ label('cluster.' + cl.id, cl.name) }}</button>
         </div>
       </div>
       <div :for="bp in blueprints()" :key="bp.name" class="blueprint-item" :data-complete="bp.completed === bp.total ? 'yes' : 'no'">
         <div class="flex items-center justify-between gap-1">
-          <strong>{{ bp.name }}</strong>
+          <strong>{{ label('plan.' + bp.id, bp.name) }}</strong>
           <span class="tabular-nums">{{ bp.completed }}/{{ bp.total }}</span>
         </div>
-        <small>{{ bp.description }}</small>
-        <button :if="bp.nextBuilding" type="button" class="text-button blueprint-next" @click="choose(bp.nextBuilding ?? '')">Place next: {{ bp.nextName }}</button>
+        <small>{{ label('plan.' + bp.id + '.help', bp.description) }}</small>
+        <button :if="bp.nextBuilding" type="button" class="text-button blueprint-next" @click="choose(bp.nextBuilding ?? '')">{{ t('eco.placeNext', locale(), { name: label('building.' + bp.nextBuilding, bp.nextName ?? '') }) }}</button>
       </div>
     </div>
   </details>
   <div class="building-catalog">
-    <button :for="item in options()" :key="item.id" type="button" class="building-choice" :disabled="!view().ready" :aria-pressed="selectedTool() === item.id" :data-affordable="canAffordBuilding(item.rawCost) ? 'yes' : 'no'" :data-herald-recommended="(!heraldProgress().minimized && !heraldAutoCompact() && heraldStep().quickTool === item.id) ? 'yes' : 'no'" :title="item.description + (buildingCountLabel(item.id) ? ' · Right-click to cycle existing' : '')" @click="choose(item.id)" @contextmenu.prevent="game?.cycleOfType(item.id)">
+    <button :for="item in options()" :key="item.id" type="button" class="building-choice" :disabled="!view().ready" :aria-pressed="selectedTool() === item.id" :data-affordable="canAffordBuilding(item.rawCost) ? 'yes' : 'no'" :data-herald-recommended="(!heraldProgress().minimized && !heraldAutoCompact() && heraldStep().quickTool === item.id) ? 'yes' : 'no'" :title="item.description + (buildingCountLabel(item.id) ? ' · ' + label('eco.cycleTip') : '')" @click="choose(item.id)" @contextmenu.prevent="game?.cycleOfType(item.id)">
       <span :if="buildingCountLabel(item.id)" class="building-badge">{{ buildingCountLabel(item.id) }}</span>
       <img :if="item.image" class="building-symbol" :src="item.image" width="48" height="48" alt=""><strong>{{ label('building.' + item.id, item.name) }}</strong><small>{{ item.cost }}</small>
     </button>
@@ -35,10 +35,10 @@
   <div :if="!inventoryGood()">
     <div class="flex items-center justify-between gap-1 mb-1">
       <h2>{{ label('tab.inventory') }}</h2>
-      <span class="inventory-transit">{{ view().carried }} carried</span>
+      <span class="inventory-transit">{{ t('eco.carried', locale(), { n: view().carried }) }}</span>
     </div>
     <div class="inventory-list">
-      <button :for="item in view().goods" :key="item.key" class="stock-tile" type="button" :data-good="item.key" :title="stockName(item.key) + ' (' + item.amount + ') — Click to inspect & locate'" :aria-label="stockName(item.key)" @click="openInventory(item.key)">
+      <button :for="item in view().goods" :key="item.key" class="stock-tile" type="button" :data-good="item.key" :title="t('eco.inspectGood', locale(), { name: stockName(item.key), count: item.amount })" :aria-label="stockName(item.key)" @click="openInventory(item.key)">
         <img class="stock-icon-img" :src="goodImage(item.key)" width="28" height="28" alt="" draggable="false">
         <strong>{{ item.amount }}</strong>
         <span class="stock-tile-name">{{ stockName(item.key) }}</span>
@@ -87,7 +87,7 @@
 <div :if="menu().main === 'goods' && menu().sub === 'tools'" class="smith-panel">
   <div class="flex items-center justify-between gap-2">
     <h2>{{ label('tab.tools') }}</h2>
-    <button type="button" class="quiet-button text-xs" :disabled="!view().ready" :aria-pressed="view().autoToolsmith" @click="game?.toggleAutoToolsmith()" title="Automatically queue one urgent tool at an active Toolsmith whenever a workplace stalls without its tool">Auto-Toolsmith</button>
+    <button type="button" class="quiet-button text-xs" :disabled="!view().ready" :aria-pressed="view().autoToolsmith" @click="game?.toggleAutoToolsmith()" :title="label('eco.autoToolTip')">{{ label('eco.autoTool') }}</button>
   </div>
   <p class="menu-note">{{ label('forge.work') }}</p>
   <p :if="!view().forge.shops.length" class="menu-note">{{ label('forge.noShop') }}</p>
@@ -131,16 +131,16 @@
 </div>
 <div :if="menu().main === 'goods' && menu().sub === 'distribution'" class="distribution smith-panel">
   <h2>{{ label('tab.distribution') }}</h2>
-  <div class="doctrine-strip" role="group" aria-label="Economy doctrine presets">
-    <button :for="doc in ECONOMY_DOCTRINES" :key="doc.id" type="button" class="quiet-button doctrine-btn" :title="doc.tagline" @click="game?.applyDoctrine(doc.id)">{{ doc.name }}</button>
+  <div class="doctrine-strip" role="group" :aria-label="label('eco.doctrines')">
+    <button :for="doc in ECONOMY_DOCTRINES" :key="doc.id" type="button" class="quiet-button doctrine-btn" :title="label('doctrine.' + doc.id + '.help', doc.tagline)" @click="game?.applyDoctrine(doc.id)">{{ label('doctrine.' + doc.id, doc.name) }}</button>
   </div>
   <details class="my-2 blueprint-drawer">
-    <summary>Stockpile production caps (auto-pause)</summary>
+    <summary>{{ label('eco.caps') }}</summary>
     <div class="grid gap-1.5 mt-1.5">
       <div :for="rule in DEFAULT_PRODUCTION_CAPS" :key="rule.id" class="flex flex-wrap gap-1 items-center justify-between text-xs">
-        <span>{{ rule.label }}: <strong>{{ (view().productionCaps[rule.id] ?? 0) > 0 ? view().productionCaps[rule.id] : 'Off' }}</strong></span>
+        <span>{{ label('cap.' + rule.id, rule.label) }}: <strong>{{ (view().productionCaps[rule.id] ?? 0) > 0 ? view().productionCaps[rule.id] : label('ui.off') }}</strong></span>
         <span class="inline-flex gap-1">
-          <button :for="capVal in [0, 15, 30, 60]" :key="capVal" type="button" class="text-button" :aria-pressed="(view().productionCaps[rule.id] ?? 0) === capVal" @click="game?.setProductionCap(rule.id, capVal)">{{ capVal === 0 ? 'Off' : capVal }}</button>
+          <button :for="capVal in [0, 15, 30, 60]" :key="capVal" type="button" class="text-button" :aria-pressed="(view().productionCaps[rule.id] ?? 0) === capVal" @click="game?.setProductionCap(rule.id, capVal)">{{ capVal === 0 ? label('ui.off') : capVal }}</button>
         </span>
       </div>
     </div>
@@ -159,7 +159,7 @@
       <small :if="item.count">{{ label('site.here') }} {{ item.here }} · {{ label('site.incoming') }} {{ item.incoming }}</small>
       <div class="smith-weight">
         <button type="button" class="text-button" :disabled="!item.weight" @click="game?.distribute(shareRow()?.good ?? '', item.type, -1)" :aria-label="t('shares.less', locale(), { good: stockName(shareRow()?.good ?? ''), type: label('building.' + item.type, item.name) })">-</button>
-        <input type="range" min="0" max="10" class="flex-1 accent-amber-400" :aria-label="label('building.' + item.type, item.name) + ' share weight'" :value="item.weight" @input="const next = Number($event.target.value); if (next !== item.weight) game?.distribute(shareRow()?.good ?? '', item.type, next - item.weight)">
+        <input type="range" min="0" max="10" class="flex-1 accent-amber-400" :aria-label="t('eco.shareWeight', locale(), { name: label('building.' + item.type, item.name) })" :value="item.weight" @input="const next = Number($event.target.value); if (next !== item.weight) game?.distribute(shareRow()?.good ?? '', item.type, next - item.weight)">
         <span>{{ item.weight || label('shares.zero') }}</span>
         <button type="button" class="text-button" :disabled="item.weight === 10" @click="game?.distribute(shareRow()?.good ?? '', item.type, 1)" :aria-label="t('shares.more', locale(), { good: stockName(shareRow()?.good ?? ''), type: label('building.' + item.type, item.name) })">+</button>
       </div>
@@ -191,54 +191,54 @@
   </ul>
 </div>
 <div :if="menu().main === 'settlers' && menu().sub === 'statistics'">
-  <h2>{{ label('tab.statistics', 'Settler statistics') }}</h2>
+  <h2>{{ label('tab.statistics', label('eco.statistics')) }}</h2>
   <div :if="view().score" class="score-sidebar-card">
-    <div class="flex items-center justify-between"><span>Settlement score</span><strong class="tabular-nums">{{ (view().score?.total ?? 0).toLocaleString(locale()) }}</strong></div>
-    <small class="block mt-1">Settlers {{ view().score?.settlers }} · Buildings {{ view().score?.buildings }} · Economy {{ view().score?.economy }} · Land {{ view().score?.territory }}</small>
+    <div class="flex items-center justify-between"><span>{{ label('eco.score') }}</span><strong class="tabular-nums">{{ (view().score?.total ?? 0).toLocaleString(locale()) }}</strong></div>
+    <small class="block mt-1">{{ t('eco.scoreParts', locale(), { settlers: view().score?.settlers ?? 0, buildings: view().score?.buildings ?? 0, economy: view().score?.economy ?? 0, land: view().score?.territory ?? 0 }) }}</small>
     <div class="flex flex-wrap gap-1.5 mt-2">
-      <button type="button" class="text-button" :disabled="!view().ready || submittingScore()" @click="recordHallOfFame()">{{ submittingScore() ? 'Recording...' : 'Post to Hall of Fame' }}</button>
-      <a href="/highscores" class="text-button">View leaderboard</a>
+      <button type="button" class="text-button" :disabled="!view().ready || submittingScore()" @click="recordHallOfFame()">{{ submittingScore() ? label('guide.recording') : label('score.post') }}</button>
+      <a href="/highscores" class="text-button">{{ label('eco.leaderboard') }}</a>
     </div>
     <p :if="scoreNotice()" class="score-status">{{ scoreNotice() }}</p>
     <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>
   </div>
-  <div :if="view().workforceLedger" class="workforce-ledger-card" aria-label="Workforce and soldier rank breakdown">
-    <div class="flex justify-between text-[11px]"><span>Carriers</span><strong>{{ view().workforceLedger?.carriersIdle }} idle · {{ view().workforceLedger?.carriersBusy }} hauling</strong></div>
-    <div class="flex justify-between text-[11px]"><span>Crews</span><strong>{{ view().workforceLedger?.diggers }} dig · {{ view().workforceLedger?.builders }} build · {{ view().workforceLedger?.specialists }} spec</strong></div>
-    <div class="flex justify-between text-[11px]"><span>Army ranks</span><strong>R1 {{ view().workforceLedger?.ranks[0] }} · R2 {{ view().workforceLedger?.ranks[1] }} · R3 {{ view().workforceLedger?.ranks[2] }}</strong></div>
+  <div :if="view().workforceLedger" class="workforce-ledger-card" :aria-label="label('eco.ledger')">
+    <div class="flex justify-between text-[11px]"><span>{{ label('crew.carriers') }}</span><strong>{{ t('eco.carriers', locale(), { idle: view().workforceLedger?.carriersIdle ?? 0, busy: view().workforceLedger?.carriersBusy ?? 0 }) }}</strong></div>
+    <div class="flex justify-between text-[11px]"><span>{{ label('eco.crews') }}</span><strong>{{ t('eco.crewParts', locale(), { dig: view().workforceLedger?.diggers ?? 0, build: view().workforceLedger?.builders ?? 0, spec: view().workforceLedger?.specialists ?? 0 }) }}</strong></div>
+    <div class="flex justify-between text-[11px]"><span>{{ label('eco.armyRanks') }}</span><strong>{{ t('eco.rankParts', locale(), { a: view().workforceLedger?.ranks[0] ?? 0, b: view().workforceLedger?.ranks[1] ?? 0, c: view().workforceLedger?.ranks[2] ?? 0 }) }}</strong></div>
   </div>
-  <div :if="view().economyRates.length" class="rates-card" aria-label="Net production rates per minute">
-    <strong class="block text-[10.5px] mb-1">Net rates (/min)</strong>
+  <div :if="view().economyRates.length" class="rates-card" :aria-label="label('eco.ratesName')">
+    <strong class="block text-[10.5px] mb-1">{{ label('eco.rates') }}</strong>
     <div class="flex flex-wrap gap-1.5 text-[10.5px] tabular-nums">
-      <span :for="r in view().economyRates" :key="r.good" class="inline-flex items-center gap-1 rate-chip" :data-sign="r.netPerMin >= 0 ? 'pos' : 'neg'"><img class="stock-icon-img" :src="goodImage(r.good)" width="14" height="14" alt="" draggable="false">{{ r.good }} {{ r.netPerMin >= 0 ? '+' : '' }}{{ r.netPerMin }}</span>
+      <span :for="r in view().economyRates" :key="r.good" class="inline-flex items-center gap-1 rate-chip" :data-sign="r.netPerMin >= 0 ? 'pos' : 'neg'"><img class="stock-icon-img" :src="goodImage(r.good)" width="14" height="14" alt="" draggable="false">{{ label('good.' + r.good, r.good) }} {{ r.netPerMin >= 0 ? '+' : '' }}{{ r.netPerMin }}</span>
     </div>
   </div>
   <div :if="view().timeline.length" class="economy-graph-card">
     <div class="flex items-center justify-between gap-1 mb-1">
-      <strong class="text-xs">Live trend</strong>
+      <strong class="text-xs">{{ label('eco.trend') }}</strong>
       <span class="tabular-nums text-xs">{{ graphLatest().toLocaleString(locale()) }}</span>
     </div>
-    <div class="flex flex-wrap gap-1 mb-1.5" role="group" aria-label="Economy graph metric">
-      <button type="button" class="text-button graph-tab" :aria-pressed="graphMetric() === 'score'" @click="graphMetric.set('score')">Score</button>
-      <button type="button" class="text-button graph-tab" :aria-pressed="graphMetric() === 'population'" @click="graphMetric.set('population')">Pop</button>
-      <button type="button" class="text-button graph-tab" :aria-pressed="graphMetric() === 'buildings'" @click="graphMetric.set('buildings')">Bld</button>
-      <button type="button" class="text-button graph-tab" :aria-pressed="graphMetric() === 'soldiers'" @click="graphMetric.set('soldiers')">Army</button>
-      <button type="button" class="text-button graph-tab" :aria-pressed="graphMetric() === 'territory'" @click="graphMetric.set('territory')">Land</button>
+    <div class="flex flex-wrap gap-1 mb-1.5" role="group" :aria-label="label('eco.graphMetric')">
+      <button type="button" class="text-button graph-tab" :aria-pressed="graphMetric() === 'score'" @click="graphMetric.set('score')">{{ label('ui.score') }}</button>
+      <button type="button" class="text-button graph-tab" :aria-pressed="graphMetric() === 'population'" @click="graphMetric.set('population')">{{ label('ui.pop') }}</button>
+      <button type="button" class="text-button graph-tab" :aria-pressed="graphMetric() === 'buildings'" @click="graphMetric.set('buildings')">{{ label('eco.bld') }}</button>
+      <button type="button" class="text-button graph-tab" :aria-pressed="graphMetric() === 'soldiers'" @click="graphMetric.set('soldiers')">{{ label('hud.army') }}</button>
+      <button type="button" class="text-button graph-tab" :aria-pressed="graphMetric() === 'territory'" @click="graphMetric.set('territory')">{{ label('overview.land') }}</button>
     </div>
-    <svg viewBox="0 0 176 48" class="economy-svg" role="img" :aria-label="'Settlement ' + graphMetric() + ' over time'">
+    <svg viewBox="0 0 176 48" class="economy-svg" role="img" :aria-label="t('eco.graph', locale(), { metric: label('graph.' + graphMetric()) })">
       <polyline :if="graphParPoints()" fill="none" stroke="rgba(52, 211, 153, 0.55)" stroke-width="1.3" stroke-dasharray="3 2.5" :points="graphParPoints()"></polyline>
       <polyline fill="none" stroke="#f0c464" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :points="graphPoints()"></polyline>
     </svg>
-    <small :if="graphParPoints()" class="block text-[10px] text-emerald-300/80 mt-0.5">Dashed line: Gold-medal par pace</small>
+    <small :if="graphParPoints()" class="block text-[10px] text-emerald-300/80 mt-0.5">{{ label('eco.par') }}</small>
   </div>
   <details :if="view().supplyChains.length" class="chain-advisor" open>
-    <summary>Supply-chain advisor</summary>
+    <summary>{{ label('eco.advisor') }}</summary>
     <ul class="chain-list">
       <li :for="chain in view().supplyChains" :key="chain.id" :data-status="chain.status">
         <div class="flex items-center justify-between gap-1">
           <strong><span class="chain-dot" aria-hidden="true"></span>{{ chain.title }}</strong>
           <div class="flex items-center gap-1">
-            <button :if="chain.status !== 'ok'" type="button" class="text-button" @click="game?.jumpStalled()" title="Jump to stalled workplace">Find</button>
+            <button :if="chain.status !== 'ok'" type="button" class="text-button" @click="game?.jumpStalled()" :title="label('eco.stalledTip')">{{ label('crew.find') }}</button>
             <button :if="chain.action" type="button" class="text-button" @click="applyChainAction(chain.action)">{{ chain.action?.label }}</button>
           </div>
         </div>
@@ -247,18 +247,18 @@
     </ul>
   </details>
   <p class="menu-note">{{ label('stock.working') }}</p>
-  <ul class="profession-list"><li :for="item in view().professions" :key="item.name" :data-profession="item.name"><span class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl(item.name, view().civilization)" alt="" width="20" height="20" class="inline-block h-5 w-5 shrink-0" draggable="false"><span>{{ item.name }}</span></span><strong>{{ item.working }} / {{ item.count }}</strong></li></ul>
+  <ul class="profession-list"><li :for="item in view().professions" :key="item.name" :data-profession="item.name"><span class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl(item.name, view().civilization)" alt="" width="20" height="20" class="inline-block h-5 w-5 shrink-0" draggable="false"><span>{{ label('profession.' + item.name, item.name) }}</span></span><strong>{{ item.working }} / {{ item.count }}</strong></li></ul>
 </div>
 <div :if="menu().main === 'settlers' && menu().sub === 'production'" class="production-statistics">
   <div class="flex flex-wrap gap-2 items-center justify-between">
     <h2>{{ label('tab.production') }}</h2>
-    <button type="button" class="text-button" :aria-pressed="activeProductionOnly()" @click="activeProductionOnly.set(!activeProductionOnly())">{{ activeProductionOnly() ? 'Show all goods' : 'Active only' }}</button>
+    <button type="button" class="text-button" :aria-pressed="activeProductionOnly()" @click="activeProductionOnly.set(!activeProductionOnly())">{{ activeProductionOnly() ? label('eco.showAll') : label('eco.activeOnly') }}</button>
   </div>
-  <p class="menu-note">Made and used since settlement began. Stock includes carried goods.</p>
-  <p :if="!view().ready" class="menu-note" role="status">Preparing production statistics...</p>
-  <table class="production-table" aria-label="Goods stock, production and consumption">
-    <thead><tr><th scope="col">Good</th><th scope="col">Stock</th><th scope="col">Made</th><th scope="col">Used</th></tr></thead>
-    <tbody><tr :for="item in productionRows()" :key="item.key"><th scope="row"><span class="inline-flex items-center gap-1.5"><img class="stock-icon-img" :src="goodImage(item.key)" width="16" height="16" alt="" draggable="false">{{ item.key }}</span></th><td data-figure="stock" data-label="Stock">{{ item.stock }}</td><td data-figure="produced" data-label="Made">{{ item.produced }}</td><td data-figure="consumed" data-label="Used">{{ item.consumed }}</td></tr></tbody>
+  <p class="menu-note">{{ label('eco.madeUsed') }}</p>
+  <p :if="!view().ready" class="menu-note" role="status">{{ label('eco.preparing') }}</p>
+  <table class="production-table" :aria-label="label('eco.table')">
+    <thead><tr><th scope="col">{{ label('eco.good') }}</th><th scope="col">{{ label('eco.stock') }}</th><th scope="col">{{ label('eco.made') }}</th><th scope="col">{{ label('eco.used') }}</th></tr></thead>
+    <tbody><tr :for="item in productionRows()" :key="item.key"><th scope="row"><span class="inline-flex items-center gap-1.5"><img class="stock-icon-img" :src="goodImage(item.key)" width="16" height="16" alt="" draggable="false">{{ label('good.' + item.key, item.key) }}</span></th><td data-figure="stock" :data-label="label('eco.stock')">{{ item.stock }}</td><td data-figure="produced" :data-label="label('eco.made')">{{ item.produced }}</td><td data-figure="consumed" :data-label="label('eco.used')">{{ item.consumed }}</td></tr></tbody>
   </table>
 </div>
 <div :if="menu().main === 'settlers' && menu().sub === 'occupations'">
@@ -302,10 +302,10 @@
     <button type="button" class="quiet-button" :disabled="!view().ready" :aria-pressed="selectedTool() === 'geologist'" @click="choose('geologist')" :title="label('labor.survey')">{{ label('labor.geologist') }}</button>
     <button type="button" class="quiet-button" :disabled="!view().ready" @click="game?.thieves()" :title="label('thief.recruit')">{{ label('thief.name') }}</button>
   </div>
-  <div class="flex flex-wrap gap-1.5 mt-2 specialists" aria-label="Quick specialist drafts">
-    <button type="button" class="quiet-button" :disabled="!view().ready" @click="game?.draftSpecialists('pioneer', 5)">+5 Pioneers</button>
-    <button type="button" class="quiet-button" :disabled="!view().ready" @click="game?.draftSpecialists('geologist', 2)">+2 Geologists</button>
-    <button :if="view().idleSpecialists > 0" type="button" class="primary-button" @click="game?.jumpIdleSpecialist()">Find idle ({{ view().idleSpecialists }})</button>
+  <div class="flex flex-wrap gap-1.5 mt-2 specialists" :aria-label="label('eco.drafts')">
+    <button type="button" class="quiet-button" :disabled="!view().ready" @click="game?.draftSpecialists('pioneer', 5)">{{ label('eco.morePioneers') }}</button>
+    <button type="button" class="quiet-button" :disabled="!view().ready" @click="game?.draftSpecialists('geologist', 2)">{{ label('eco.moreGeologists') }}</button>
+    <button :if="view().idleSpecialists > 0" type="button" class="primary-button" @click="game?.jumpIdleSpecialist()">{{ t('eco.findIdle', locale(), { n: view().idleSpecialists }) }}</button>
   </div>
   <div class="flex gap-2 mt-2 specialists" :aria-label="label('labor.return')">
     <button type="button" class="quiet-button" :disabled="!view().ready" @click="game?.dismiss('pioneer')">{{ label('labor.returnPioneer') }}</button>

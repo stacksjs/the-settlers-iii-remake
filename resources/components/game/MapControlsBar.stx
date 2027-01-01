@@ -1,22 +1,22 @@
 <div :if="view().ready" class="flex gap-1 map-controls" :aria-label="label('a11y.speed')">
   <button :if="!aiming()" type="button" class="map-button open-orders" :disabled="!view().ready" aria-keyshortcuts="O" aria-haspopup="dialog" @click="openOrders()">{{ label('orders.title') }}</button>
   <button :if="aiming()" type="button" class="cancel-orders map-button" @click="game?.cancelOrder()">{{ label('orders.cancel') }}</button>
-  <button type="button" class="map-button" @click="openPalette()" title="Quick-build command palette (Ctrl+K)" aria-label="Quick-build command palette">⌘K</button>
-  <button type="button" class="map-button" :aria-pressed="radialOpen()" @click="radialOpen() ? closeRadialWheel() : openRadialWheel()" title="Tactile radial build wheel" aria-label="Open radial build wheel">Wheel</button>
-  <button type="button" class="map-button" @click="openCodex()" title="Settlers Codex: chains & 32 spells (B)" aria-label="Open Settlers Codex">Codex</button>
-  <button type="button" class="map-button" :aria-pressed="view().statusOverlay" @click="game?.toggleStatusOverlay()" title="Workshop status overlay (V)" aria-label="Toggle workshop status overlay">Status</button>
-  <button type="button" class="map-button" :aria-pressed="view().logisticsHeatmap" @click="game?.toggleLogisticsHeatmap()" title="Logistics & footpath congestion heatmap (F7)" aria-label="Toggle logistics heatmap">Traffic</button>
-  <button type="button" class="map-button" @click="game?.jumpAlert()" title="Jump to latest alert (E)" aria-label="Jump to latest alert">Alert</button>
-  <button :if="view().peacetimeRemaining" type="button" class="map-button truce-pill" @click="game?.setPeacetime(0)" title="Peacetime truce countdown — click to lift early">Truce {{ view().peacetimeRemaining }}</button>
-  <button :if="view().depletedMines.length > 0" type="button" class="map-button" @click="game?.demolishDepletedMines()" title="Reclaim exhausted mines">Dry Mines ({{ view().depletedMines.length }})</button>
-  <button :if="view().idleSpecialists > 0" type="button" class="map-button" @click="game?.jumpIdleSpecialist()" title="Jump to idle specialist" aria-label="Jump to idle specialist">Idle {{ view().idleSpecialists }}</button>
+  <button type="button" class="map-button" @click="openPalette()" :title="label('bar.palette')" :aria-label="label('bar.paletteName')">⌘K</button>
+  <button type="button" class="map-button" :aria-pressed="radialOpen()" @click="radialOpen() ? closeRadialWheel() : openRadialWheel()" :title="label('bar.wheelTip')" :aria-label="label('bar.wheelOpen')">{{ label('bar.wheel') }}</button>
+  <button type="button" class="map-button" @click="openCodex()" :title="label('bar.codexTip')" :aria-label="label('bar.codexOpen')">{{ label('bar.codex') }}</button>
+  <button type="button" class="map-button" :aria-pressed="view().statusOverlay" @click="game?.toggleStatusOverlay()" :title="label('bar.statusTip')" :aria-label="label('bar.statusName')">{{ label('bar.status') }}</button>
+  <button type="button" class="map-button" :aria-pressed="view().logisticsHeatmap" @click="game?.toggleLogisticsHeatmap()" :title="label('bar.trafficTip')" :aria-label="label('bar.trafficName')">{{ label('bar.traffic') }}</button>
+  <button type="button" class="map-button" @click="game?.jumpAlert()" :title="label('bar.alertTip')" :aria-label="label('bar.alertName')">{{ label('bar.alert') }}</button>
+  <button :if="view().peacetimeRemaining" type="button" class="map-button truce-pill" @click="game?.setPeacetime(0)" :title="label('bar.truceTip')">{{ t('bar.truce', locale(), { time: view().peacetimeRemaining }) }}</button>
+  <button :if="view().depletedMines.length > 0" type="button" class="map-button" @click="game?.demolishDepletedMines()" :title="label('bar.dryTip')">{{ t('bar.dry', locale(), { count: view().depletedMines.length }) }}</button>
+  <button :if="view().idleSpecialists > 0" type="button" class="map-button" @click="game?.jumpIdleSpecialist()" :title="label('bar.idleTip')" :aria-label="label('bar.idleTip')">{{ t('bar.idle', locale(), { count: view().idleSpecialists }) }}</button>
   <button :for="chip in view().idleAlerts" :key="chip.label" type="button" class="map-button" :title="chip.detail" @click="chip.action === 'trade' ? openTrade() : showArmy()">{{ chip.label }}</button>
-  <button :if="topFix()" type="button" class="map-button" :title="topFix()?.summary" @click="topFix()?.action && applyChainAction(topFix()!.action!)">Fix: {{ topFix()?.action?.label }}</button>
-  <span :if="view().groups.some(c => c > 0)" class="inline-flex gap-0.5 items-center" role="group" aria-label="Control groups">
-    <button :for="(cnt, idx) in view().groups" :key="idx" :if="cnt > 0" type="button" class="map-button tabular-nums" :title="'Control group ' + (idx + 1) + ' (' + cnt + ' soldiers) — click to select, click again to center'" @click="game?.useGroup(idx + 1, false)">G{{ idx + 1 }}·{{ cnt }}</button>
+  <button :if="topFix()" type="button" class="map-button" :title="topFix()?.summary" @click="topFix()?.action && applyChainAction(topFix()!.action!)">{{ t('bar.fix', locale(), { action: topFix()?.action?.label ?? '' }) }}</button>
+  <span :if="view().groups.some(c => c > 0)" class="inline-flex gap-0.5 items-center" role="group" :aria-label="label('bar.groups')">
+    <button :for="(cnt, idx) in view().groups" :key="idx" :if="cnt > 0" type="button" class="map-button tabular-nums" :title="t('bar.groupTip', locale(), { n: idx + 1, count: cnt })" @click="game?.useGroup(idx + 1, false)">G{{ idx + 1 }}·{{ cnt }}</button>
   </span>
   <button type="button" class="map-button" @click="game?.home()" :title="label('a11y.center') + ' (H)'" :aria-label="label('a11y.center')"><span class="i-hugeicons-location-01" aria-hidden="true"></span></button>
-  <button :if="!online" type="button" class="map-button" :aria-pressed="view().speed === 0" @click="game?.speed(view().speed === 0 ? 1 : 0)" :aria-label="label('a11y.pause')">{{ view().speed === 0 ? label('hud.resume', 'Play') : label('hud.pause') }}</button>
+  <button :if="!online" type="button" class="map-button" :aria-pressed="view().speed === 0" @click="game?.speed(view().speed === 0 ? 1 : 0)" :aria-label="label('a11y.pause')">{{ view().speed === 0 ? label('hud.resume', label('ui.play')) : label('hud.pause') }}</button>
   <button :if="!online" type="button" class="map-button" :aria-pressed="view().speed === 1" @click="game?.speed(1)">1x</button>
   <button :if="!online" type="button" class="map-button" :aria-pressed="view().speed === 2" @click="game?.speed(2)">2x</button>
   <button :if="!online" type="button" class="map-button" :aria-pressed="view().speed === 4" @click="game?.speed(4)">4x</button>

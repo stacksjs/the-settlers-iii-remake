@@ -1,14 +1,14 @@
-<aside :if="!online && activeStory() && view().outcome === 'playing'" class="campaign-hud-card" aria-label="Active story chapter tracker">
+<aside :if="!online && activeStory() && view().outcome === 'playing'" class="campaign-hud-card" :aria-label="label('story.tracker')">
   <div class="campaign-hud-head">
     <img :src="activeStory()?.arc.crest" alt="" width="30" height="30" class="campaign-hud-crest">
     <div class="campaign-hud-titles">
       <span class="campaign-hud-eyebrow">{{ activeStory()?.arc.sagaTitle }} · {{ activeStory()?.chapterLabel }}</span>
       <strong>{{ activeStory()?.chapterTitle }}</strong>
     </div>
-    <span class="campaign-pace-pill" :data-pace="campaignPace()" :title="'Gold <= ' + activeStory()?.parGoldMinutes + 'm · Silver <= ' + activeStory()?.parSilverMinutes + 'm'">{{ campaignPace() }} pace</span>
-    <button type="button" class="campaign-hud-mini" :aria-expanded="chapterScrollOpen()" title="Open illustrated chapter briefing scroll" @click="chapterScrollOpen.set(!chapterScrollOpen())">{{ chapterScrollOpen() ? 'Hide' : 'Scroll' }}</button>
-    <button type="button" class="campaign-hud-mini" :aria-pressed="deitySpeaking()" :title="'Hear ' + activeStory()?.arc.deityVoice" @click="toggleActiveDeityVoice()">{{ deitySpeaking() ? 'Stop' : 'Voice' }}</button>
-    <button type="button" class="campaign-hud-mini" :aria-label="chapterHudCollapsed() ? 'Expand chapter tracker' : 'Minimize chapter tracker'" @click="chapterHudCollapsed.set(!chapterHudCollapsed())">{{ chapterHudCollapsed() ? '+' : '-' }}</button>
+    <span class="campaign-pace-pill" :data-pace="campaignPace()" :title="t('story.par', locale(), { gold: activeStory()?.parGoldMinutes ?? 0, silver: activeStory()?.parSilverMinutes ?? 0 })">{{ label('pace.' + campaignPace()) }}</span>
+    <button type="button" class="campaign-hud-mini" :aria-expanded="chapterScrollOpen()" :title="label('story.scrollTip')" @click="chapterScrollOpen.set(!chapterScrollOpen())">{{ chapterScrollOpen() ? label('ui.hide') : label('story.scroll') }}</button>
+    <button type="button" class="campaign-hud-mini" :aria-pressed="deitySpeaking()" :title="t('story.hear', locale(), { name: activeStory()?.arc.deityVoice ?? '' })" @click="toggleActiveDeityVoice()">{{ deitySpeaking() ? label('ui.stop') : label('story.voice') }}</button>
+    <button type="button" class="campaign-hud-mini" :aria-label="chapterHudCollapsed() ? label('story.expand') : label('story.collapse')" @click="chapterHudCollapsed.set(!chapterHudCollapsed())">{{ chapterHudCollapsed() ? '+' : '-' }}</button>
   </div>
   <div :if="!chapterHudCollapsed()" class="campaign-hud-body">
     <ul :if="view().objectives.length" class="campaign-hud-goals">
@@ -27,8 +27,8 @@
       </div>
       <blockquote class="campaign-scroll-quote">{{ activeStory()?.deityQuote }} <cite>{{ activeStory()?.arc.deity }}</cite></blockquote>
       <p class="campaign-scroll-copy">{{ activeStory()?.opening }}</p>
-      <p class="campaign-scroll-tip"><strong>Counsel:</strong> {{ activeStory()?.counsel }}</p>
-      <div class="campaign-scroll-pars">Gold Medal: &lt;= {{ activeStory()?.parGoldMinutes }}m · Silver Medal: &lt;= {{ activeStory()?.parSilverMinutes }}m</div>
+      <p class="campaign-scroll-tip"><strong>{{ label('story.counsel') }}</strong> {{ activeStory()?.counsel }}</p>
+      <div class="campaign-scroll-pars">{{ t('story.medals', locale(), { gold: activeStory()?.parGoldMinutes ?? 0, silver: activeStory()?.parSilverMinutes ?? 0 }) }}</div>
     </div>
   </div>
 </aside>
@@ -38,7 +38,7 @@
     <strong>{{ storyBeatToast()?.title }}</strong>
     <p>{{ storyBeatToast()?.line }}</p>
   </div>
-  <button type="button" class="campaign-hud-mini" aria-label="Dismiss story dispatch" @click="storyBeatToast.set(null)">×</button>
+  <button type="button" class="campaign-hud-mini" :aria-label="label('story.dismiss')" @click="storyBeatToast.set(null)">×</button>
 </div>
 
 <style>

@@ -1,18 +1,18 @@
 <div :if="radialOpen() && view().ready && view().outcome === 'playing'" class="radial-build-backdrop" @click="closeRadialWheel()">
-  <div class="radial-build-wheel" role="dialog" aria-label="Quick radial build wheel" :style="'left:' + radialPos().x + 'px;top:' + radialPos().y + 'px'" @click.stop>
-    <div class="radial-ring-tabs" role="group" aria-label="Radial build category">
-      <button type="button" :aria-pressed="radialCategory() === 'economy'" @click="radialCategory.set('economy')">Economy</button>
-      <button type="button" :aria-pressed="radialCategory() === 'military'" @click="radialCategory.set('military')">Military</button>
-      <button type="button" :aria-pressed="radialCategory() === 'blueprints'" @click="radialCategory.set('blueprints')">Blueprints</button>
+  <div class="radial-build-wheel" role="dialog" :aria-label="label('wheel.name')" :style="'left:' + radialPos().x + 'px;top:' + radialPos().y + 'px'" @click.stop>
+    <div class="radial-ring-tabs" role="group" :aria-label="label('wheel.category')">
+      <button type="button" :aria-pressed="radialCategory() === 'economy'" @click="radialCategory.set('economy')">{{ label('ui.economy') }}</button>
+      <button type="button" :aria-pressed="radialCategory() === 'military'" @click="radialCategory.set('military')">{{ label('tab.military') }}</button>
+      <button type="button" :aria-pressed="radialCategory() === 'blueprints'" @click="radialCategory.set('blueprints')">{{ label('wheel.blueprints') }}</button>
     </div>
-    <button type="button" class="radial-center-btn" aria-label="Close radial build wheel" title="Close (Esc / Q)" @click="closeRadialWheel()">✕</button>
+    <button type="button" class="radial-center-btn" :aria-label="label('wheel.close')" :title="label('wheel.closeTip')" @click="closeRadialWheel()">✕</button>
     <button :if="radialCategory() !== 'blueprints'" :for="(item, idx) in radialBuildings()" :key="item.id" type="button" class="radial-wedge" :style="radialItemStyle(idx, radialBuildings().length)" :title="item.label" @click="pickRadialBuilding(item.id)">
       <img :src="item.image" alt="" width="28" height="28" class="radial-sprite">
       <span>{{ item.label }}</span>
     </button>
-    <button :if="radialCategory() === 'blueprints'" :for="(bp, idx) in SUPPLY_BLUEPRINTS" :key="bp.id" type="button" class="radial-wedge" :style="radialItemStyle(idx, SUPPLY_BLUEPRINTS.length)" :title="bp.name + ': ' + bp.summary" @click="pickRadialBlueprint(bp.id)">
+    <button :if="radialCategory() === 'blueprints'" :for="(bp, idx) in SUPPLY_BLUEPRINTS" :key="bp.id" type="button" class="radial-wedge" :style="radialItemStyle(idx, SUPPLY_BLUEPRINTS.length)" :title="label('blueprint.' + bp.id, bp.name) + ': ' + label('blueprint.' + bp.id + '.help', bp.summary)" @click="pickRadialBlueprint(bp.id)">
       <img :src="bp.image" alt="" width="28" height="28" class="radial-sprite">
-      <span>{{ bp.name.split(' ')[0] }}</span>
+      <span>{{ label('blueprint.' + bp.id + '.short', bp.name.split(' ')[0]) }}</span>
     </button>
   </div>
 </div>

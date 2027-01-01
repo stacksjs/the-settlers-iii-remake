@@ -83,7 +83,7 @@ describe('Wave 17 — Slice 1: Live AI Hooks, 8-Slot Cloud Delete, Responsive 4-
 
     const wheel = readFileSync(resolve(ROOT, 'resources/components/game/RadialBuildWheel.stx'), 'utf8')
     expect(wheel).toContain('radialCategory')
-    expect(wheel).toContain('Military')
+    expect(wheel).toContain("label('tab.military')")
 
     const play = readFileSync(resolve(ROOT, 'resources/views/play.stx'), 'utf8')
     expect(play).toContain('onMapTouchStart')

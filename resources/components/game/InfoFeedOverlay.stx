@@ -1,7 +1,7 @@
-<div :if="perfHudOpen() && view().ready" class="perf-telemetry-hud" role="status" aria-label="Performance telemetry">
+<div :if="perfHudOpen() && view().ready" class="perf-telemetry-hud" role="status" :aria-label="label('feed.perf')">
   <span>{{ perfBadgeText() }}</span>
 </div>
-<ol :if="infoFeedItems().length && view().ready" class="info-feed-stack" aria-live="polite" aria-label="Live settlement info feed">
+<ol :if="infoFeedItems().length && view().ready" class="info-feed-stack" aria-live="polite" :aria-label="label('feed.live')">
   <li :for="note in infoFeedItems()" :key="note.id" class="info-feed-item">
     <span class="info-feed-dot" :style="'background:' + (note.dotColor || '#f5c542')" aria-hidden="true"></span>
     <span>{{ note.text }}</span>

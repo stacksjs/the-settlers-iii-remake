@@ -17,14 +17,14 @@ export function tradeRouteOrder(building: number, target: Point, orders: { good:
  * The order that lands goods from a landing dock on the player's own shore: it picks the player's cargo ship
  * with no route that is nearest the dock. `goods` names the goods in loading order, joined by `+`.
  */
-export function shoreLandingOrder(session: Session, player: number, harbor: number, goods: string, at: Point): { ship: number, fields: Record<string, unknown> } | { error: string } {
+export function shoreLandingOrder(session: Session, player: number, harbor: number, goods: string, at: Point, locale: SupportedLocale = 'en'): { ship: number, fields: Record<string, unknown> } | { error: string } {
   const dock = session.state.buildings.get(harbor)
-  if (!dock || dock.owner !== player) return { error: 'Select one of your landing docks first.' }
+  if (!dock || dock.owner !== player) return { error: t('landing.dock', locale) }
   const ship = (session.state.ships ?? []).filter(s => s.owner === player && s.kind === 'cargo' && !s.route)
     .sort((a, b) => Math.hypot(a.x - dock.x, a.y - dock.y) - Math.hypot(b.x - dock.x, b.y - dock.y) || a.id - b.id)[0]
-  if (!ship) return { error: 'No cargo ship is free. Build one at a shipyard, or wait for one to finish its route.' }
+  if (!ship) return { error: t('landing.ship', locale) }
   const orders = goods.split('+').filter(good => session.rules.goods.includes(good)).map(good => ({ good, amount: SHORE_LANDING_AMOUNT }))
-  if (!orders.length) return { error: 'Choose goods to land.' }
+  if (!orders.length) return { error: t('landing.goods', locale) }
   return { ship: ship.id, fields: { ship: ship.id, fromHarbor: dock.id, x: at.x, y: at.y, orders } }
 }
 

@@ -6,6 +6,7 @@ import {
   HERALD_PERSONAS,
   HERALD_STEPS,
   heraldForRace,
+  heraldStepLine,
   typewriterSlice,
 } from '../../resources/game/herald-tutorial'
 import {
@@ -56,7 +57,7 @@ describe('Wave 10: animated Royal Herald persona, live onboarding & viral social
     expect(HERALD_STEPS).toHaveLength(6)
 
     // Typewriter respects elapsed time and instant-completes under reduced motion
-    const sample = HERALD_STEPS[0]!.lines(HERALD_PERSONAS.roman)
+    const sample = heraldStepLine(HERALD_STEPS[0]!, HERALD_PERSONAS.roman)
     const partial = typewriterSlice(sample, 250, false, 40)
     expect(partial.done).toBe(false)
     expect(partial.text.length).toBe(10)

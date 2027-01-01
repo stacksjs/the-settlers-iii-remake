@@ -2,20 +2,20 @@
   <DialogBackdrop />
   <DialogPanel :flush="true" variant="center" className="chat-panel restart-panel">
     <div class="flex flex-wrap gap-2 items-center justify-between">
-      <DialogTitle as="h2">{{ chatPanelTab() === 'friends' ? 'Friends & Whispers' : chatPanelTab() === 'chronicle' ? 'Tactical Chronicle' : label('chat.title') }}</DialogTitle>
+      <DialogTitle as="h2">{{ chatPanelTab() === 'friends' ? label('comms.friendsTitle') : chatPanelTab() === 'chronicle' ? label('comms.chronicleTitle') : label('chat.title') }}</DialogTitle>
       <button type="button" class="quiet-button" @click="closeChat()">{{ label('trade.back') }}</button>
     </div>
-    <div class="flex flex-wrap gap-1.5 mt-2" role="tablist" aria-label="Comms channels">
+    <div class="flex flex-wrap gap-1.5 mt-2" role="tablist" :aria-label="label('comms.channels')">
       <button :if="online && chatOptions().length" type="button" class="quiet-button" :aria-pressed="chatPanelTab() === 'match'" @click="chatPanelTab.set('match'); readConversation(true)">
-        Match Chat<span :if="unread().total" class="history-count">{{ unread().total }}</span>
+        {{ label('comms.match') }}<span :if="unread().total" class="history-count">{{ unread().total }}</span>
       </button>
       <button type="button" class="quiet-button" :aria-pressed="chatPanelTab() === 'friends'" @click="chatPanelTab.set('friends'); loadInGameFriends()">
-        Friends<span :if="friendUnreadTotal()" class="history-count">{{ friendUnreadTotal() }}</span>
+        {{ label('comms.friends') }}<span :if="friendUnreadTotal()" class="history-count">{{ friendUnreadTotal() }}</span>
       </button>
       <button :if="!online || !chatOptions().length" type="button" class="quiet-button" :aria-pressed="chatPanelTab() === 'chronicle'" @click="chatPanelTab.set('chronicle')">
-        Tactical Notes
+        {{ label('comms.notes') }}
       </button>
-      <a href="/players?tab=friends" class="ml-auto text-xs text-amber-300/90 self-center no-underline hover:underline">Open Friends Hub →</a>
+      <a href="/players?tab=friends" class="ml-auto text-xs text-amber-300/90 self-center no-underline hover:underline">{{ label('comms.hub') }}</a>
     </div>
 
     <div :if="chatPanelTab() === 'match' && online && chatOptions().length">
@@ -26,17 +26,17 @@
         </button>
       </div>
       <p id="chat-audience">{{ label(chatScope() === 'team' ? 'chat.scope' : 'chat.shared') }} {{ chatAudience() }}</p>
-      <div class="flex flex-wrap gap-1.5 mt-2" aria-label="Quick tactical callouts">
-        <button type="button" class="chat-quick-chip" :disabled="chatSending() || view().outcome !== 'playing'" @click="triggerQuickCallout('/ping Look here!')">📍 Pin view</button>
-        <button type="button" class="chat-quick-chip" :disabled="chatSending() || view().outcome !== 'playing'" @click="triggerQuickCallout('/status')">📊 Sitrep</button>
-        <button type="button" class="chat-quick-chip" :disabled="chatSending() || view().outcome !== 'playing'" @click="triggerQuickCallout('/5')">⚔️ Need troops</button>
-        <button type="button" class="chat-quick-chip" :disabled="chatSending() || view().outcome !== 'playing'" @click="triggerQuickCallout('/7')">🛡️ Defend</button>
+      <div class="flex flex-wrap gap-1.5 mt-2" :aria-label="label('comms.callouts')">
+        <button type="button" class="chat-quick-chip" :disabled="chatSending() || view().outcome !== 'playing'" @click="triggerQuickCallout('/ping ' + label('comms.look'))">📍 {{ label('comms.pin') }}</button>
+        <button type="button" class="chat-quick-chip" :disabled="chatSending() || view().outcome !== 'playing'" @click="triggerQuickCallout('/status')">📊 {{ label('comms.sitrep') }}</button>
+        <button type="button" class="chat-quick-chip" :disabled="chatSending() || view().outcome !== 'playing'" @click="triggerQuickCallout('/5')">⚔️ {{ label('comms.troops') }}</button>
+        <button type="button" class="chat-quick-chip" :disabled="chatSending() || view().outcome !== 'playing'" @click="triggerQuickCallout('/7')">🛡️ {{ label('comms.defend') }}</button>
         <button type="button" class="chat-quick-chip" :disabled="chatSending() || view().outcome !== 'playing'" @click="triggerQuickCallout('/8')">🤝 GLHF</button>
         <button type="button" class="chat-quick-chip" :disabled="chatSending() || view().outcome !== 'playing'" @click="triggerQuickCallout('/9')">🏆 GG</button>
-        <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/help')">? Commands</button>
+        <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/help')">? {{ label('comms.commands') }}</button>
       </div>
       <div class="mt-3 chat-log" ref="chatLog" role="log" tabindex="0" :aria-label="label('chat.title')" aria-live="polite">
-        <p :if="!chatLines().length && !chatLoadFailed()">{{ label('chat.empty') }} Try /ping, /status, /res, /army, /t, or /help.</p>
+        <p :if="!chatLines().length && !chatLoadFailed()">{{ label('chat.empty') }} {{ label('comms.try') }}</p>
         <div :for="line in chatLines()" :key="line.id" :data-chat-player="line.player" :data-own="line.self" class="chat-message">
           <div class="flex gap-2 items-baseline justify-between">
             <strong><bdi>{{ line.self ? label('chat.you') : line.name }}</bdi></strong>
@@ -59,12 +59,12 @@
         <button type="button" id="chat-send" class="primary-button" :disabled="chatSending() || !chatText(chatDraft())" @click="sendChat()">{{ label('chat.send') }}</button>
       </div>
       <details class="mt-2">
-        <summary class="py-3 text-sm cursor-pointer">{{ label('chat.muteList') }} &amp; Commanders</summary>
+        <summary class="py-3 text-sm cursor-pointer">{{ label('chat.muteList') }} · {{ label('comms.commanders') }}</summary>
         <div :for="seat in chatOthers()" :key="seat.player" class="flex flex-wrap gap-2 items-center justify-between mb-1.5">
           <bdi>{{ seat.name }}</bdi>
           <div class="flex gap-1.5">
-            <a :if="seat.userId && !seat.bot" :href="profileUrl(seat.userId)" target="_blank" rel="noopener" class="quiet-button no-underline">Profile</a>
-            <button :if="seat.userId && !seat.bot" type="button" class="quiet-button" :disabled="friendReqSent().includes(seat.userId)" @click="addMatchPlayerAsFriend(seat.userId)">{{ friendReqSent().includes(seat.userId) ? 'Sent' : '+ Friend' }}</button>
+            <a :if="seat.userId && !seat.bot" :href="profileUrl(seat.userId)" target="_blank" rel="noopener" class="quiet-button no-underline">{{ label('comms.profile') }}</a>
+            <button :if="seat.userId && !seat.bot" type="button" class="quiet-button" :disabled="friendReqSent().includes(seat.userId)" @click="addMatchPlayerAsFriend(seat.userId)">{{ friendReqSent().includes(seat.userId) ? label('comms.requested') : label('comms.addFriend') }}</button>
             <button type="button" class="quiet-button" :data-chat-mute="seat.player" :aria-pressed="chatMuted().includes(seat.player)" @click="muteChat(seat.player)">{{ label(chatMuted().includes(seat.player) ? 'chat.unmute' : 'chat.mute') }}</button>
           </div>
         </div>
@@ -72,7 +72,7 @@
     </div>
 
     <div :if="chatPanelTab() === 'friends'" class="mt-3">
-      <p :if="!chatFriends().length" class="text-xs">No friends added yet. Visit the <a href="/players" class="text-amber-300 underline">Commanders Directory</a> to make allies and whisper right from the battlefield.</p>
+      <p :if="!chatFriends().length" class="text-xs">{{ label('comms.noFriendsA') }} <a href="/players" class="text-amber-300 underline">{{ label('comms.directory') }}</a> {{ label('comms.noFriendsB') }}</p>
       <div :if="chatFriends().length" class="flex flex-wrap gap-1.5 mb-2">
         <button :for="f in chatFriends()" :key="f.userId" type="button" class="chat-quick-chip" :aria-pressed="activeWhisperFriend()?.userId === f.userId" @click="openWhisperInPlay(f)">
           {{ f.online ? '● ' : '' }}{{ f.displayName }}<span :if="f.unreadMessages"> ({{ f.unreadMessages }})</span>
@@ -80,11 +80,11 @@
       </div>
       <div :if="activeWhisperFriend()" class="mt-2">
         <div class="flex items-center justify-between mb-1.5 text-xs">
-          <span>Whispering with <strong>{{ activeWhisperFriend()!.displayName }}</strong></span>
-          <a :href="profileUrl(activeWhisperFriend()!.handle)" target="_blank" rel="noopener" class="text-amber-300 no-underline hover:underline">View profile</a>
+          <span>{{ label('comms.whispering') }} <strong>{{ activeWhisperFriend()!.displayName }}</strong></span>
+          <a :href="profileUrl(activeWhisperFriend()!.handle)" target="_blank" rel="noopener" class="text-amber-300 no-underline hover:underline">{{ label('comms.viewProfile') }}</a>
         </div>
         <div class="chat-log" role="log" aria-live="polite">
-          <p :if="!whisperMessages().length">Say hello or type /status to share your live settlement progress!</p>
+          <p :if="!whisperMessages().length">{{ label('comms.hello') }}</p>
           <div :for="(wm, wIdx) in whisperMessages()" :key="wm.id ?? wIdx" class="chat-message" :data-own="wm.senderId !== activeWhisperFriend()?.userId">
             <div class="flex gap-2 items-baseline justify-between">
               <strong><bdi>{{ wm.senderName }}</bdi></strong>
@@ -93,26 +93,26 @@
           </div>
         </div>
         <div class="flex gap-2 mt-2">
-          <input id="whisper-input" type="text" maxlength="320" placeholder="Whisper a friend (or /status)..." class="flex-1 px-3 min-w-0 text-sm bg-transparent border border-white/20 rounded" :value="whisperDraft()" @input="whisperDraft.set($event.target.value)" @keydown.enter="sendWhisperInPlay()">
-          <button type="button" class="primary-button" :disabled="whisperSending() || !whisperDraft().trim()" @click="sendWhisperInPlay()">Send</button>
+          <input id="whisper-input" type="text" maxlength="320" :placeholder="label('comms.whisperHint')" class="flex-1 px-3 min-w-0 text-sm bg-transparent border border-white/20 rounded" :value="whisperDraft()" @input="whisperDraft.set($event.target.value)" @keydown.enter="sendWhisperInPlay()">
+          <button type="button" class="primary-button" :disabled="whisperSending() || !whisperDraft().trim()" @click="sendWhisperInPlay()">{{ label('chat.send') }}</button>
         </div>
       </div>
     </div>
 
     <div :if="chatPanelTab() === 'chronicle'" class="mt-3">
-      <p class="text-xs">Drop tactical map pins or query live settlement telemetry with <code>/ping</code>, <code>/status</code>, <code>/res</code>, <code>/army</code>, or <code>/help</code>.</p>
+      <p class="text-xs">{{ label('comms.notesA') }} <code>/ping</code>, <code>/status</code>, <code>/res</code>, <code>/army</code> {{ label('comms.or') }} <code>/help</code>.</p>
       <div class="flex flex-wrap gap-1.5 mt-2">
-        <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/ping Bookmark')">📍 Bookmark view</button>
-        <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/status')">📊 Sitrep</button>
-        <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/res')">📦 Treasury</button>
-        <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/army')">⚔️ Army</button>
-        <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/help')">? Help</button>
+        <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/ping ' + label('comms.bookmarkWord'))">📍 {{ label('comms.bookmark') }}</button>
+        <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/status')">📊 {{ label('comms.sitrep') }}</button>
+        <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/res')">📦 {{ label('comms.treasury') }}</button>
+        <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/army')">⚔️ {{ label('hud.army') }}</button>
+        <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/help')">? {{ label('comms.help') }}</button>
       </div>
       <div class="mt-3 chat-log" role="log" aria-live="polite">
-        <p :if="!localNotes().length">No tactical notes yet. Click Bookmark view or type /status.</p>
+        <p :if="!localNotes().length">{{ label('comms.noNotes') }}</p>
         <div :for="note in localNotes()" :key="note.id" class="chat-message">
           <div class="flex gap-2 items-baseline justify-between">
-            <strong>Chronicle</strong>
+            <strong>{{ label('comms.chronicle') }}</strong>
             <small class="tabular-nums">{{ note.time }}</small>
           </div>
           <div class="chat-message-body">
@@ -122,8 +122,8 @@
         </div>
       </div>
       <div class="flex gap-2 mt-3">
-        <input ref="chatInput" id="local-chat-input" type="text" autocomplete="off" maxlength="240" placeholder="Type /ping [label], /status, /res, /army, or a note..." class="flex-1 px-3 min-w-0 text-sm bg-transparent border border-white/20 rounded" :value="localDraft()" @input="localDraft.set($event.target.value)" @keydown.enter="sendLocalCommand()">
-        <button type="button" class="primary-button" :disabled="!localDraft().trim()" @click="sendLocalCommand()">Log</button>
+        <input ref="chatInput" id="local-chat-input" type="text" autocomplete="off" maxlength="240" :placeholder="label('comms.noteHint')" class="flex-1 px-3 min-w-0 text-sm bg-transparent border border-white/20 rounded" :value="localDraft()" @input="localDraft.set($event.target.value)" @keydown.enter="sendLocalCommand()">
+        <button type="button" class="primary-button" :disabled="!localDraft().trim()" @click="sendLocalCommand()">{{ label('comms.log') }}</button>
       </div>
     </div>
 

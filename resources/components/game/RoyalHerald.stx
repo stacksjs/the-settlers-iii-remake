@@ -1,5 +1,5 @@
-<aside :if="view().ready && !online && !aim() && !showGuide() && !view().training && view().outcome === 'playing'" class="herald-dock" :data-minimized="(heraldProgress().minimized || heraldAutoCompact()) ? 'true' : 'false'" aria-label="Royal Herald guided onboarding">
-  <button :if="heraldProgress().minimized || heraldAutoCompact()" type="button" class="herald-fab" :title="'Summon ' + heraldPersona().name + ' (' + heraldDoneCount() + '/' + HERALD_STEPS.length + ' chapters)'" @click="toggleHeraldMinimized(false)">
+<aside :if="view().ready && !online && !aim() && !showGuide() && !view().training && view().outcome === 'playing'" class="herald-dock" :data-minimized="(heraldProgress().minimized || heraldAutoCompact()) ? 'true' : 'false'" :aria-label="label('herald.name')">
+  <button :if="heraldProgress().minimized || heraldAutoCompact()" type="button" class="herald-fab" :title="t('herald.summon', locale(), { name: heraldPersona().name, done: heraldDoneCount(), total: HERALD_STEPS.length })" @click="toggleHeraldMinimized(false)">
     <span class="herald-fab-clip"><img :src="heraldPersona().portrait" :alt="heraldPersona().name" width="56" height="56" class="herald-fab-img"></span>
     <span class="herald-fab-badge">{{ heraldDoneCount() }}/{{ HERALD_STEPS.length }}</span>
   </button>
@@ -7,7 +7,7 @@
     <div class="herald-actor" :class="(!heraldSubtitle().done || heraldAudioSpeaking()) ? 'is-speaking' : ''">
       <span class="herald-aura" aria-hidden="true"></span>
       <div class="herald-portrait-wrap">
-        <span class="herald-fab-clip"><img :src="heraldPersona().portrait" :alt="heraldPersona().name + ', ' + heraldPersona().title" width="88" height="88" class="herald-portrait-img"></span>
+        <span class="herald-fab-clip"><img :src="heraldPersona().portrait" :alt="heraldPersona().name + ', ' + label('herald.title.' + heraldPersona().race)" width="88" height="88" class="herald-portrait-img"></span>
       </div>
       <svg :if="!heraldSubtitle().done || heraldAudioSpeaking()" class="herald-mouth-waves" viewBox="0 0 20 26" width="20" height="26" aria-hidden="true">
         <path class="herald-wave-1" d="M 3 8 Q 8 13 3 18" />
@@ -24,24 +24,24 @@
       </svg>
       <div class="herald-head">
         <div class="flex gap-1.5 items-center min-w-0">
-          <span class="herald-quest-title">{{ heraldAlert()?.title ?? heraldStep().title }}</span>
+          <span class="herald-quest-title">{{ heraldAlert()?.title ?? label('herald.' + heraldStep().id + '.title') }}</span>
           <span :if="!heraldSubtitle().done || heraldAudioSpeaking()" class="herald-voice-bars" aria-hidden="true"><i></i><i></i><i></i></span>
         </div>
         <div class="herald-head-controls">
-          <button type="button" class="herald-mini-btn" :aria-pressed="heraldVoiceOn()" title="Toggle spoken Herald voice" @click="toggleHeraldVoice()">{{ heraldVoiceOn() ? '🔊' : '🔇' }}</button>
-          <button type="button" class="herald-mini-btn" title="Minimize Royal Herald" aria-label="Minimize Royal Herald" @click="toggleHeraldMinimized(true)">−</button>
+          <button type="button" class="herald-mini-btn" :aria-pressed="heraldVoiceOn()" :title="label('herald.voice')" @click="toggleHeraldVoice()">{{ heraldVoiceOn() ? '🔊' : '🔇' }}</button>
+          <button type="button" class="herald-mini-btn" :title="label('herald.minimize')" :aria-label="label('herald.minimize')" @click="toggleHeraldMinimized(true)">−</button>
         </div>
       </div>
       <p :if="heraldCelebration()" class="herald-celebrate-banner" aria-live="polite">★ {{ heraldCelebration() }}</p>
-      <p class="herald-subtitle" @click="finishHeraldTyping()" title="Click to reveal full subtitle"><span class="herald-quote-mark" aria-hidden="true">“</span>{{ heraldSubtitle().text }}<span :if="!heraldSubtitle().done" class="herald-cursor" aria-hidden="true">▎</span><span :if="heraldSubtitle().done" class="herald-quote-mark" aria-hidden="true">”</span></p>
+      <p class="herald-subtitle" @click="finishHeraldTyping()" :title="label('herald.reveal')"><span class="herald-quote-mark" aria-hidden="true">“</span>{{ heraldSubtitle().text }}<span :if="!heraldSubtitle().done" class="herald-cursor" aria-hidden="true">▎</span><span :if="heraldSubtitle().done" class="herald-quote-mark" aria-hidden="true">”</span></p>
       <div class="herald-footer">
-        <button type="button" class="herald-cta primary-button" @click="runHeraldQuickAction()">{{ heraldAlert()?.actionLabel ?? heraldStep().actionLabel }}</button>
-        <div class="herald-pips" role="group" aria-label="Guided onboarding chapters">
-          <button :for="(st, idx) in HERALD_STEPS" :key="st.id" type="button" class="herald-pip" :data-done="heraldProgress().completedIds.includes(st.id) ? 'yes' : 'no'" :aria-pressed="heraldProgress().activeIndex === idx" :title="'Chapter ' + st.chapter + ': ' + st.title" @click="selectHeraldChapter(idx)"></button>
+        <button type="button" class="herald-cta primary-button" @click="runHeraldQuickAction()">{{ heraldAlert()?.actionLabel ?? label('herald.' + heraldStep().id + '.action') }}</button>
+        <div class="herald-pips" role="group" :aria-label="label('herald.chapters')">
+          <button :for="(st, idx) in HERALD_STEPS" :key="st.id" type="button" class="herald-pip" :data-done="heraldProgress().completedIds.includes(st.id) ? 'yes' : 'no'" :aria-pressed="heraldProgress().activeIndex === idx" :title="t('herald.chapter', locale(), { n: st.chapter, title: label('herald.' + st.id + '.title') })" @click="selectHeraldChapter(idx)"></button>
         </div>
         <div class="herald-nav">
-          <button type="button" class="herald-mini-btn" :disabled="heraldProgress().activeIndex <= 0" aria-label="Previous chapter" @click="selectHeraldChapter(heraldProgress().activeIndex - 1)">‹</button>
-          <button type="button" class="herald-mini-btn" :disabled="heraldProgress().activeIndex >= HERALD_STEPS.length - 1" aria-label="Next chapter" @click="selectHeraldChapter(heraldProgress().activeIndex + 1)">›</button>
+          <button type="button" class="herald-mini-btn" :disabled="heraldProgress().activeIndex <= 0" :aria-label="label('herald.previous')" @click="selectHeraldChapter(heraldProgress().activeIndex - 1)">‹</button>
+          <button type="button" class="herald-mini-btn" :disabled="heraldProgress().activeIndex >= HERALD_STEPS.length - 1" :aria-label="label('herald.next')" @click="selectHeraldChapter(heraldProgress().activeIndex + 1)">›</button>
         </div>
       </div>
     </div>

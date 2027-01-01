@@ -8,6 +8,7 @@
 
 import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 import { HERALD_PERSONAS } from './herald-tutorial'
+import { t } from './i18n'
 import type { CelestialSeasonSpec } from './seasons'
 
 export interface EmpireStoryAct {
@@ -361,7 +362,8 @@ export function eraChapterForProgress(eraId: CelestialSeasonSpec['eraId'], curre
 
 /** Composes a reactive, character-voiced morning greeting tailored to the player's live overnight events. */
 export function composeHeraldDispatch(ctx: HeraldDispatchContext): HeraldDispatch {
-  const p = HERALD_PERSONAS[ctx.favoriteCiv] ?? HERALD_PERSONAS.roman
+  const race = HERALD_PERSONAS[ctx.favoriteCiv] ? ctx.favoriteCiv : 'roman'
+  const p = { ...HERALD_PERSONAS[race], title: t('herald.title.' + race), deity: t('deity.' + race) }
   const base = {
     speaker: p.name,
     title: p.title,
