@@ -155,7 +155,7 @@ const steps = [
   { action: 'evaluate', expression: `(() => {
     const el = document.querySelector('.restart-panel')
     if (el.scrollWidth > el.clientWidth || document.documentElement.scrollWidth > innerWidth)
-      throw new Error('Translated setup overflows the phone')
+      throw new Error('Translated setup overflows the phone ' + JSON.stringify({ panel: [el.scrollWidth, el.clientWidth], page: [document.documentElement.scrollWidth, innerWidth], wide: [...document.querySelectorAll('body *')].filter(n => { const r = n.getBoundingClientRect(); const b = el.contains(n) ? el.getBoundingClientRect().right : innerWidth; return r.width && r.right > b - (el.contains(n) ? 17 : 0) }).map(n => [n.tagName, String(n.className).slice(0, 60), Math.round(n.getBoundingClientRect().left), Math.round(n.getBoundingClientRect().right), n.scrollWidth, (n.textContent || '').trim().slice(0, 40)]).slice(0, 60) }))
     return el.clientWidth
   })()` },
   click('.restart-panel button', 'Rejouer la mission'),

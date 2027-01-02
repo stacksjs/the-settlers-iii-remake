@@ -253,7 +253,7 @@ async function runShard(shardId: number, baseUrl: string): Promise<void> {
       results.push({ id: spec.id, ok, secs })
       console.log(`[shard ${shard.id}] ${ok ? '✓' : '✗'} ${spec.id} (${secs.toFixed(1)}s)`)
       if (!ok) {
-        throw new Error(`Browser check "${spec.id}" (${spec.script}) failed with exit code ${code}`)
+        process.exitCode = 1
       }
     }
   })
