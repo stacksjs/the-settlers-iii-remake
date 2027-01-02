@@ -73,7 +73,7 @@ test('requires a present matching reviewed document covering conversion, redistr
   const root = fixture()
   const policy = syntheticGrant(root)
   expect((await requireContentPublication(join(root, 'bundle'), root, policy, 'web', new Date('2026-10-21T00:00:00Z'))).files.length).toBe(1)
-  await expect(requireContentPublication(join(root, 'bundle'), root, policy, 'ios')).rejects.toThrow('No recorded redistribution evidence')
+  await expect(requireContentPublication(join(root, 'bundle'), root, policy, 'ios', new Date('2026-10-21T00:00:00Z'))).rejects.toThrow('No recorded redistribution evidence')
   await expect(requireContentPublication(join(root, 'bundle'), root, policy, undefined)).rejects.toThrow('Missing or unknown publication channel')
 })
 
@@ -89,10 +89,10 @@ test('blocks expired, revoked, future, missing and changed evidence', async () =
   }
   const missing = syntheticGrant(root)
   rmSync(join(root, missing.grants[0]!.evidence.path))
-  await expect(requireContentPublication(join(root, 'bundle'), root, missing, 'web')).rejects.toThrow('Missing evidence fixture')
+  await expect(requireContentPublication(join(root, 'bundle'), root, missing, 'web', new Date('2026-10-21T00:00:00Z'))).rejects.toThrow('Missing evidence fixture')
   const changed = syntheticGrant(root)
   writeFileSync(join(root, changed.grants[0]!.evidence.path), 'Changed test document')
-  await expect(requireContentPublication(join(root, 'bundle'), root, changed, 'web')).rejects.toThrow('Missing or changed evidence fixture')
+  await expect(requireContentPublication(join(root, 'bundle'), root, changed, 'web', new Date('2026-10-21T00:00:00Z'))).rejects.toThrow('Missing or changed evidence fixture')
 })
 
 test('rejects incomplete source identity, unsafe paths, duplicate files and unknown input mappings', async () => {
@@ -119,9 +119,9 @@ test('rejects incomplete source identity, unsafe paths, duplicate files and unkn
 test('rejects symlinked media and changed converter identity before publication', async () => {
   const root = fixture()
   const policy = syntheticGrant(root)
-  expect((await requireContentPublication(join(root, 'bundle'), root, policy, 'web')).files.length).toBe(1)
+  expect((await requireContentPublication(join(root, 'bundle'), root, policy, 'web', new Date('2026-10-21T00:00:00Z'))).files.length).toBe(1)
   writeFileSync(join(root, 'converter.ts'), 'changed converter')
-  await expect(requireContentPublication(join(root, 'bundle'), root, policy, 'web')).rejects.toThrow('Converter source changed')
+  await expect(requireContentPublication(join(root, 'bundle'), root, policy, 'web', new Date('2026-10-21T00:00:00Z'))).rejects.toThrow('Converter source changed')
   writeFileSync(join(root, 'original.png'), 'synthetic image bytes')
   rmSync(join(root, 'bundle/sprite.png'))
   symlinkSync(join(root, 'original.png'), join(root, 'bundle/sprite.png'))
@@ -134,7 +134,7 @@ test('rejects an evidence record that omits permissions, category coverage or th
   ]) {
     const root = fixture(), policy = syntheticGrant(root)
     Object.assign(policy.grants[0]!, change)
-    await expect(requireContentPublication(join(root, 'bundle'), root, policy, 'web')).rejects.toThrow('Content publication blocked')
+    await expect(requireContentPublication(join(root, 'bundle'), root, policy, 'web', new Date('2026-10-21T00:00:00Z'))).rejects.toThrow('Content publication blocked')
   }
 })
 
